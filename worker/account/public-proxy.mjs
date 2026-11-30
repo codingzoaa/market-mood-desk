@@ -8,7 +8,7 @@ export default {async fetch(request,env){
  const reply=(data,status)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
  if(origin&&!allowed)return reply({error:'ORIGIN_REJECTED'},403);
  if(request.method==='OPTIONS'){
-  if(!allowed||!post.has(path))return reply({error:'REQUEST_REJECTED'},403);
+  if(!allowed||!(post.has(path)||get.has(path)))return reply({error:'REQUEST_REJECTED'},403);
   return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Max-Age':'600','Vary':'Origin','Cache-Control':'no-store'}});
  }
  if(env.ACCOUNT_ALLOW_MAINTENANCE==='true'&&path==='/api/_maintenance/clear-legacy'&&request.method==='POST')return env.ACCOUNT_BACKEND.fetch(request);

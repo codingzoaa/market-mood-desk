@@ -40,6 +40,16 @@ await uploadProxy(false);await json(account+'/workers/scripts/'+publicName+'/sub
 let verified=false;for(let n=0;n<20;n++){const r=await fetch(origin+'/api/lossguard',{redirect:'manual',signal:AbortSignal.timeout(20000)});if(r.status===401){verified=true;break;}await new Promise(r=>setTimeout(r,2500));}
 if(!verified)throw Error('ACCOUNT_AUTH_GATE_NOT_READY');
 const embeddedOrigin='https://codingzoaa.github.io';
+let tossReady=false;
+for(let n=0;n<12;n++){
+ const response=await fetch(origin+'/api/toss-account',{headers:{Origin:embeddedOrigin},signal:AbortSignal.timeout(10000)});
+ if(response.status===401){tossReady=true;break;}
+ if(response.status!==404&&response.status!==410)throw Error('TOSS_AUTH_ROUTE_HTTP_'+response.status);
+ await new Promise(resolve=>setTimeout(resolve,2000));
+}
+if(!tossReady)throw Error('TOSS_AUTH_ROUTE_NOT_READY');
+const tossPreflight=await fetch(origin+'/api/toss-account',{method:'OPTIONS',headers:{Origin:embeddedOrigin,'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'authorization'}});
+if(tossPreflight.status!==204||tossPreflight.headers.get('Access-Control-Allow-Origin')!==embeddedOrigin)throw Error('TOSS_CORS_FAILED');
 for(const [path,method]of [['/api/toss-account','GET'],['/api/lossguard','GET'],['/api/lossguard/push/key','GET'],['/api/lossguard/poll','POST'],['/api/lossguard/settings','POST'],['/api/lossguard/reset','POST'],['/api/lossguard/push/subscribe','POST'],['/api/lossguard/push/test','POST']]){const r=await fetch(origin+path,{method,headers:{Origin:embeddedOrigin,...(method==='POST'?{'Content-Type':'application/json'}:{})},...(method==='POST'?{body:'{}'}:{})});if(r.status!==401)throw Error('ACCOUNT_UNAUTHENTICATED_ROUTE_OPEN');}
 let authStatus;for(let attempt=0;attempt<20;attempt++){const auth=await fetch(origin+'/api/auth/status',{method:'POST',headers:{Origin:embeddedOrigin,'Content-Type':'application/json'},body:'{}'});let candidate;try{candidate=await auth.json();}catch{}if(auth.ok&&candidate?.authenticated===false&&typeof candidate.registered==='boolean'){authStatus=candidate;break;}await new Promise(r=>setTimeout(r,1500));}if(!authStatus)throw Error('ACCOUNT_PASSKEY_STATUS_FAILED');
 const setupRejected=await fetch(origin+'/api/auth/register-options',{method:'POST',headers:{Origin:embeddedOrigin,'Content-Type':'application/json'},body:'{"setupCode":"invalid"}'});if(![401,403].includes(setupRejected.status))throw Error('ACCOUNT_ENROLLMENT_UNPROTECTED');
