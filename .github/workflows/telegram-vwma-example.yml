@@ -1,0 +1,25 @@
+name: Send requested VWMA example once
+on:
+  push:
+    branches: [main]
+    paths: ['.github/vwma-example-request.json']
+permissions:
+  contents: read
+concurrency:
+  group: requested-vwma-example
+  cancel-in-progress: false
+jobs:
+  example:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Send one clearly labeled synthetic example
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node scripts/send-vwma-example.mjs
