@@ -1,7 +1,7 @@
 import {guardClock,guardSettings} from '../../src/account/loss-guard.mjs';
-import {marketSession} from '../../shared/market-session.mjs';
-export function monitorWindow(now=Date.now()){const c=guardClock(now),d=new Date(c.date+'T00:00:00Z'),session=marketSession(c.date),time=c.time.replace(':','');return ![0,6].includes(d.getUTCDay())&&time>=session.open&&time<=session.flowEnd;}
-export function nextMonitorAt(now=Date.now()){if(monitorWindow(now))return now+30000;const c=guardClock(now);for(let n=0;n<8;n++){const date=new Date(Date.parse(c.date+'T00:00:00Z')+n*86400000).toISOString().slice(0,10),day=new Date(date+'T00:00:00Z').getUTCDay();if([0,6].includes(day))continue;const open=marketSession(date).open,at=Date.parse(date+'T'+open.slice(0,2)+':'+open.slice(2)+':00+09:00');if(at>now)return at;}throw Error('MONITOR_CALENDAR_INVALID');}
+// Daily KST collection, including the 20:00 sample.
+export function monitorWindow(now=Date.now()){const c=guardClock(now);return c.time>='08:00'&&c.time<='20:00';}
+export function nextMonitorAt(now=Date.now()){const next=(Math.floor(now/60000)+1)*60000;if(monitorWindow(next))return next;const c=guardClock(now);let at=Date.parse(c.date+'T08:00:00+09:00');if(at<=now)at+=86400000;return at;}
 export function pushDecision(snapshot,previous,raw,now=Date.now()){
  if(!snapshot||!Number.isFinite(Date.parse(snapshot.lastSampleAt))||Math.abs(now-Date.parse(snapshot.lastSampleAt))>90000||!Number.isFinite(snapshot.ratio)||snapshot.ratio<0)return {kind:null,notificationState:previous||null};
  const c=guardSettings(raw),s=previous?.date===snapshot.date?{...previous}:{date:snapshot.date,warned:false,limited:false,lastLimitAt:null};

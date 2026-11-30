@@ -15,15 +15,15 @@ export async function sendBrowserPush(env,sub,kind,fetcher=fetch){const vapid=aw
 export async function wakeMonitor(env){if(!env.ACCOUNT_MONITOR)throw Error('PUSH_MONITOR_NOT_CONFIGURED');const stub=env.ACCOUNT_MONITOR.get(env.ACCOUNT_MONITOR.idFromName('lossguard-push-monitor-v1'));const r=await stub.fetch('https://account-monitor.internal/wake',{method:'POST'});if(!r.ok)throw Error('PUSH_MONITOR_UNAVAILABLE');return r.json();}
 export async function handlePush(request,env){
  const path=new URL(request.url).pathname;
- if(request.method==='GET'&&path==='/api/lossguard/push/key'){const k=await ensurePushKeys(env);return {publicKey:k.publicKey,serverIntervalSeconds:30,monitorConfigured:!!env.ACCOUNT_MONITOR};}
+ if(request.method==='GET'&&path==='/api/lossguard/push/key'){const k=await ensurePushKeys(env);return {publicKey:k.publicKey,serverIntervalSeconds:60,monitorConfigured:!!env.ACCOUNT_MONITOR};}
  let input;const text=await request.text();if(text.length>4096)throw Error('PUSH_REQUEST_TOO_LARGE');input=JSON.parse(text);
  if(path==='/api/lossguard/push/subscribe'){
   if(!validCapability(input.capability))throw Error('PUSH_DEVICE_REJECTED');const subscription=validateSubscription(input.subscription);await crypto.subtle.importKey('raw',bytes(subscription.keys.p256dh),{name:'ECDH',namedCurve:'P-256'},false,[]);
   const id=await digest(subscription.endpoint),manageHash=await digest(input.capability);await ensurePushKeys(env);
   await pushLock(env,async()=>{const all=await subscriptions(env),old=all.find(s=>s.id===id),list=all.filter(s=>s.enabled||s.id===id);if(old&&old.manageHash!==manageHash)throw Error('PUSH_DEVICE_REJECTED');if(!old&&list.length>=8)throw Error('PUSH_DEVICE_LIMIT');await saveSubscriptions(env,[...list.filter(s=>s.id!==id),{...old,id,manageHash,subscription,enabled:true,createdAt:old?.createdAt||new Date().toISOString()}]);});
-  const schedule=await wakeMonitor(env);return {id,enabled:true,...schedule,serverIntervalSeconds:30};
+  const schedule=await wakeMonitor(env);return {id,enabled:true,...schedule,serverIntervalSeconds:60};
  }
- if(path==='/api/lossguard/push/status'){const list=await subscriptions(env),sub=await authorizePush(list,input),monitor=await readState(env,root+'monitor');return {enabled:sub.enabled,lastSentAt:sub.lastSentAt||null,lastDeliveryStatus:sub.lastDeliveryStatus||null,monitor,serverIntervalSeconds:30};}
+ if(path==='/api/lossguard/push/status'){const list=await subscriptions(env),sub=await authorizePush(list,input),monitor=await readState(env,root+'monitor');return {enabled:sub.enabled,lastSentAt:sub.lastSentAt||null,lastDeliveryStatus:sub.lastDeliveryStatus||null,monitor,serverIntervalSeconds:60};}
  if(path==='/api/lossguard/push/unsubscribe'){await pushLock(env,async()=>{const list=await subscriptions(env),sub=await authorizePush(list,input);await saveSubscriptions(env,list.filter(s=>s.id!==sub.id));});await wakeMonitor(env);return {enabled:false};}
  if(path==='/api/lossguard/push/test'){
   let sub;await pushLock(env,async()=>{const list=await subscriptions(env);sub=await authorizePush(list,input);if(sub.lastTestAt&&Date.now()-Date.parse(sub.lastTestAt)<60000)throw Error('PUSH_TEST_RATE_LIMIT');sub.lastTestAt=new Date().toISOString();await saveSubscriptions(env,list);});const result=await sendBrowserPush(env,sub,'TEST');await pushLock(env,async()=>{const current=await subscriptions(env),own=current.find(s=>s.id===sub.id);if(own){Object.assign(own,{lastTestAt:new Date().toISOString(),lastDeliveryStatus:result.status,...(result.expired?{enabled:false}:{})});await saveSubscriptions(env,current);}});if(!result.accepted)throw Error(result.expired?'PUSH_SUBSCRIPTION_EXPIRED':'PUSH_DELIVERY_FAILED');return {accepted:true};

@@ -1,3 +1,4 @@
+import {wakeMonitor} from './push.mjs';
 import {publicAccountMode,publicAccountFetch} from './public-app.mjs';
 import {guardStatus,guardSave,guardReset,pollGuard} from './loss-guard.mjs';
 import {journalHistory} from './journal-history.mjs';
@@ -70,5 +71,5 @@ export function accountWorker({sessionFactory,verify=authenticate}={}){return {
    const asset=await env.ASSETS.fetch(request),headers=new Headers(asset.headers);for(const [k,v] of Object.entries(privateHeaders))headers.set(k,v);return new Response(asset.body,{status:asset.status,headers});
   }catch{return json({error:'ACCOUNT_DATA_UNAVAILABLE'},503);}
  },
- async scheduled(event,env,ctx){if(publicAccountMode(env))return;ctx.waitUntil((env.ACCOUNT_PRIOR_ONCE_CRON===event.cron?priorJournalOnce(env,sessionFactory):runScheduledAccountSync(env,sessionFactory)).catch(()=>{}));}
+ async scheduled(event,env,ctx){if(publicAccountMode(env)){ctx.waitUntil(wakeMonitor(env));return;}ctx.waitUntil((env.ACCOUNT_PRIOR_ONCE_CRON===event.cron?priorJournalOnce(env,sessionFactory):runScheduledAccountSync(env,sessionFactory)).catch(()=>{}));}
 };}
