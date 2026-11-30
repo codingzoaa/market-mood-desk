@@ -1,3 +1,4 @@
+import {importTossSnapshot,readTossSnapshot} from './toss-import.mjs';
 import {readTossAccount} from './toss.mjs';
 import {passkeyFetch,validSession} from './passkey.mjs';
 import {handlePush} from './push.mjs';
@@ -11,7 +12,16 @@ export async function publicAccountFetch(request,env,sessionFactory){
  const url=new URL(request.url);
  if(url.pathname.startsWith('/api/auth/'))return passkeyFetch(request,env);
  if(url.pathname.startsWith('/api/lossguard')||url.pathname==='/api/toss-account'){try{if(!await validSession(request,env))return reply({error:'AUTHENTICATION_REQUIRED'},401);}catch{return reply({error:'AUTHENTICATION_REQUIRED'},401);}}
- if(url.pathname==='/api/toss-account')return request.method==='GET'?reply(await readTossAccount(env)):reply({error:'METHOD_NOT_ALLOWED'},405);
+ if(url.pathname==='/api/toss-account'){
+  try{
+   if(request.method==='GET')return reply(await readTossSnapshot(env)||await readTossAccount(env));
+   if(request.method!=='POST')return reply({error:'METHOD_NOT_ALLOWED'},405);
+   const origin=request.headers.get('Origin');
+   if(![url.origin,'https://codingzoaa.github.io'].includes(origin)||
+      request.headers.get('Content-Type')!=='application/json')return reply({error:'REQUEST_REJECTED'},403);
+   return reply(await importTossSnapshot(request,env));
+  }catch{return reply({error:'TOSS_SNAPSHOT_UNAVAILABLE'},request.method==='POST'?400:503);}
+ }
  if(request.method==='GET'){
   if(url.pathname==='/api/lossguard/push/key')try{return reply(await handlePush(request,env));}catch{return reply({error:'PUSH_SETUP_UNAVAILABLE'},503);}
   if(url.pathname==='/api/lossguard')try{return reply({...await guardStatus(env),accessMode:'passkey',legacyDataRemoved:true});}catch{return reply({error:'GUARD_DATA_UNAVAILABLE'},503);}

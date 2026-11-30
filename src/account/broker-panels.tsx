@@ -4,7 +4,7 @@ import {accountFetch} from './auth-client';
 
 type Holding = {symbol:string; name:string; quantity:string; currency:string; averagePurchasePrice:string};
 type Fill = {symbol:string; side:string; quantity:string; currency:string; price:string; at?:string};
-type Snapshot = {status:string; asOf?:string; holdings?:Holding[]; fills?:Fill[]; hasMore?:boolean};
+type Snapshot = {status:string; source?:string; asOf?:string; holdings?:Holding[]; fills?:Fill[]; hasMore?:boolean};
 const statusText: Record<string,string> = {
  'setup-required':'토스증권 API 연결 설정이 필요합니다.',
  'account-selection-required':'조회할 계좌를 서버에서 지정해야 합니다.',
@@ -17,6 +17,23 @@ const statusText: Record<string,string> = {
 function TossAccount({apiBase}: {apiBase:string}) {
  const [result,setResult]=useState<Snapshot>();
  const [refresh,setRefresh]=useState(0);
+ const [uploading,setUploading]=useState(false);
+ const [uploadError,setUploadError]=useState('');
+ async function upload(file?:File){
+  if(!file)return;
+  if(file.size>131072){setUploadError('파일 크기가 128KB를 넘습니다.');return;}
+  setUploading(true);setUploadError('');
+  try{
+   const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+   const response=await accountFetch(apiBase+'/api/toss-account',{
+    method:'POST',cache:'no-store',redirect:'error',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
+   });
+   if(!response.ok)throw Error();
+   setResult(await response.json());
+  }catch{setUploadError('계좌 자료를 저장하지 못했습니다. 마켓노트 토스 조회 파일인지 확인해 주세요.');}
+  finally{setUploading(false);}
+ }
  useEffect(()=>{
   const abort=new AbortController();
   accountFetch(apiBase+'/api/toss-account',{cache:'no-store',redirect:'error',signal:abort.signal})
@@ -29,6 +46,10 @@ function TossAccount({apiBase}: {apiBase:string}) {
   <div className="section-heading"><span className="eyebrow">토스증권 · 읽기 전용</span>
    <button className="btn" disabled={!result} onClick={()=>{setResult(undefined);setRefresh(value=>value+1);}}>계좌 다시 조회</button>
   </div>
+  <label>내 PC 조회 파일 가져오기 <input type="file" accept=".json,application/json" disabled={uploading||!result}
+   onChange={event=>{void upload(event.currentTarget.files?.[0]);event.currentTarget.value='';}}/></label>
+  {uploadError&&<p role="alert">{uploadError}</p>}
+  {result?.source==='home-pc'&&<p className="muted">집 PC에서 조회해 가져온 자료</p>}
   {!result?<p role="status">계좌 조회 중…</p>:result.status!=='connected'?<p role="status">{statusText[result.status]||statusText.unavailable}</p>:<>
    <p className="muted">조회 {new Date(result.asOf!).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} KST</p>
    <h3>보유 종목</h3>
