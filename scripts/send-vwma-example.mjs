@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import {buildVwmaDigest} from '../worker/vwma-digest.mjs';
 
 const request=JSON.parse(await fs.readFile('.github/vwma-example-request.json','utf8'));
+if(request.purpose==='SEND_ONE_STORED_VWMA_REPORT'){await import('./send-vwma-stored.mjs');}else{
 if(request.purpose!=='SEND_ONE_SYNTHETIC_VWMA_EXAMPLE'||!/^vwma-example-[a-f0-9-]+$/.test(request.id)||!Number.isFinite(Date.parse(request.requestedAt))||Date.now()-Date.parse(request.requestedAt)>15*60000||Date.parse(request.requestedAt)>Date.now()+60000)throw Error('EXAMPLE_REQUEST_EXPIRED_OR_INVALID');
 if(process.env.GITHUB_RUN_ATTEMPT!=='1')throw Error('EXAMPLE_ALREADY_ATTEMPTED');
 const token=process.env.TELEGRAM_BOT_TOKEN?.trim(),chat=process.env.TELEGRAM_CHAT_ID?.trim();
@@ -21,3 +22,5 @@ try{
  if(!response.ok||result.ok!==true||!Number.isInteger(result.result?.message_id))throw Error('EXAMPLE_TELEGRAM_REJECTED');
  console.log(JSON.stringify({requestId:request.id,telegramAccepted:true,messageId:result.result.message_id,synthetic:true,exampleStocks:8,changes:report.changeCount,sentAt:new Date().toISOString()}));
 }catch(error){throw Error(error?.message==='EXAMPLE_TELEGRAM_REJECTED'?'EXAMPLE_TELEGRAM_REJECTED':'EXAMPLE_DELIVERY_UNCONFIRMED_DO_NOT_RETRY');}
+
+}
