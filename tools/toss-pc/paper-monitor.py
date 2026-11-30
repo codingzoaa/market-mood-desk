@@ -219,15 +219,28 @@ async def session(db, token, account, rules, seconds, upload_key):
 
 
 async def main():
-    config = Path(input("Rules JSON path: ").strip().strip('"'))
+    unattended = os.environ.get("TOSS_MONITOR_UNATTENDED") == "1"
+    credentials = Path(os.environ["CREDENTIALS_DIRECTORY"]) if unattended else None
+
+    def setting(name, prompt, hide=False):
+        if credentials is not None:
+            value = (credentials / name).read_text(encoding="utf-8").strip()
+        else:
+            value = (getpass.getpass if hide else input)(prompt).strip()
+        if not value:
+            raise ValueError(f"Missing {name}")
+        return value
+
+    config = Path(os.environ["TOSS_MONITOR_RULES"] if unattended else input("Rules JSON path: ").strip().strip('"'))
     rules = rules_from(config)
-    client_id = input("Toss Client ID: ").strip()
-    client_secret = getpass.getpass("Toss Client Secret: ")
-    upload_key = getpass.getpass("Marketnote upload key: ").strip()
+    client_id = setting("toss-client-id", "Toss Client ID: ")
+    client_secret = setting("toss-client-secret", "Toss Client Secret: ", hide=True)
+    upload_key = setting("marketnote-upload-key", "Marketnote upload key: ", hide=True)
     if len(upload_key) != 64 or any(c not in "0123456789abcdef" for c in upload_key):
         raise ValueError("Invalid Marketnote upload key")
-    directory = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Marketnote"
-    directory.mkdir(exist_ok=True)
+    directory = Path(os.environ["STATE_DIRECTORY"]) if unattended else Path(
+        os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Marketnote"
+    directory.mkdir(mode=0o700, exist_ok=True)
     db = database(directory / "toss-paper.sqlite3")
     token = account = None
     expires = 0
@@ -244,7 +257,15 @@ async def main():
                     if isinstance(accounts, dict):
                         accounts = accounts["accounts"]
                     seqs = [str(account_row["accountSeq"]) for account_row in accounts]
-                    account = seqs[0] if len(seqs) == 1 else input(f"Choose account sequence {seqs}: ").strip()
+                    configured_account = os.environ.get("TOSS_ACCOUNT_SEQ")
+                    if configured_account:
+                        account = configured_account
+                    elif len(seqs) == 1:
+                        account = seqs[0]
+                    elif unattended:
+                        raise SystemExit("Set TOSS_ACCOUNT_SEQ in the service configuration")
+                    else:
+                        account = input(f"Choose account sequence {seqs}: ").strip()
                     if account not in seqs:
                         account = None
                         raise ValueError("Invalid account sequence")

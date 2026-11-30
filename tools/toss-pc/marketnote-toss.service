@@ -1,0 +1,26 @@
+[Unit]
+Description=Marketnote Toss holdings and paper exits
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=marketnote-toss
+StateDirectoryMode=0700
+UMask=0077
+Environment=TOSS_MONITOR_UNATTENDED=1
+Environment=TOSS_MONITOR_RULES=/etc/marketnote-toss/rules.json
+EnvironmentFile=-/etc/marketnote-toss/settings
+LoadCredential=toss-client-id:/etc/marketnote-toss/toss-client-id
+LoadCredential=toss-client-secret:/etc/marketnote-toss/toss-client-secret
+LoadCredential=marketnote-upload-key:/etc/marketnote-toss/marketnote-upload-key
+ExecStart=/opt/marketnote-toss/venv/bin/python -u /opt/marketnote-toss/paper-monitor.py
+Restart=on-failure
+RestartSec=20
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
