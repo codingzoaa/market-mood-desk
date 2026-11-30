@@ -6,7 +6,7 @@ import os
 import sqlite3
 import time
 from decimal import Decimal, ROUND_DOWN
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -121,11 +121,42 @@ async def reconcile(db, token, account, rules, dirty, disconnected):
                 if not reserved.rowcount:
                     continue
                 db.execute("INSERT INTO fills VALUES(?,?,?,?,?,?,?,?,?,?)", (
-                    account, code, int(time.time()), reason, *map(str, (trigger, bid, fill, qty, fee)), row["currency"]))
+                    account, code, int(time.time()), reason, *(format(value, "f") for value in (trigger, bid, fill, qty, fee)), row["currency"]))
             print(f"PAPER {code} {reason} qty={qty} trigger={trigger} bid={bid} fill={fill} fee={fee}", flush=True)
 
+    return holdings, blocked
 
-async def session(db, token, account, rules, seconds):
+
+def publish(token, account, holdings, blocked, paper, upload_key):
+    history = request("/api/v1/orders?status=CLOSED&limit=30", token, account)
+    fills = []
+    for order in history["orders"]:
+        execution = order.get("execution") or {}
+        if D(str(execution.get("filledQuantity") or 0)) > 0:
+            fills.append({
+                "symbol": order["symbol"], "side": order["side"], "currency": order["currency"],
+                "quantity": str(execution["filledQuantity"]), "price": str(execution["averageFilledPrice"]),
+                "at": execution.get("filledAt"),
+            })
+    payload = {
+        "asOf": datetime.now(timezone.utc).isoformat(),
+        "holdings": [{
+            "symbol": row["symbol"], "name": row.get("name"), "currency": row["currency"],
+            "quantity": str(row["quantity"]), "averagePurchasePrice":
+                str(row["averagePurchasePrice"]) if row.get("averagePurchasePrice") is not None else None,
+        } for row in holdings],
+        "fills": fills, "hasMore": history.get("hasNext", False),
+        "monitor": {"blocked": sorted(blocked & {row["symbol"] for row in holdings}), "paper": paper},
+    }
+    url = "https://market-note-account.kby0991.workers.dev/api/toss-pc-sync"
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + upload_key}
+    with build_opener(NoRedirect).open(Request(url, json.dumps(payload).encode(), headers), timeout=10) as response:
+        if json.load(response).get("saved") is not True:
+            raise ValueError("Upload not confirmed")
+    print("Marketnote synced", flush=True)
+
+
+async def session(db, token, account, rules, seconds, upload_key):
     from websockets.asyncio.client import connect
     dirty = asyncio.Event()
     disconnected = asyncio.Event()
@@ -160,9 +191,22 @@ async def session(db, token, account, rules, seconds):
         try:
             await asyncio.wait_for(ready.wait(), timeout=10)
             until = time.monotonic() + seconds
+            next_upload = 0
             while not disconnected.is_set() and time.monotonic() < until:
                 dirty.clear()
-                await reconcile(db, token, account, rules, dirty, disconnected)
+                holdings, blocked = await reconcile(db, token, account, rules, dirty, disconnected)
+                if not disconnected.is_set() and not dirty.is_set() and time.monotonic() >= next_upload:
+                    columns = ("symbol", "at", "reason", "trigger", "bid", "fill", "quantity", "fee", "currency")
+                    paper = [dict(zip(columns, row)) for row in db.execute(
+                        "SELECT symbol,at,reason,trigger,bid,fill,quantity,fee,currency "
+                        "FROM fills WHERE account=? ORDER BY rowid DESC LIMIT 30", (account,))]
+                    try:
+                        await asyncio.to_thread(publish, token, account, holdings, blocked, paper, upload_key)
+                    except Exception as error:
+                        print(f"Marketnote upload failed ({type(error).__name__})", flush=True)
+                        next_upload = time.monotonic() + 30
+                    else:
+                        next_upload = time.monotonic() + 300
                 try:
                     await asyncio.wait_for(dirty.wait(), timeout=15)
                     await asyncio.sleep(1)
@@ -179,6 +223,9 @@ async def main():
     rules = rules_from(config)
     client_id = input("Toss Client ID: ").strip()
     client_secret = getpass.getpass("Toss Client Secret: ")
+    upload_key = getpass.getpass("Marketnote upload key: ").strip()
+    if len(upload_key) != 64 or any(c not in "0123456789abcdef" for c in upload_key):
+        raise ValueError("Invalid Marketnote upload key")
     directory = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Marketnote"
     directory.mkdir(exist_ok=True)
     db = database(directory / "toss-paper.sqlite3")
@@ -201,7 +248,7 @@ async def main():
                     if account not in seqs:
                         account = None
                         raise ValueError("Invalid account sequence")
-                await session(db, token, account, rules, max(1, expires - time.monotonic()))
+                await session(db, token, account, rules, max(1, expires - time.monotonic()), upload_key)
             except HTTPError as error:
                 if error.code == 401:
                     expires = 0

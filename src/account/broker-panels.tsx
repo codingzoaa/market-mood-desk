@@ -4,7 +4,8 @@ import {accountFetch} from './auth-client';
 
 type Holding = {symbol:string; name:string; quantity:string; currency:string; averagePurchasePrice:string};
 type Fill = {symbol:string; side:string; quantity:string; currency:string; price:string; at?:string};
-type Snapshot = {status:string; source?:string; asOf?:string; holdings?:Holding[]; fills?:Fill[]; hasMore?:boolean};
+type PaperFill = {symbol:string; at:number; reason:string; trigger:string; bid:string; fill:string; quantity:string; fee:string; currency:string};
+type Snapshot = {status:string; source?:string; asOf?:string; holdings?:Holding[]; fills?:Fill[]; hasMore?:boolean; monitor?:{blocked:string[]; paper:PaperFill[]}};
 const statusText: Record<string,string> = {
  'setup-required':'토스증권 API 연결 설정이 필요합니다.',
  'account-selection-required':'조회할 계좌를 서버에서 지정해야 합니다.',
@@ -56,6 +57,16 @@ function TossAccount({apiBase}: {apiBase:string}) {
    <p className="muted">조회 {new Date(result.asOf!).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} KST</p>
    <h3>보유 종목</h3>
    {result.holdings?.length?<ul>{result.holdings.map((row,index)=><li key={index}><strong>{row.name} ({row.symbol})</strong> · {row.quantity}주 · 평균 매입단가 {row.averagePurchasePrice ?? '—'} {row.currency}</li>)}</ul>:<p>보유 종목이 없습니다.</p>}
+   {result.monitor&&<section>
+    <h3>보유 종목 감시 · 손절·익절 모의매매</h3>
+    <p className="muted">집 PC가 마지막으로 보낸 감시 결과입니다.</p>
+    {!!result.monitor.blocked.length&&<p>미체결 주문으로 판정 보류 · {result.monitor.blocked.join(', ')}</p>}
+    {result.monitor.paper.length?<ul>{result.monitor.paper.map((row,index)=><li key={index}>
+     <strong>{row.symbol} · 모의 {row.reason==='stop'?'손절':'익절'}</strong> · {row.quantity}주
+     <br/>기준가 {row.trigger} · 매수호가 {row.bid} · 모의 체결가 {row.fill} · 수수료 {row.fee} {row.currency}
+     <br/><small>{new Date(row.at*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} KST</small>
+    </li>)}</ul>:<p>기록된 모의 체결이 없습니다.</p>}
+   </section>}
    <h3>최근 체결 내역 (종료 주문 기준)</h3>
    {result.fills?.length?<ul>{result.fills.map((row,index)=><li key={index}><strong>{row.symbol}</strong> · {row.side==='BUY'?'매수':row.side==='SELL'?'매도':row.side} {row.quantity}주 · 평균 체결가 {row.price} {row.currency}{row.at?' · '+new Date(row.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):''}</li>)}</ul>:<p>조회 범위에 체결 내역이 없습니다.</p>}
    {result.hasMore&&<p className="muted">최근 종료 주문 30건의 체결을 표시합니다.</p>}

@@ -6,7 +6,7 @@ Windows PowerShell에서 Python 3.11 이상으로 실행합니다.
 2. PowerShell에서 해당 폴더를 열고 `py -m pip install "websockets>=15,<17"`을 실행합니다.
 3. 예시 JSON을 복사해 종목 코드와 손절률·익절률·매도 비중을 수정합니다.
 4. 같은 Client ID로 실행 중인 기존 자동 갱신 PowerShell을 중지하고
-   `py .\paper-monitor.py`를 실행합니다. 설정 파일 경로와 토스증권 키를 입력합니다.
+   `py .\paper-monitor.py`를 실행합니다. 설정 파일 경로, 토스증권 키, 기존 Marketnote upload key를 입력합니다.
 
 토스증권은 Client ID당 유효 토큰 하나를 유지합니다. 같은 키로 두 프로그램을
 동시에 실행하면 서로의 토큰을 무효화할 수 있습니다.
@@ -22,5 +22,5 @@ Windows PowerShell에서 Python 3.11 이상으로 실행합니다.
 보유량 0이 확인된 뒤 다시 매수하면 새 감시 대상으로 처리합니다.
 모의 결과는 화면과 `%LOCALAPPDATA%\Marketnote\toss-paper.sqlite3`에 남습니다.
 
-이 버전은 PC에서 실행하는 검증용이며 마켓노트 화면의 자동 갱신과 통합돼
-있지 않습니다. 토스증권 주문을 생성하거나 수정하지 않습니다.
+이 프로그램은 계좌·감시·모의 체결 결과를 5분마다 마켓노트에 전송합니다.
+토스증권 주문을 생성하거나 수정하지 않습니다.

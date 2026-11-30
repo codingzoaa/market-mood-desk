@@ -17,7 +17,7 @@ export async function importTossSnapshot(request,env){
   if(bytes>131072){await reader.cancel();throw Error('BODY_TOO_LARGE');}
   text+=decoder.decode(value,{stream:true});
  }
- const {asOf,holdings,fills,hasMore}=JSON.parse(text+decoder.decode());
+ const {asOf,holdings,fills,hasMore,monitor}=JSON.parse(text+decoder.decode());
  const timestamp=Date.parse(asOf);
  if(!Number.isFinite(timestamp)||timestamp>Date.now()+300000||
     !Array.isArray(holdings)||holdings.length>400||!Array.isArray(fills)||fills.length>30)
@@ -35,6 +35,18 @@ export async function importTossSnapshot(request,env){
       !currency(unit)||(at!=null&&!Number.isFinite(Date.parse(at))))throw Error('INVALID_FILL');
    return {symbol:code,side,quantity,currency:unit,price,at};
   }),hasMore:hasMore===true};
+ if(monitor!==undefined){
+  if(!Array.isArray(monitor?.blocked)||monitor.blocked.length>400||!monitor.blocked.every(symbol)||
+     !Array.isArray(monitor.paper)||monitor.paper.length>30)throw Error('INVALID_MONITOR');
+  const paperNumber=value=>typeof value==='string'&&/^\d{1,24}(\.\d{1,30})?$/.test(value);
+  snapshot.monitor={blocked:monitor.blocked,paper:monitor.paper.map(row=>{
+   const {symbol:code,at,reason,trigger,bid,fill,quantity,fee,currency:unit}=row;
+   if(!symbol(code)||!Number.isSafeInteger(at)||at<0||at*1000>Date.now()+300000||
+      !['stop','take'].includes(reason)||!currency(unit)||
+      ![trigger,bid,fill,quantity,fee].every(paperNumber))throw Error('INVALID_PAPER_FILL');
+   return {symbol:code,at,reason,trigger,bid,fill,quantity,fee,currency:unit};
+  })};
+ }
  await writeState(env,key,snapshot);
  return snapshot;
 }
