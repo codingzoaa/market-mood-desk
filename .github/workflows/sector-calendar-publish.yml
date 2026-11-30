@@ -1,11 +1,9 @@
 name: Publish verified sector calendar at 17 KST
 on:
   schedule:
-    # UTC: 17:00 KST initial attempt; off-hour backups reduce scheduler congestion.
-    - cron: '0 8 * * 1-5'
-    - cron: '7,37 8,9 * * 1-5'
-    - cron: '7 10 * * 1-5'
-    - cron: '17 11-14 * * 1-5'
+    # UTC: first attempt 17:00 KST, then retry every 30 minutes until next session.
+    # The review target rolls at 17:00 KST; published unchanged data is a no-op.
+    - cron: '0,30 * * * *'
   workflow_dispatch:
     inputs:
       rebuild:
@@ -151,8 +149,23 @@ jobs:
           MERGED="$(git rev-parse origin/main)"
           echo "SECTOR_PR_MERGED sha=$MERGED"
           echo "MERGED=$MERGED" >> "$GITHUB_ENV"
+      - name: Recover missing Pages deployment for unchanged review
+        id: recovery
+        if: steps.review.outputs.changed == 'false' && (steps.review.outputs.result == 'already_published' || steps.review.outputs.result == 'pending' || steps.review.outputs.result == 'published')
+        env:
+          REVIEW_DATE: ${{ steps.review.outputs.date }}
+        run: |
+          set -euo pipefail
+          echo 'needed=false' >> "$GITHUB_OUTPUT"
+          if ! node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("public/sector-review-status.json","utf8")); if(s.date!==process.env.REVIEW_DATE) process.exit(1);'; then exit 0; fi
+          if curl --fail --silent --show-error --max-time 25 "https://codingzoaa.github.io/market-mood-desk/sector-review-status.json?check=$(date +%s)" -o /tmp/live-sector-status.json && node --input-type=module -e 'import fs from "node:fs"; const a=JSON.parse(fs.readFileSync("public/sector-review-status.json","utf8")); const b=JSON.parse(fs.readFileSync("/tmp/live-sector-status.json","utf8")); if(a.date!==b.date||a.status!==b.status||a.checkedAt!==b.checkedAt)process.exit(1);'; then
+            echo 'SECTOR_LIVE_STATUS_MATCH'; exit 0
+          fi
+          echo 'needed=true' >> "$GITHUB_OUTPUT"
+          git fetch origin main
+          echo "MERGED=$(git rev-parse origin/main)" >> "$GITHUB_ENV"
       - name: Deploy verified calendar to Pages
-        if: steps.review.outputs.changed == 'true' && (steps.review.outputs.result == 'published' || steps.review.outputs.result == 'pending')
+        if: (steps.review.outputs.changed == 'true' && (steps.review.outputs.result == 'published' || steps.review.outputs.result == 'pending')) || steps.recovery.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REVIEW_DATE: ${{ steps.review.outputs.date }}
@@ -173,7 +186,14 @@ jobs:
           # Check that deployment was not skipped (successful build alone is insufficient).
           JOB_STATUS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEPLOY_RUN/jobs" --jq '[.jobs[] | select(.name=="deploy" and .conclusion=="success")] | length')"
           [[ "$JOB_STATUS" == "1" ]] || { echo 'SECTOR_PAGES_DEPLOY_NOT_CONFIRMED';exit 1; }
-          echo "SECTOR_PAGES_DEPLOYED date=$REVIEW_DATE sha=$MERGED url=https://codingzoaa.github.io/market-mood-desk/#calendar"
+          git show "$MERGED:public/sector-review-status.json" > /tmp/expected-sector-status.json
+          for i in $(seq 1 12); do
+            if curl --fail --silent --show-error --max-time 25 "https://codingzoaa.github.io/market-mood-desk/sector-review-status.json?check=$(date +%s)" -o /tmp/live-sector-status.json && node --input-type=module -e 'import fs from "node:fs"; const a=JSON.parse(fs.readFileSync("/tmp/expected-sector-status.json","utf8")); const b=JSON.parse(fs.readFileSync("/tmp/live-sector-status.json","utf8")); if(a.date!==b.date||a.status!==b.status||a.checkedAt!==b.checkedAt)process.exit(1);'; then
+              echo "SECTOR_PAGES_DEPLOYED date=$REVIEW_DATE sha=$MERGED url=https://codingzoaa.github.io/market-mood-desk/#calendar"; exit 0
+            fi
+            sleep 10
+          done
+          echo 'SECTOR_LIVE_STATUS_NOT_CONFIRMED'; exit 1
 
       - name: Report publication result and expose verification failures
         if: always()
