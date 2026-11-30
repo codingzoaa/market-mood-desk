@@ -30,7 +30,7 @@ for(const a of before.bindings){const b=after.bindings.find(b=>b.name===a.name);
 for(const[n,v]of Object.entries(overrides))if(!after.bindings.some(b=>b.name===n&&b.text===v))throw Error('ACCOUNT_PUBLIC_SETTING_VERIFICATION_FAILED');
 if(sha(await source(root))!==sha(next))throw Error('ACCOUNT_SOURCE_VERIFICATION_FAILED');
 // Bootstrap and recover the persistent minute alarm without requiring a browser.
-await json(root+'/schedules',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify([{cron:'* 23 * * *'},{cron:'* 0-10 * * *'},{cron:'0 11 * * *'}])});
+await json(root+'/schedules',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify([{cron:'* * * * *'}])});
 // New public hostname needs no changes to unrelated Access apps or account-wide rules.
 const existingProxy=await fetch(account+'/workers/scripts/'+publicName,{headers:{Authorization:'Bearer '+token}});if(existingProxy.status!==404){if(!existingProxy.ok)throw Error('ACCOUNT_PUBLIC_WORKER_CHECK_FAILED');const previousProxy=await existingProxy.text();if(!previousProxy.includes('ACCOUNT_BACKEND')||!previousProxy.includes('LEGACY_ACCOUNT_REMOVED'))throw Error('ACCOUNT_PUBLIC_WORKER_NAME_ALREADY_USED');}
 await build({entryPoints:['worker/account/public-proxy.mjs'],bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,outfile:'work/account-deploy/public-proxy.mjs'});
