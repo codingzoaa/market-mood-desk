@@ -36,11 +36,13 @@ function TossAccount({apiBase}: {apiBase:string}) {
  }
  useEffect(()=>{
   const abort=new AbortController();
-  accountFetch(apiBase+'/api/toss-account',{cache:'no-store',redirect:'error',signal:abort.signal})
+  const load=()=>accountFetch(apiBase+'/api/toss-account',{cache:'no-store',redirect:'error',signal:abort.signal})
     .then(response=>response.ok?response.json():{status:'unavailable'})
     .then(value=>{if(!abort.signal.aborted)setResult(value);})
     .catch(()=>{if(!abort.signal.aborted)setResult({status:'unavailable'});});
-  return ()=>abort.abort();
+  void load();
+  const timer=window.setInterval(load,60000);
+  return ()=>{window.clearInterval(timer);abort.abort();};
  },[apiBase,refresh]);
  return <div className="lossguard">
   <div className="section-heading"><span className="eyebrow">토스증권 · 읽기 전용</span>

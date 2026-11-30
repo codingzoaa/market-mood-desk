@@ -7,9 +7,26 @@ import {guardStatus,guardSave,guardReset,pollGuard} from './loss-guard.mjs';
 import {privateHeaders} from './security.mjs';
 export const publicAccountMode=env=>env.ACCOUNT_ACCESS_MODE==='PUBLIC_LOSS_GUARD';
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{...privateHeaders,'Content-Type':'application/json; charset=utf-8'}});
-// All account and notification APIs require a verified owner passkey session.
+async function validTossUploadKey(request,env){
+ const key=env.TOSS_PC_SYNC_KEY;
+ const supplied=request.headers.get('Authorization')||'';
+ if(!/^[a-f0-9]{64}$/.test(key||'')||!/^Bearer [a-f0-9]{64}$/.test(supplied))return false;
+ const encoder=new TextEncoder();
+ const hmac=await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+ const message=encoder.encode('marketnote/toss-upload/v1');
+ const candidate=await crypto.subtle.importKey('raw',encoder.encode(supplied.slice(7)),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ return crypto.subtle.verify('HMAC',hmac,await crypto.subtle.sign('HMAC',candidate,message),message);
+}
+// Account reads and browser actions are protected by the owner passkey.
 export async function publicAccountFetch(request,env,sessionFactory){
  const url=new URL(request.url);
+ if(url.pathname==='/api/toss-pc-sync'){
+  if(request.method!=='POST'||request.headers.has('Origin'))return reply({error:'REQUEST_REJECTED'},403);
+  if(!await validTossUploadKey(request,env))return reply({error:'AUTHENTICATION_REQUIRED'},401);
+  if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return reply({error:'REQUEST_REJECTED'},415);
+  try{await importTossSnapshot(request,env);return reply({saved:true});}
+  catch{return reply({error:'TOSS_SNAPSHOT_UNAVAILABLE'},400);}
+ }
  if(url.pathname.startsWith('/api/auth/'))return passkeyFetch(request,env);
  if(url.pathname.startsWith('/api/lossguard')||url.pathname==='/api/toss-account'){try{if(!await validSession(request,env))return reply({error:'AUTHENTICATION_REQUIRED'},401);}catch{return reply({error:'AUTHENTICATION_REQUIRED'},401);}}
  if(url.pathname==='/api/toss-account'){

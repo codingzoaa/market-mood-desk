@@ -11,6 +11,7 @@ export default {async fetch(request,env){
   if(!allowed||!(post.has(path)||get.has(path)))return reply({error:'REQUEST_REJECTED'},403);
   return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Max-Age':'600','Vary':'Origin','Cache-Control':'no-store'}});
  }
+ if(path==='/api/toss-pc-sync'&&request.method==='POST'&&!origin)return env.ACCOUNT_BACKEND.fetch(request);
  if(env.ACCOUNT_ALLOW_MAINTENANCE==='true'&&path==='/api/_maintenance/clear-legacy'&&request.method==='POST')return env.ACCOUNT_BACKEND.fetch(request);
  if(!(request.method==='GET'&&get.has(path)||request.method==='POST'&&post.has(path)))return reply({error:path.startsWith('/api/')?'LEGACY_ACCOUNT_REMOVED':'NOT_FOUND'},path.startsWith('/api/')?410:404);
  const response=await env.ACCOUNT_BACKEND.fetch(request),headers=new Headers(response.headers);headers.set('Cache-Control','no-store');headers.set('Vary','Origin');if(allowed&&origin)headers.set('Access-Control-Allow-Origin',origin);return new Response(response.body,{status:response.status,headers});
