@@ -1,3 +1,4 @@
+import {readVwmaDigestStatus} from './vwma-digest.mjs';
 import {kst} from './ls.mjs';
 import {marketSession} from '../shared/market-session.mjs';
 import {classify,FRAMES,readVwmaScanner} from './vwma-scanner.mjs';
@@ -18,9 +19,9 @@ export function formatVwmaAlert(event){
 }
 export async function readVwmaAlertStatus(env){
  const state=await read(env,PREFIX+'status');
- return {enabled:!!(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID),scope:'scanner-top50',mode:'all-pattern-changes',targets:[...targets,'상승 정렬 이탈'],...state};
+ return {enabled:!!(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID),scope:'scanner-top50',mode:'half-hour-digest',digest:await readVwmaDigestStatus(env),targets:[...targets,'상승 정렬 이탈'],...state};
 }
-export async function deliverVwmaAlerts(env,{now=new Date(),fetcher=fetch}={}){
+export async function deliverVwmaAlerts(env,{now=new Date(),fetcher=fetch,recordOnly=false}={}){
  const k=kst(now),session=marketSession(k.date);
  if(['Sat','Sun'].includes(k.weekday)||k.time<session.open||k.time>=session.close)return {status:'outside-session'};
  const data=await readVwmaScanner(env);
@@ -36,13 +37,13 @@ export async function deliverVwmaAlerts(env,{now=new Date(),fetcher=fetch}={}){
   const canCompare=configured&&old?.configured&&old?.valid&&valid&&old.date===k.date&&at-Date.parse(old.checkedAt)<=MAX_AGE;
   const kind=canCompare?transition(old.pattern,pattern):null;
   if(kind){
-   const event={date:k.date,symbol:row.symbol,name:String(row.name||row.symbol).slice(0,80),kind,from:old.pattern,to:pattern,frames:row.frames,checkedAt:row.checkedAt,status:'queued'};
+   const event={date:k.date,symbol:row.symbol,name:String(row.name||row.symbol).slice(0,80),kind,from:old.pattern,to:pattern,frames:row.frames,checkedAt:row.checkedAt,status:recordOnly?'recorded':'queued'};
    const result=await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(PREFIX+'event:'+row.symbol+':'+at,JSON.stringify(event)).run();
    queued+=result.meta?.changes||0;
   }
   await save(env,id,{date:k.date,checkedAt:row.checkedAt,valid,pattern,configured});baselines++;
  }
- if(configured){
+ if(configured&&!recordOnly){
   const pending=await env.DB.prepare("SELECT id,payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.status')='queued' ORDER BY id LIMIT 20").bind(PREFIX+'event:%').all();
   for(const record of pending.results||[]){
    const event=JSON.parse(record.payload),age=+now-Date.parse(event.checkedAt);

@@ -1,0 +1,73 @@
+import {kst} from './ls.mjs';
+import {classify,FRAMES,readVwmaScanner} from './vwma-scanner.mjs';
+
+const ROOT='vwma-digest:v1:',MAX_AGE=65*60000;
+const TYPES=['상승 정렬','중기 전환','단기 전환','초기 반등','눌림목 회복','눌림목 관찰','하락 정렬','혼합'];
+const read=async(env,key)=>{const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(key).first();return row?JSON.parse(row.payload):null;};
+const save=(env,key,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(key,JSON.stringify(value)).run();
+export function digestSlot(now=new Date()){
+ const c=kst(now);if(['Sat','Sun'].includes(c.weekday)||c.time<'0900'||c.time>'1530'||!['00','30'].includes(c.time.slice(2)))return null;
+ return {date:c.date,time:c.time,id:c.date+':'+c.time,at:new Date(c.date+'T'+c.time.slice(0,2)+':'+c.time.slice(2)+':00+09:00').toISOString()};
+}
+const clock=value=>{const c=kst(new Date(value));return c.time.slice(0,2)+':'+c.time.slice(2);};
+const name=row=>String(row.name||row.symbol).replace(/[\r\n\t]/g,' ').slice(0,40)+' ('+row.symbol+')';
+export function buildVwmaDigest(data,previous,events,now=new Date()){
+ const slot=digestSlot(now);if(!slot)throw Error('VWMA_DIGEST_OUTSIDE_SLOT');
+ const groups=Object.fromEntries(TYPES.map(type=>[type,[]])),pending=[],rows=[],seen=new Set();
+ const current=data?.date===slot.date&&!data.historicalBootstrap&&data.status==='collecting';
+ for(const row of (current?data.rows||[]:[]).slice(0,50)){
+  if(!/^\d{6}$/.test(row.symbol)||seen.has(row.symbol))continue;seen.add(row.symbol);
+  const at=Date.parse(row.checkedAt),complete=FRAMES.every(f=>Number.isFinite(row.frames?.[f]?.gap)&&Number.isFinite(row.frames[f].vwma)&&row.frames[f].vwma>0&&Number.isFinite(Date.parse(row.frames[f].barAt)));
+  const valid=Number.isFinite(at)&&at<=+now&&+now-at<=MAX_AGE&&kst(new Date(at)).date===slot.date&&complete;
+  if(!valid){pending.push({...row,reason:!Number.isFinite(at)?'조회 대기':+now-at>MAX_AGE?'조회 지연':'데이터 부족'});continue;}
+  const pattern=classify(row.frames);if(!TYPES.includes(pattern)){pending.push({...row,reason:'데이터 부족'});continue;}
+  const entry={symbol:row.symbol,name:row.name,pattern,checkedAt:row.checkedAt};groups[pattern].push(entry);rows.push(entry);
+ }
+ const comparable=previous?.date===slot.date&&Number.isFinite(Date.parse(previous.at));
+ const prior=new Map((comparable?previous.rows:[]).map(row=>[row.symbol,row]));
+ const changes=new Map();
+ if(comparable)for(const event of events||[]){
+  const at=Date.parse(event.checkedAt);
+  if(event.date!==slot.date||at<=Date.parse(previous.at)||at>+now||!TYPES.includes(event.from)||!TYPES.includes(event.to)||event.from===event.to||!seen.has(event.symbol))continue;
+  const list=changes.get(event.symbol)||[];list.push(event);changes.set(event.symbol,list);
+ }
+ for(const row of rows){const old=prior.get(row.symbol);if(old&&old.pattern!==row.pattern&&!changes.has(row.symbol))changes.set(row.symbol,[{...row,from:old.pattern,to:row.pattern}]);}
+ const lines=['📊 거가중 추세전환 · 30분 보고',slot.date+' '+slot.time.slice(0,2)+':'+slot.time.slice(2)+' KST','거래대금 상위 50종목 · 확인 '+rows.length+'/'+(seen.size||'대기'),''];
+ for(const type of TYPES){lines.push('['+type+'] '+groups[type].length+'종목');lines.push(...(groups[type].length?groups[type].map(row=>name(row)+' · '+clock(row.checkedAt)):['없음']));lines.push('');}
+ lines.push('🔄 유형 변경 · '+changes.size+'종목'+(comparable?' (직전 보고 이후)':' (첫 보고 · 비교 기준 없음)'));
+ if(!changes.size)lines.push('없음');
+ for(const list of changes.values()){list.sort((a,b)=>Date.parse(a.checkedAt)-Date.parse(b.checkedAt));for(const event of list)lines.push(name(event)+' · '+event.from+' → '+event.to+' · '+clock(event.checkedAt));}
+ const added=rows.filter(row=>comparable&&!prior.has(row.symbol));
+ if(added.length)lines.push('','[신규 편입·첫 확인]',...added.map(row=>name(row)+' · '+row.pattern));
+ if(pending.length)lines.push('','[미확인] '+pending.length+'종목',...pending.map(row=>name(row)+' · '+row.reason));
+ if(!current)lines.push('','당일 검색 결과 수집 대기 · 이전 거래일 유형은 재사용하지 않습니다.');
+ lines.push('','※ 종목별 마지막 확인 결과입니다. 전체 순환 약 50분 이상으로, 모든 종목을 방금 조회한 결과가 아닙니다.','https://codingzoaa.github.io/market-mood-desk/#stocks');
+ const chunks=[];let part='';for(const line of lines){if((part+'\n'+line).length>3000){chunks.push(part);part='';}part+=(part?'\n':'')+line;}if(part)chunks.push(part);
+ const messages=chunks.map((text,i)=>chunks.length>1?'['+slot.time.slice(0,2)+':'+slot.time.slice(2)+' · '+(i+1)+'/'+chunks.length+']\n'+text:text);
+ return {...slot,rows,messages,changeCount:changes.size,pendingCount:pending.length};
+}
+export async function deliverVwmaDigest(env,{now=new Date(),fetcher=fetch}={}){
+ const slot=digestSlot(now);if(!slot)return {status:'outside-schedule'};
+ if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_CHAT_ID)return {status:'configuration-required'};
+ const id=ROOT+slot.id;let report=await read(env,id);
+ if(report)return {status:report.status,duplicate:true};
+ const previous=await read(env,ROOT+'last'),data=await readVwmaScanner(env);
+ const records=await env.DB.prepare("SELECT payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.date')=? ORDER BY json_extract(payload,'$.checkedAt') LIMIT 500").bind('vwma-alert:v1:event:%',slot.date).all();
+ report={...buildVwmaDigest(data,previous,(records.results||[]).map(row=>JSON.parse(row.payload)),now),status:'sending',acceptedParts:0};
+ const claim=await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(id,JSON.stringify(report)).run();
+ if(!claim.meta?.changes)return {status:'already-claimed',duplicate:true};
+ for(const text of report.messages){
+  try{
+   const response=await fetcher('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:env.TELEGRAM_CHAT_ID,text,link_preview_options:{is_disabled:true}})});
+   const result=await response.json();if(!response.ok||result.ok!==true||!Number.isInteger(result.result?.message_id)){report.status='failed';break;}
+   report.acceptedParts++;await save(env,id,report);
+  }catch{report.status='uncertain';break;}
+ }
+ if(report.acceptedParts===report.messages.length){report.status='sent';await save(env,ROOT+'last',{date:slot.date,at:now.toISOString(),rows:report.rows});}
+ await save(env,id,report);
+ const status={date:slot.date,time:slot.time,status:report.status,checkedAt:now.toISOString(),parts:report.messages.length,acceptedParts:report.acceptedParts,changeCount:report.changeCount,pendingCount:report.pendingCount};
+ await save(env,ROOT+'status',status);return status;
+}
+export async function readVwmaDigestStatus(env){
+ return {mode:'half-hour-digest',timezone:'Asia/Seoul',start:'09:00',end:'15:30',intervalMinutes:30,weekdaysOnly:true,latest:await read(env,ROOT+'status')};
+}
