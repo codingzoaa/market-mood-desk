@@ -7,8 +7,11 @@ test('calendar has an independent close-data completion wake-up and preserves tr
  assert.match(workflow,/head_repository\.full_name == github\.repository/);
  assert.match(workflow,/head_branch == 'main'/);
  assert.match(workflow,/ref: main/);
- assert.match(workflow,/cron: '0 8 \* \* 1-5'/);
- assert.match(workflow,/cron: '7,37 8,9 \* \* 1-5'/);
+ assert.match(workflow,/cron: '0,30 \* \* \* \*'/);
+ assert.match(workflow,/Recover missing Pages deployment for unchanged review/);
+ assert.match(workflow,/steps\.recovery\.outputs\.needed == 'true'/);
+ assert.match(workflow,/SECTOR_LIVE_STATUS_NOT_CONFIRMED/);
+ assert.match(workflow,/a\.date!==b\.date\|\|a\.status!==b\.status\|\|a\.checkedAt!==b\.checkedAt/);
 });
 test('branch date comes from the validated review result and pending is visibly unsuccessful',()=>{
  assert.match(workflow,/sector-calendar-result\.json/);
