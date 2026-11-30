@@ -1,3 +1,4 @@
+import InfoDisclosure from './info-disclosure';
 import DataQuality from './data-quality';
 import ChartControls from './chart-controls';
 import {navigateChart} from './chart-navigation.mjs';
@@ -170,10 +171,10 @@ function KospiPensionSignalChart({ points }: {points: Point[]}) {
       </div>
       <p style={{fontSize:11,color:'#7b897f',margin:'9px 0 0'}}>신호 당일 종가 기준, 거래비용 미반영 · 과거 수익률은 미래 성과를 보장하지 않습니다.</p>
     </section>}
-    <p style={{fontSize:12, color:'#748077', margin:'0 14px 8px'}}>
+    <InfoDisclosure title="차트 사용법"><p style={{fontSize:12, color:'#748077', margin:'0 14px 8px'}}>
       음영 구간 클릭: 5·10·20거래일 후 수익률 · 휠: 확대·축소 · 드래그: 차트 이동 · 하단 슬라이더: 범위 조절
       <br/>확대 시 현재 보이는 날짜의 최고·최저값 기준으로 세로축을 자동 맞춤합니다.
-    </p>
+    </p></InfoDisclosure>
     <p style={{fontSize:11, color:'#748077', margin:'0 14px 12px'}}>
       출처: KRX 제공 과거 이력 + LS증권 장 마감 추가분 · 최근 반영일 {latest}
       · 매 거래일 16:30 자동 갱신 · 지연 시 저녁 재시도 및 다음 거래일 아침 재확인 · 화면은 15분마다 새 자료 확인

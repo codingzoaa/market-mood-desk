@@ -1,3 +1,4 @@
+import InfoDisclosure from './info-disclosure';
 import Robot2027Roadmap,{RobotKeyDates} from './robot-2027-roadmap';
 import roadmap from './data/robot-2027-roadmap.json';
 import {useEffect,useRef} from 'react';
@@ -25,7 +26,7 @@ export default function RobotSector(){
   <section className="panel robot-section"><h3>기업별 관심 종목</h3><p className="robot-note">사용자가 제공한 관심 목록입니다. 기업별 연결은 확정 납품 관계를 뜻하지 않으며, 기존 종목 분류를 변경하지 않습니다.</p><dl className="robot-companies">{companies.map(([name,stocks])=><div key={name}><dt>{name}</dt><dd>{stocks}</dd></div>)}</dl><p className="robot-note">보스턴다이나믹스는 현대차그룹 로봇 사업의 핵심 기업으로 별도 관찰합니다. 국내 상장 종목 목록에는 포함하지 않습니다.</p></section>
   <section className="panel robot-section"><h3>핵심 부품별 관심 목록</h3><div className="robot-parts">{parts.map(([name,stocks,check])=><article key={name}><h4>{name}</h4><p>{stocks}</p><small>확인할 내용 · {check}</small></article>)}</div></section>
   <section className="panel robot-section"><h3>추가 검증할 내용</h3><ul><li>KH바텍의 삼성 휴머노이드용 힌지 기술 적용 여부는 공식 근거 확인이 필요합니다.</li><li>최대주주·2대주주 등 지분 관계는 기준일과 공시를 확인한 뒤 표시합니다.</li><li>전고체 배터리는 장기 기술 테마이며, 실제 휴머노이드 납품 여부와 구분합니다.</li><li>같은 종목이 여러 기업·부품 관심 목록에 등장할 수 있습니다.</li></ul></section>
-  <section className="panel robot-section"><h3>출처·자료 이력</h3><p className="robot-note">2026. 11. 24. · 기업별 로드맵과 2027년 이벤트를 통합했습니다. 중요한 일정 5개를 상단에 모으고 2028년 계획은 별도로 구분했습니다.</p><ul className="robot-sources">{roadmap.sources.map(s=><li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.label}</a></li>)}</ul></section>
+  <section className="panel robot-section"><h3>출처·자료 이력</h3><InfoDisclosure title="설명·계산 기준"><p className="robot-note">2026. 11. 24. · 기업별 로드맵과 2027년 이벤트를 통합했습니다. 중요한 일정 5개를 상단에 모으고 2028년 계획은 별도로 구분했습니다.</p></InfoDisclosure><ul className="robot-sources">{roadmap.sources.map(s=><li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.label}</a></li>)}</ul></section>
   
   <a className="robot-back" href="#stockmap">종목 섹터맵으로 돌아가기</a>
  </article>;

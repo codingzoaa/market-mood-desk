@@ -1,3 +1,4 @@
+import InfoDisclosure from './info-disclosure';
 import {marketSession,sessionRecoveryAllowed,minutes,timeOf} from '../shared/market-session.mjs';
 import {useState} from 'react';
 import type {Board,MarketDetails} from './market-details';
@@ -21,7 +22,7 @@ export default function ProgramFlow({details,board}:{details?:MarketDetails;boar
  {picked&&<line x1={x(picked.time)} x2={x(picked.time)} y1="33" y2="215" stroke="#95a99b" strokeDasharray="3 3"/>}{points.map(p=><rect key={p.time} x={x(p.time)-3.6} y="32" width="7.2" height="185" fill="transparent" tabIndex={0} role="button" aria-label={`${label(p.time)} 비차익 ${fmt(p.netBuy)} 지수 ${fmt(p.changePct,'%')}`} onMouseEnter={()=>setHover(p.time)} onFocus={()=>setHover(p.time)} onClick={()=>setHover(p.time)}/>)}
  {session.ticks.map(t=><text key={t} x={x(t)} y="238" textAnchor="middle">{label(t)}</text>)}</svg>:<div className="flow-chart-empty" role="status">비차익 프로그램 데이터를 수집하고 있습니다.<small>확인된 5분 관측값부터 표시됩니다.</small></div>}
  {!!Object.keys(feed?.errors||{}).length&&<p className="flow-chart-note" role="status">비차익 수급 갱신 지연 · 마지막 정상 수집 값을 표시합니다.</p>}
- <p className="flow-chart-note">KRX 기준 · 비차익: 왼쪽 축(억원) · 점선 지수: 오른쪽 축(%)<br/>{delta?'각 5분 기준에 대응한 최신 관측값 간 차이입니다. 첫 관측·누락 구간은 계산하지 않습니다.':'당일 비차익 누적 순매수입니다. 각 5분 시각 이전의 최신 관측값을 사용하며, 5분 이상 오래된 값은 제외합니다.'}{feed?' · 갱신 '+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(feed.asOf))+' KST':''}</p>
+ <InfoDisclosure title="차트 읽는 법"><p className="flow-chart-note">KRX 기준 · 비차익: 왼쪽 축(억원) · 점선 지수: 오른쪽 축(%)<br/>{delta?'각 5분 기준에 대응한 최신 관측값 간 차이입니다. 첫 관측·누락 구간은 계산하지 않습니다.':'당일 비차익 누적 순매수입니다. 각 5분 시각 이전의 최신 관측값을 사용하며, 5분 이상 오래된 값은 제외합니다.'}{feed?' · 갱신 '+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(feed.asOf))+' KST':''}</p></InfoDisclosure>
  </section>;
 }
 

@@ -1,3 +1,4 @@
+import InfoDisclosure from './info-disclosure';
 import {useEffect,useState} from 'react';
 import {API_URL} from './live';
 const frames=['5','60','240','D'];
@@ -16,7 +17,7 @@ export default function VwmaScanner(){
  const rows=(data?.rows||[]).filter((r:any)=>r.turnoverKRW>=minimum*1e8&&(mode==='전체'||r.pattern===mode)&&(!fresh||recent(r)));
  return <section className="panel vwma-scanner" aria-label="거가중 100선 검색기">
   <div className="section-title"><div><span className="eyebrow">MTF VWMA 100</span><h2>거가중 추세 전환 검색기</h2></div><span className="muted">{format(data?.asOf)} KST</span></div>
-  <p className="footnote">KRX 거래대금 상위 50종목 순환 조회 · ETF/ETN 제외 · 5분 수집 슬롯당 최대 5종목 · 전체 순환 약 50분 이상 소요 가능 · 종목별 조회시각 확인</p>
+  <p className="footnote">거래대금 상위 50종목 · 전체 순환 약 50분 이상 · 종목별 조회 시각 확인</p>
   <div className="filters" style={{display:'flex',flexWrap:'wrap',gap:8}}>
    <select aria-label="추세 유형" value={mode} onChange={e=>setMode(e.target.value)}>{patterns.map(x=><option key={x}>{x}</option>)}</select>
    <select aria-label="최소 거래대금" value={minimum} onChange={e=>setMinimum(Number(e.target.value))}>{[0,100,500,1000].map(x=><option key={x} value={x}>{x?x+'억원 이상':'거래대금 전체'}</option>)}</select>
@@ -33,6 +34,6 @@ export default function VwmaScanner(){
    <td className="vwma-pattern" data-label="유형">{r.pattern}</td><td className="vwma-cross" data-label="5분봉 돌파">{format(r.frames?.['5']?.crossAt)}{recent(r)&&<strong> NEW</strong>}</td><td className="vwma-checked" data-label="조회 시각">{format(r.checkedAt)}{r.checkedAt&&tick-Date.parse(r.checkedAt)>3900000&&<small> · 지연</small>}</td></tr>)}
    {!rows.length&&<tr><td colSpan={8}>{data?'조건에 맞는 저장 결과 없음':'첫 검색 데이터 대기'}</td></tr>}
   </tbody></table></div>
-  <p className="footnote">일봉은 당일 봉을 제외한 최근 확정 봉, 분봉은 최신 당일 봉을 보수적으로 제외합니다. 각 셀은 해당 봉 종가와 거래량 가중 100봉 평균의 차이입니다. 회색은 미확인이며 하락 신호가 아닙니다. 돌파 시각은 LS 봉 표기 시각이며 실제 체결 시각이 아닙니다. 일봉은 시초가 경매를 포함한 정규장 240분봉의 종가·거래량을 합산해 장외 거래를 제외합니다. 수정비율이 확인된 가격은 미확인으로 표시합니다.</p>
+  <InfoDisclosure title="설명·계산 기준"><p className="footnote">일봉은 당일 봉을 제외한 최근 확정 봉, 분봉은 최신 당일 봉을 보수적으로 제외합니다. 각 셀은 해당 봉 종가와 거래량 가중 100봉 평균의 차이입니다. 회색은 미확인이며 하락 신호가 아닙니다. 돌파 시각은 LS 봉 표기 시각이며 실제 체결 시각이 아닙니다. 일봉은 시초가 경매를 포함한 정규장 240분봉의 종가·거래량을 합산해 장외 거래를 제외합니다. 수정비율이 확인된 가격은 미확인으로 표시합니다.</p></InfoDisclosure>
  </section>;
 }

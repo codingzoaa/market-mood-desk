@@ -1,3 +1,4 @@
+import InfoDisclosure from './info-disclosure';
 import DataQuality from './data-quality';
 import ChartControls from './chart-controls';
 import {navigateRange} from './chart-navigation.mjs';
@@ -76,7 +77,7 @@ export function CorrelationCharts({points:history}:{points:ClosePoint[]}){
  <rect x={tx(i)-Math.max(12,candleWidth/2)} y={T} width={Math.max(24,candleWidth)} height={ph} fill="transparent"/>
  </g>;})}
  {[0,Math.floor((points.length-1)/2),points.length-1].filter((v,i,a)=>a.indexOf(v)===i).map(i=><text key={i} x={tx(i)} y={H-B+20} textAnchor="middle">{short(points[i].date)}</text>)}
- </svg><p className="correlation-help">{showLine?'3개월 이상은 표시 구간의 코스피 종가를 선으로 연결합니다.':`일봉 ${candleCount}일 · 종가만 ${points.length-candleCount}일. 빨강은 시가 대비 상승, 파랑은 하락, 회색은 보합입니다. OHLC가 없는 날은 종가 점으로 표시합니다.`} 1·3사분면은 회귀선에서 멀수록 점이 커지며, 최대 이탈일의 날짜를 각각 표시합니다.</p><div className="correlation-legend"><span><i style={{background:'#e7863a'}}/>상승 · 개인 순매수</span><span><i style={{background:'#e8b518'}}/>하락 · 개인 순매도</span><span><i style={{background:'#899db7'}}/>그 외</span></div><p className="footnote">KRX 정규장 마감 기록과 검증된 과거 일봉을 표시합니다. 점 하나는 한 거래일이며 개인 수급은 코스피 현물 기준입니다. 점선은 선형 추세선입니다. 상관관계는 인과관계를 뜻하지 않습니다.</p></>;
+ </svg><p className="correlation-help">{showLine?'3개월 이상은 표시 구간의 코스피 종가를 선으로 연결합니다.':`일봉 ${candleCount}일 · 종가만 ${points.length-candleCount}일. 빨강은 시가 대비 상승, 파랑은 하락, 회색은 보합입니다. OHLC가 없는 날은 종가 점으로 표시합니다.`} 1·3사분면은 회귀선에서 멀수록 점이 커지며, 최대 이탈일의 날짜를 각각 표시합니다.</p><div className="correlation-legend"><span><i style={{background:'#e7863a'}}/>상승 · 개인 순매수</span><span><i style={{background:'#e8b518'}}/>하락 · 개인 순매도</span><span><i style={{background:'#899db7'}}/>그 외</span></div><InfoDisclosure title="설명·계산 기준"><p className="footnote">KRX 정규장 마감 기록과 검증된 과거 일봉을 표시합니다. 점 하나는 한 거래일이며 개인 수급은 코스피 현물 기준입니다. 점선은 선형 추세선입니다. 상관관계는 인과관계를 뜻하지 않습니다.</p></InfoDisclosure></>;
 }
 export default function Correlation(){
  const [open,setOpen]=useState(false),[points,setPoints]=useState<ClosePoint[]>([]),[status,setStatus]=useState(''),[retry,setRetry]=useState(0);

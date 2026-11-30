@@ -28,7 +28,7 @@ test('automatic live data, header date and intraday flows, workspace separation 
  try{
   await act(async()=>root.render(React.createElement(Desk)));
   assert.equal(document.querySelector('.mode-banner'),null);
-  assert.deepEqual([...document.querySelectorAll('nav[aria-label="WORKSPACE"] a')].map(a=>a.textContent),['국장','주도 섹터','거래대금','강세 섹터 캘린더','종목 섹터맵','시장 신호','종목 낙폭 분석','계좌 분석']);assert.ok(document.querySelector('header.site-header nav.workspace-nav'));assert.equal(document.querySelectorAll('nav[aria-label="WORKSPACE"] svg').length,0);
+  assert.deepEqual([...document.querySelectorAll('nav[aria-label="WORKSPACE"] a')].map(a=>a.textContent),['국장','주도 섹터','거래대금','섹터 캘린더','섹터맵','시장 신호','낙폭 분석','계좌 분석']);assert.ok(document.querySelector('header.site-header nav.workspace-nav'));assert.equal(document.querySelectorAll('nav[aria-label="WORKSPACE"] svg').length,0);
   const accountLink=document.querySelector('a[href="#account"]');assert.equal(accountLink.getAttribute('href'),'#account');assert.equal(accountLink.querySelector('svg'),null);assert.equal(document.querySelector('iframe'),null);
   assert.ok(document.querySelector('.topbar [aria-label="조회 기준일"]'));
   assert.equal(document.querySelector('.page-heading input[type=date]'),null);
@@ -46,8 +46,8 @@ test('automatic live data, header date and intraday flows, workspace separation 
   const canvas=document.querySelector('.heatmap-scroll');canvas.getBoundingClientRect=()=>({width:360,height:520});await act(async()=>window.dispatchEvent(new Event('resize')));
   assert.equal(document.querySelector('.sector-heatmap').getAttribute('viewBox'),'0 0 360 520');
   await click(document.querySelector('.fullscreen-close'));assert.equal(document.activeElement,card);assert.equal(document.body.style.overflow,'');
-  await click(document.querySelector('nav a[href="#sectors"]'));assert.ok(document.querySelector('.rotation-panel'));assert.equal(document.querySelector('.market-summary'),null);
-  await click(document.querySelector('nav a[href="#stocks"]'));assert.equal(document.querySelectorAll('.etf-panel').length,2);
+  await click(document.querySelector('nav a[href="#sectors"]'));assert.ok(document.querySelector('.rotation-panel'));assert.equal(document.querySelector('.rotation-panel').closest('details').open,false);assert.equal(document.querySelector('.market-summary'),null);
+  await click(document.querySelector('nav a[href="#stocks"]'));assert.equal(document.querySelectorAll('.etf-panel').length,2);assert.equal(document.querySelector('.etf-panel').closest('details').open,false);
   await click(document.querySelector('nav a[href="#calendar"]'));assert.equal(document.querySelectorAll('.close-days .close-day').length,20);
   assert.equal(document.querySelector('.day-leaders'),null);assert.equal(document.querySelector('.note-panel'),null);assert.ok(document.querySelectorAll('.close-sector').length>=1&&document.querySelectorAll('.close-sector').length<=5);assert.equal(document.querySelector('.correlation-panel'),null);
   await click(document.querySelector('nav a[href="#stockmap"]'));assert.equal(document.querySelector('h1').textContent,'종목 섹터맵');assert.ok(document.querySelector('.sector-map-page'));assert.ok(document.querySelector('.sector-map-table'));assert.match(document.querySelector('.sector-map-page').textContent,/SK하이닉스/);
