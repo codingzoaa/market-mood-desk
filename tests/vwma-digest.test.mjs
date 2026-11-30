@@ -12,10 +12,11 @@ test('exact schedule includes 09:00 and 15:30 and has fourteen weekday slots',()
  for(const t of ['08:30','09:05','15:35','16:00'])assert.equal(digestSlot(at(t)),null);
  assert.equal(digestSlot(new Date('2026-12-05T09:00:00+09:00')),null);
 });
-test('report groups all fifty names, marks freshness and splits long output within Telegram limit',()=>{
+test('report lists only stock names and codes and splits large change lists within Telegram limit',()=>{
  const rows=Array.from({length:50},(_,i)=>row(String(100000+i),i%2?'1111':'0000','09:25','종목'.repeat(20)+i));
- const report=buildVwmaDigest(data(rows),null,[],at('09:30'));
- assert.equal(report.rows.length,50);assert.ok(report.messages.length>1);assert.ok(report.messages.every(m=>m.length<3500));
+ const previous={date,at:at('09:00').toISOString(),rows:rows.map(r=>({symbol:r.symbol,pattern:'중기 전환'}))};
+ const report=buildVwmaDigest(data(rows),previous,[],at('09:30'));
+ assert.doesNotMatch(report.messages.join('\n'),/ · 09:25/);assert.equal(report.rows.length,50);assert.ok(report.messages.length>1);assert.ok(report.messages.every(m=>m.length<3500));
  for(const r of rows)assert.match(report.messages.join('\n'),new RegExp(r.symbol));
  assert.match(report.messages.join('\n'),/상승 정렬.*25종목/);
 });
