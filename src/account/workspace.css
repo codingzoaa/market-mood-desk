@@ -22,3 +22,20 @@
 .account-workspace .guard-simple .guard-push-settings{border:0;background:none;padding:8px 0;margin:0}
 .account-workspace .guard-simple .guard-push-settings .footnote{font-size:14px}
 .account-workspace .guard-simple .guard-push-settings h3{font-size:16px}
+
+.account-workspace .guard-title{display:flex;align-items:center;gap:18px;flex-wrap:wrap;min-width:0}
+.account-workspace .guard-notification-control{position:relative}
+.account-workspace .guard-switch-label{display:flex;align-items:center;gap:8px;font-size:14px;color:#65756b}
+.account-workspace .guard-switch{display:flex;align-items:center;gap:6px;min-width:66px;justify-content:space-between;padding:5px 7px;border:0;border-radius:20px;background:#e5e9e6;color:#4f5e55;cursor:pointer;font-size:14px;line-height:20px}
+.account-workspace .guard-switch[aria-checked=true]{background:#24765b;color:white}
+.account-workspace .guard-switch-knob{display:block;width:18px;height:18px;border-radius:50%;background:white;flex-shrink:0}
+.account-workspace .guard-switch[aria-checked=true] .guard-switch-knob{order:2}
+.account-workspace .guard-switch-message{font-size:14px;color:#65756b;max-width:280px;margin:6px 0}
+.account-workspace .guard-performance{border-top:1px solid var(--line,#dce4dd);margin-top:20px;padding-top:20px}
+.account-workspace .guard-performance-tabs{display:flex;gap:4px;background:#f1f4f2;border-radius:9px;padding:4px}
+.account-workspace .guard-performance-tabs button{flex:1;border:0;background:transparent;border-radius:6px;padding:10px 8px;font-size:16px;color:#65756b;cursor:pointer}
+.account-workspace .guard-performance-tabs button[aria-pressed=true]{background:white;color:#173c32;box-shadow:0 1px 4px #16342b12;font-weight:600}
+.account-workspace .guard-performance-value{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:20px 0 4px;font-size:14px;color:#65756b}
+.account-workspace .guard-performance-value strong{font-size:24px;font-variant-numeric:tabular-nums}
+.account-workspace .guard-performance .footnote{font-size:14px}
+@media(max-width:580px){.account-workspace .guard-heading{align-items:flex-start}.account-workspace .guard-title{gap:10px;flex-direction:column;align-items:flex-start}.account-workspace .guard-performance-tabs button{font-size:14px}}
