@@ -2,23 +2,23 @@ import {kst} from './ls.mjs';
 import {marketSession} from '../shared/market-session.mjs';
 import {classify,FRAMES,readVwmaScanner} from './vwma-scanner.mjs';
 
-const PREFIX='vwma-alert:v1:',MAX_AGE=25*60000,EVENT_AGE=5*60000;
-const targets=['단기 전환','중기 전환','상승 정렬'];
+const PREFIX='vwma-alert:v1:',MAX_AGE=65*60000,EVENT_AGE=5*60000;
+const targets=['초기 반등','단기 전환','중기 전환','상승 정렬','눌림목 회복','눌림목 관찰','하락 정렬','혼합'];
 const read=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
 const save=(env,id,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(value)).run();
 const complete=row=>FRAMES.every(f=>{const x=row.frames?.[f];return x&&Number.isFinite(x.gap)&&Number.isFinite(x.vwma)&&x.vwma>0&&Number.isFinite(Date.parse(x.barAt));});
 export function transition(previous,current){
- if(previous===current)return null;
+ if(previous===current||!targets.includes(previous)||!targets.includes(current))return null;
  if(previous==='상승 정렬')return '상승 정렬 이탈';
  return targets.includes(current)?current+' 진입':null;
 }
 export function formatVwmaAlert(event){
  const time=kst(new Date(event.checkedAt)).time;
- return ['🔔 마켓노트 거가중 100선',event.name+' ('+event.symbol+')',event.kind,event.from+' → '+event.to,event.date+' '+time.slice(0,2)+':'+time.slice(2)+' KST · 조회 기준',...FRAMES.map((f,i)=>['5분','60분','240분','일봉'][i]+' '+(event.frames[f].gap>=0?'+':'')+event.frames[f].gap.toFixed(2)+'%'),'※ 각 봉 종가와 거가중 100선의 차이 · 종목별 약 20분 순환 조회','https://codingzoaa.github.io/market-mood-desk/#stocks'].join('\n');
+ return ['🔔 마켓노트 거가중 100선',event.name+' ('+event.symbol+')',event.kind,event.from+' → '+event.to,event.date+' '+time.slice(0,2)+':'+time.slice(2)+' KST · 조회 기준',...FRAMES.map((f,i)=>['5분','60분','240분','일봉'][i]+' '+(event.frames[f].gap>=0?'+':'')+event.frames[f].gap.toFixed(2)+'%'),'※ 각 봉 종가와 거가중 100선의 차이 · 거래대금 상위 50종목 · 전체 순환 약 50분 이상 소요 가능','https://codingzoaa.github.io/market-mood-desk/#stocks'].join('\n');
 }
 export async function readVwmaAlertStatus(env){
  const state=await read(env,PREFIX+'status');
- return {enabled:!!(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID),scope:'scanner-top20',targets:[...targets,'상승 정렬 이탈'],...state};
+ return {enabled:!!(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID),scope:'scanner-top50',mode:'all-pattern-changes',targets:[...targets,'상승 정렬 이탈'],...state};
 }
 export async function deliverVwmaAlerts(env,{now=new Date(),fetcher=fetch}={}){
  const k=kst(now),session=marketSession(k.date);

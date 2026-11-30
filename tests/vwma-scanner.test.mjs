@@ -39,3 +39,9 @@ test('delayed-session 60/240-minute reconstruction conserves volume and uses the
 test('an isolated auction or partial interval does not reject a correctly spaced provider series',()=>{const times=['100000','110000','113000','120000','130000','140000','150000','153000'],rows=times.map(time=>({date:'20261126',time,close:100,jdiff_vol:10}));assert.equal(normalizeBars(rows,'60',new Date('2026-11-28')).length,8);});
 
 test('historical five-minute pagination joins a truncated day without counting a repeated boundary twice',async()=>{const raw=Array.from({length:78},(_,i)=>{const t=605+i*5;return{date:'20261119',time:String(Math.floor(t/60)).padStart(2,'0')+String(t%60).padStart(2,'0')+'00',close:100+i,jdiff_vol:10,rate:'0.00'};}),page={data:{t8412OutBlock1:raw.slice(34),t8412OutBlock:{cts_date:'20261119',cts_time:raw[34].time}},continuation:{flag:'Y',key:'synthetic'}};let calls=0;const result=await loadSessionBars(page,'2026-11-19',new Date('2026-11-28'),async(date,time,continuation)=>{calls++;assert.equal(date,'20261119');assert.equal(time,raw[34].time);assert.equal(continuation.key,'synthetic');return{data:{t8412OutBlock1:raw.slice(0,35)}};});assert.equal(calls,1);assert.equal(result.bars.length,78);assert.equal(result.bars.reduce((s,b)=>s+b.v,0),780);});
+
+test('candidate universe is the highest-turnover fifty ordinary stocks across both markets',()=>{
+ const stocks=Array.from({length:65},(_,i)=>({symbol:String(100000+i),name:'일반주'+i,market:i%2?'KOSPI':'KOSDAQ',turnoverKRW:i+1}));
+ stocks.push({symbol:'069500',name:'KODEX 200',market:'KOSPI',turnoverKRW:1e15});
+ const selected=scannerCandidates({stocks});assert.equal(selected.length,50);assert.equal(selected[0].turnoverKRW,65);assert.equal(selected.at(-1).turnoverKRW,16);assert.ok(selected.some(s=>s.market==='KOSDAQ'));
+});

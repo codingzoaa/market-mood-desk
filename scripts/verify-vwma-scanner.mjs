@@ -8,7 +8,8 @@ const weekday=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',weekday:'sh
 if(!['Sat','Sun'].includes(weekday)&&clock>='0900'&&clock<='1715'){console.log('VWMA_WARMUP_DEFERRED_UNTIL_OUTSIDE_SESSION');process.exit(0);}
 const d=await get('/api/dashboard'),date=d.snapshots?.map(s=>s.date).sort().at(-1);if(!date)throw Error('VWMA_LATEST_SNAPSHOT_MISSING');
 let result;
-for(const offset of ['0','5','10','15']){
+for(const offset of Array.from({length:10},(_,i)=>String(i*5))){
+ if(result&&Number(offset)>=result.rows.length)break;
  const time=String(Date.now()),signature=await vwmaBootstrapSignature(secret,date,time,offset);
  const r=await fetch(base+'/internal/vwma-bootstrap',{method:'POST',redirect:'error',headers:{'X-Vwma-Date':date,'X-Vwma-Time':time,'X-Vwma-Offset':offset,'X-Vwma-Signature':signature},signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('VWMA_WARMUP_HTTP_'+r.status);
  let completed=false;for(let attempt=0;attempt<60;attempt++){await new Promise(r=>setTimeout(r,2000));result=await get('/api/vwma-scanner');const expected=result.rows.slice(Number(offset),Number(offset)+5);if(expected.length&&expected.every(row=>Date.parse(row.checkedAt)>=Number(time))){completed=true;break;}}

@@ -4,7 +4,7 @@ import {marketSession} from '../shared/market-session.mjs';
 import {sectorCandidate} from './stock-verification.mjs';
 
 export const FRAMES=['5','60','240','D'];
-const KEY='vwma-scanner:v5', LENGTH=100, LIMIT=20, BATCH=5;
+const KEY='vwma-scanner:v5', LENGTH=100, LIMIT=50, BATCH=5;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const read=async(env,key)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(key).first();return r?JSON.parse(r.payload):null;};
 const save=(env,key,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(key,JSON.stringify(value)).run();
@@ -98,7 +98,7 @@ export async function readVwmaScanner(env){
 }
 export async function collectVwmaScanner(env,{now=new Date(),clock=()=>new Date(),open=createCoordinatedSession,delay=wait,bootstrap=null}={}){
  const k=kst(now),date=bootstrap?.date||k.date,market=marketSession(k.date);
- if(bootstrap&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>k.date||![0,5,10,15].includes(bootstrap.offset)))throw Error('BOOTSTRAP_INPUT');
+ if(bootstrap&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>k.date||!(Number.isInteger(bootstrap.offset)&&bootstrap.offset>=0&&bootstrap.offset<LIMIT&&bootstrap.offset%BATCH===0)))throw Error('BOOTSTRAP_INPUT');
  if(!env.LS_APP_KEY||!env.LS_APP_SECRET)return;
  if(!bootstrap&&(['Sat','Sun'].includes(k.weekday)||k.time<market.open||k.time>=market.close))return;
  if(bootstrap&&!['Sat','Sun'].includes(k.weekday)&&k.time>=market.open&&k.time<=market.flowEnd)throw Error('BOOTSTRAP_OUTSIDE_SESSION_ONLY');
@@ -117,7 +117,7 @@ export async function collectVwmaScanner(env,{now=new Date(),clock=()=>new Date(
   const token=await accessToken(env,fetcher,now.getTime(),false);
   const rows=new Map((old.date===date?old.rows:[]).map(r=>[r.symbol,r]));
   const selected=bootstrap?candidates.slice(bootstrap.offset,bootstrap.offset+BATCH):[...candidates].sort((a,b)=>(Date.parse(rows.get(a.symbol)?.checkedAt||'')||0)-(Date.parse(rows.get(b.symbol)?.checkedAt||'')||0)).slice(0,BATCH);
-  const publish=async()=>save(env,KEY,{date,asOf:clock().toISOString(),slot:bootstrap?null:slot,frames:FRAMES,status:bootstrap?'historical':'collecting',source:'LS증권 KRX · VWMA 100 · 최신 당일 분봉 제외',historicalBootstrap:!!bootstrap,candidateCount:candidates.length,rows:candidates.map(s=>({...rows.get(s.symbol),symbol:s.symbol,name:s.name,market:s.market,turnoverKRW:s.turnoverKRW,changePct:s.changePct,sector:s.themes?.[0]||'',frames:rows.get(s.symbol)?.frames||{},pattern:rows.get(s.symbol)?.pattern||'조회 대기'}))});
+  const publish=async()=>save(env,KEY,{date,asOf:clock().toISOString(),slot:bootstrap?null:slot,frames:FRAMES,status:bootstrap?'historical':'collecting',source:'LS증권 KRX · VWMA 100 · 최신 당일 분봉 제외',historicalBootstrap:!!bootstrap,candidateCount:candidates.length,candidateLimit:LIMIT,rotationMinutes:Math.ceil(candidates.length/BATCH)*5,rows:candidates.map(s=>({...rows.get(s.symbol),symbol:s.symbol,name:s.name,market:s.market,turnoverKRW:s.turnoverKRW,changePct:s.changePct,sector:s.themes?.[0]||'',frames:rows.get(s.symbol)?.frames||{},pattern:rows.get(s.symbol)?.pattern||'조회 대기'}))});
   await publish();
   for(const s of selected){
    if(clock().getTime()-now.getTime()>(bootstrap?90000:30000)||!bootstrap&&(Math.floor(clock().getTime()/300000)!==slot||kst(clock()).time>=market.close))break;
