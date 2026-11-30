@@ -1,3 +1,4 @@
+import {vwmaStockLabel} from '../shared/vwma-format.mjs';
 import {readVwmaDigestStatus} from './vwma-digest.mjs';
 import {kst} from './ls.mjs';
 import {marketSession} from '../shared/market-session.mjs';
@@ -15,7 +16,7 @@ export function transition(previous,current){
 }
 export function formatVwmaAlert(event){
  const time=kst(new Date(event.checkedAt)).time;
- return ['🔔 마켓노트 거가중 100선',event.name+' ('+event.symbol+')',event.kind,event.from+' → '+event.to,event.date+' '+time.slice(0,2)+':'+time.slice(2)+' KST · 조회 기준',...FRAMES.map((f,i)=>['5분','60분','240분','일봉'][i]+' '+(event.frames[f].gap>=0?'+':'')+event.frames[f].gap.toFixed(2)+'%'),'※ 각 봉 종가와 거가중 100선의 차이 · 거래대금 상위 50종목 · 전체 순환 약 50분 이상 소요 가능','https://codingzoaa.github.io/market-mood-desk/#stocks'].join('\n');
+ return ['🔔 마켓노트 거가중 100선',vwmaStockLabel(event),event.kind,event.from+' → '+event.to,event.date+' '+time.slice(0,2)+':'+time.slice(2)+' KST · 조회 기준',...FRAMES.map((f,i)=>['5분','60분','240분','일봉'][i]+' '+(event.frames[f].gap>=0?'+':'')+event.frames[f].gap.toFixed(2)+'%'),'※ 각 봉 종가와 거가중 100선의 차이 · 거래대금 상위 50종목 · 전체 순환 약 50분 이상 소요 가능','https://codingzoaa.github.io/market-mood-desk/#stocks'].join('\n');
 }
 export async function readVwmaAlertStatus(env){
  const state=await read(env,PREFIX+'status');
@@ -37,7 +38,7 @@ export async function deliverVwmaAlerts(env,{now=new Date(),fetcher=fetch,record
   const canCompare=configured&&old?.configured&&old?.valid&&valid&&old.date===k.date&&at-Date.parse(old.checkedAt)<=MAX_AGE;
   const kind=canCompare?transition(old.pattern,pattern):null;
   if(kind){
-   const event={date:k.date,symbol:row.symbol,name:String(row.name||row.symbol).slice(0,80),kind,from:old.pattern,to:pattern,frames:row.frames,checkedAt:row.checkedAt,status:recordOnly?'recorded':'queued'};
+   const event={date:k.date,symbol:row.symbol,name:String(row.name||row.symbol).slice(0,80),kind,changePct:row.changePct,from:old.pattern,to:pattern,frames:row.frames,checkedAt:row.checkedAt,status:recordOnly?'recorded':'queued'};
    const result=await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(PREFIX+'event:'+row.symbol+':'+at,JSON.stringify(event)).run();
    queued+=result.meta?.changes||0;
   }

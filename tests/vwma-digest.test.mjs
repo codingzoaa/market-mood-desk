@@ -47,3 +47,12 @@ test('collector records transitions for digest without individual Telegram sends
  const {db,env}=fixture([row('005930','1100','09:00')]);let calls=0;const fetcher=async()=>{calls++;throw Error('must not send');};
  try{await deliverVwmaAlerts(env,{now:at('09:00'),fetcher,recordOnly:true});db.sqlite.prepare('UPDATE state SET payload=? WHERE id=?').run(JSON.stringify(data([row('005930','1110','09:05')])),'vwma-scanner:v5');await deliverVwmaAlerts(env,{now:at('09:05'),fetcher,recordOnly:true});assert.equal(calls,0);const records=db.sqlite.prepare("SELECT payload FROM state WHERE id LIKE 'vwma-alert:v1:event:%'").all();assert.equal(records.length,1);assert.equal(JSON.parse(records[0].payload).status,'recorded');}finally{db.close();}
 });
+test('both normal groups and changed names include current stored percentage without observation times',()=>{
+ const r={...row('030530','1111'),name:'원익홀딩스',changePct:-2.34};
+ const previous={date,at:at('09:00').toISOString(),rows:[{symbol:r.symbol,pattern:'단기 전환'}]};
+ const event={date,symbol:r.symbol,name:r.name,from:'단기 전환',to:'상승 정렬',changePct:99,checkedAt:at('09:20').toISOString()};
+ const text=buildVwmaDigest(data([r]),previous,[event],at('09:30')).messages.join('\n');
+ assert.match(text,/원익홀딩스 \(030530\) -2\.34%/);
+ assert.match(text,/원익홀딩스 \(030530\) -2\.34% · 단기 전환 → 상승 정렬/);
+ assert.doesNotMatch(text,/99\.00%|09:25|09:20/);
+});

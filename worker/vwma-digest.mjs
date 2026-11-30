@@ -1,3 +1,4 @@
+import {vwmaStockLabel as name} from '../shared/vwma-format.mjs';
 import {kst} from './ls.mjs';
 import {classify,FRAMES,readVwmaScanner} from './vwma-scanner.mjs';
 
@@ -9,7 +10,6 @@ export function digestSlot(now=new Date()){
  const c=kst(now);if(['Sat','Sun'].includes(c.weekday)||c.time<'0900'||c.time>'1530'||!['00','30'].includes(c.time.slice(2)))return null;
  return {date:c.date,time:c.time,id:c.date+':'+c.time,at:new Date(c.date+'T'+c.time.slice(0,2)+':'+c.time.slice(2)+':00+09:00').toISOString()};
 }
-const name=row=>String(row.name||row.symbol).replace(/[\r\n\t]/g,' ').slice(0,40)+' ('+row.symbol+')';
 export function buildVwmaDigest(data,previous,events,now=new Date()){
  const slot=digestSlot(now);if(!slot)throw Error('VWMA_DIGEST_OUTSIDE_SLOT');
  const groups=Object.fromEntries(TYPES.map(type=>[type,[]])),pending=[],rows=[],seen=new Set();
@@ -20,11 +20,11 @@ export function buildVwmaDigest(data,previous,events,now=new Date()){
   const valid=Number.isFinite(at)&&at<=+now&&+now-at<=MAX_AGE&&kst(new Date(at)).date===slot.date&&complete;
   if(!valid){pending.push({...row,reason:!Number.isFinite(at)?'조회 대기':+now-at>MAX_AGE?'조회 지연':'데이터 부족'});continue;}
   const pattern=classify(row.frames);if(!TYPES.includes(pattern)){pending.push({...row,reason:'데이터 부족'});continue;}
-  const entry={symbol:row.symbol,name:row.name,pattern,checkedAt:row.checkedAt};groups[pattern].push(entry);rows.push(entry);
+  const entry={symbol:row.symbol,name:row.name,changePct:row.changePct,pattern,checkedAt:row.checkedAt};groups[pattern].push(entry);rows.push(entry);
  }
  const comparable=previous?.date===slot.date&&Number.isFinite(Date.parse(previous.at));
  const prior=new Map((comparable?previous.rows:[]).map(row=>[row.symbol,row]));
- const changes=new Map();
+ const changes=new Map(),metadata=new Map((current?data.rows||[]:[]).map(row=>[row.symbol,row]));
  if(comparable)for(const event of events||[]){
   const at=Date.parse(event.checkedAt);
   if(event.date!==slot.date||at<=Date.parse(previous.at)||at>+now||!TYPES.includes(event.from)||!TYPES.includes(event.to)||event.from===event.to||!seen.has(event.symbol))continue;
@@ -35,12 +35,12 @@ export function buildVwmaDigest(data,previous,events,now=new Date()){
  for(const type of TYPES){lines.push('['+type+'] '+groups[type].length+'종목');lines.push(...(groups[type].length?groups[type].map(row=>name(row)):['없음']));lines.push('');}
  lines.push('🔄 유형 변경 · '+changes.size+'종목'+(comparable?' (직전 보고 이후)':' (첫 보고 · 비교 기준 없음)'));
  if(!changes.size)lines.push('없음');
- for(const list of changes.values()){list.sort((a,b)=>Date.parse(a.checkedAt)-Date.parse(b.checkedAt));for(const event of list)lines.push(name(event)+' · '+event.from+' → '+event.to);}
+ for(const list of changes.values()){list.sort((a,b)=>Date.parse(a.checkedAt)-Date.parse(b.checkedAt));for(const event of list)lines.push(name({...event,changePct:metadata.get(event.symbol)?.changePct})+' · '+event.from+' → '+event.to);}
  const added=rows.filter(row=>comparable&&!prior.has(row.symbol));
  if(added.length)lines.push('','[신규 편입·첫 확인]',...added.map(row=>name(row)+' · '+row.pattern));
  if(pending.length)lines.push('','[미확인] '+pending.length+'종목',...pending.map(row=>name(row)+' · '+row.reason));
  if(!current)lines.push('','당일 검색 결과 수집 대기 · 이전 거래일 유형은 재사용하지 않습니다.');
- lines.push('','※ 종목별 마지막 확인 결과입니다. 전체 순환 약 50분 이상으로, 모든 종목을 방금 조회한 결과가 아닙니다.','https://codingzoaa.github.io/market-mood-desk/#stocks');
+ lines.push('','※ 종목별 마지막 확인 결과입니다. 전체 순환 약 50분 이상으로, 모든 종목을 방금 조회한 결과가 아닙니다. 등락률은 저장된 당일 시세 기준입니다.','https://codingzoaa.github.io/market-mood-desk/#stocks');
  const chunks=[];let part='';for(const line of lines){if((part+'\n'+line).length>3000){chunks.push(part);part='';}part+=(part?'\n':'')+line;}if(part)chunks.push(part);
  const messages=chunks.map((text,i)=>chunks.length>1?'['+slot.time.slice(0,2)+':'+slot.time.slice(2)+' · '+(i+1)+'/'+chunks.length+']\n'+text:text);
  return {...slot,rows,messages,changeCount:changes.size,pendingCount:pending.length};
