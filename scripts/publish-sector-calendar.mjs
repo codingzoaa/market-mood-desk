@@ -132,7 +132,14 @@ export async function main({date=reviewTargetDate(),readData=checkedFetch,readNe
  const clock=dateParts(new Date()),time=clock.hour+clock.minute;
  if(process.env.GITHUB_EVENT_NAME==='workflow_run'&&time>='0900'&&time<marketSession(currentDay()).reviewAt)return {status:'not_due',date,changed:false,reason:'17:00 KST 검증 시작 전 · 다음 완료 이벤트에서 재확인'};
  const indexPath=path('src/close-reviews.ts'),index=readFileSync(indexPath,'utf8');
- if(index.includes('review'+date.replaceAll('-',''))&&!rebuild){console.log('SECTOR_ALREADY_PUBLISHED '+date);return {status:'already_published',date};}
+ const reviewPath=path('src/close-review-'+date+'.ts');
+ const registered=index.includes('review'+date.replaceAll('-',''));
+ let previous=null;
+ if(registered&&existsSync(reviewPath)){
+  try{const source=readFileSync(reviewPath,'utf8');const body=source.slice(source.indexOf('=',source.indexOf('export const'))+1).trim().replace(/;\s*$/,'');previous=JSON.parse(body);}catch{}
+ }
+ // Retry partially populated automated records; preserve legacy/manual records and full reviews.
+ if(registered&&!rebuild&&(!previous||previous.sectors?.length>=5||previous.summary?.includes('충족 섹터 없음'))){console.log('SECTOR_ALREADY_PUBLISHED '+date);return {status:'already_published',date};}
  let review=null,headlines=[],reason='당일 종가 또는 기사 검증에 필요한 자료 부족';
  try{
   const dashboard=await readData(API+'?date='+date);
@@ -158,12 +165,16 @@ export async function main({date=reviewTargetDate(),readData=checkedFetch,readNe
   else if(!candidates.length)review={...candidate,emptyReason:'마감 후 LS 표본에서 동반 강세 조건을 충족한 섹터 없음',summary:'검증 완료 · 표본 내 동반 강세 조건 충족 섹터 없음'};
   else reason='LS 표본 동반 상승과 당일 신뢰매체 기사를 동시에 충족한 섹터 없음';
  }catch(e){reason=e instanceof Error?e.message:'EDITORIAL_VERIFICATION_FAILED';}
+ // A transient failure or fewer validated sectors must never overwrite a published review.
+ if(registered&&!rebuild&&previous&&(!review||review.sectors.length<=previous.sectors.length)){
+  console.log('SECTOR_ALREADY_PUBLISHED '+date+'; no additional verified sectors');
+  return {status:'already_published',date};
+ }
  const status=nextState(date,review,reason,headlines);
  const statusPath=path('public/sector-review-status.json');
  // Pending reviews are not treated as published; reruns may strengthen evidence.
  if(review){
-  const reviewPath=path('src/close-review-'+date+'.ts');
-  if(existsSync(reviewPath)&&!rebuild)throw Error('REVIEW_FILE_EXISTS_WITHOUT_INDEX');
+  if(existsSync(reviewPath)&&!rebuild&&!registered)throw Error('REVIEW_FILE_EXISTS_WITHOUT_INDEX');
   writeFileSync(reviewPath,"import type {CloseReview} from './close-reviews';\n// Verified same-day LS quote sample + dated news headlines; missing measurements are not inferred.\nexport const review"+date.replaceAll('-','')+":CloseReview="+JSON.stringify(review,null,2)+";\n");
   writeFileSync(indexPath,updateIndex(index,date));
  }
