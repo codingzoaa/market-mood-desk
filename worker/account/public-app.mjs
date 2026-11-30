@@ -1,3 +1,4 @@
+import {readTossAccount} from './toss.mjs';
 import {passkeyFetch,validSession} from './passkey.mjs';
 import {handlePush} from './push.mjs';
 import {removeLegacyAccount} from './maintenance.mjs';
@@ -9,7 +10,8 @@ const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers
 export async function publicAccountFetch(request,env,sessionFactory){
  const url=new URL(request.url);
  if(url.pathname.startsWith('/api/auth/'))return passkeyFetch(request,env);
- if(url.pathname.startsWith('/api/lossguard')){try{if(!await validSession(request,env))return reply({error:'AUTHENTICATION_REQUIRED'},401);}catch{return reply({error:'AUTHENTICATION_REQUIRED'},401);}}
+ if(url.pathname.startsWith('/api/lossguard')||url.pathname==='/api/toss-account'){try{if(!await validSession(request,env))return reply({error:'AUTHENTICATION_REQUIRED'},401);}catch{return reply({error:'AUTHENTICATION_REQUIRED'},401);}}
+ if(url.pathname==='/api/toss-account')return request.method==='GET'?reply(await readTossAccount(env)):reply({error:'METHOD_NOT_ALLOWED'},405);
  if(request.method==='GET'){
   if(url.pathname==='/api/lossguard/push/key')try{return reply(await handlePush(request,env));}catch{return reply({error:'PUSH_SETUP_UNAVAILABLE'},503);}
   if(url.pathname==='/api/lossguard')try{return reply({...await guardStatus(env),accessMode:'passkey',legacyDataRemoved:true});}catch{return reply({error:'GUARD_DATA_UNAVAILABLE'},503);}

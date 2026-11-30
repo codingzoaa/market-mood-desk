@@ -1,5 +1,5 @@
 // Public account facade. Only the user's Marketnote origin may read it cross-origin.
-const get=new Set(['/','/index.html','/app.js','/app.css','/api/lossguard','/api/lossguard/push/key']);
+const get=new Set(['/','/index.html','/app.js','/app.css','/api/toss-account','/api/lossguard','/api/lossguard/push/key']);
 const post=new Set(['/api/auth/status','/api/auth/register-options','/api/auth/register-verify','/api/auth/login-options','/api/auth/login-verify','/api/auth/logout','/api/lossguard/poll','/api/lossguard/settings','/api/lossguard/reset','/api/lossguard/push/subscribe','/api/lossguard/push/status','/api/lossguard/push/unsubscribe','/api/lossguard/push/test']);
 export const MARKETNOTE_ORIGIN='https://codingzoaa.github.io';
 export default {async fetch(request,env){

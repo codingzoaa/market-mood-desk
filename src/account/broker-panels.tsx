@@ -1,0 +1,56 @@
+import React, {useEffect, useState} from 'react';
+import LossGuard from './loss-guard.tsx';
+import {accountFetch} from './auth-client';
+
+type Holding = {symbol:string; name:string; quantity:string; currency:string; averagePurchasePrice:string};
+type Fill = {symbol:string; side:string; quantity:string; currency:string; price:string; at?:string};
+type Snapshot = {status:string; asOf?:string; holdings?:Holding[]; fills?:Fill[]; hasMore?:boolean};
+const statusText: Record<string,string> = {
+ 'setup-required':'토스증권 API 연결 설정이 필요합니다.',
+ 'account-selection-required':'조회할 계좌를 서버에서 지정해야 합니다.',
+ 'no-account':'조회 가능한 계좌가 없습니다.',
+ 'ip-not-allowed':'토스증권이 서버의 접속을 거부했습니다. 허용 IP 설정을 확인해 주세요.',
+ 'credentials-rejected':'토스증권 인증에 실패했습니다.',
+ unavailable:'토스증권 데이터를 불러오지 못했습니다.'
+};
+
+function TossAccount({apiBase}: {apiBase:string}) {
+ const [result,setResult]=useState<Snapshot>();
+ const [refresh,setRefresh]=useState(0);
+ useEffect(()=>{
+  const abort=new AbortController();
+  accountFetch(apiBase+'/api/toss-account',{cache:'no-store',redirect:'error',signal:abort.signal})
+    .then(response=>response.ok?response.json():{status:'unavailable'})
+    .then(value=>{if(!abort.signal.aborted)setResult(value);})
+    .catch(()=>{if(!abort.signal.aborted)setResult({status:'unavailable'});});
+  return ()=>abort.abort();
+ },[apiBase,refresh]);
+ return <div className="lossguard">
+  <div className="section-heading"><span className="eyebrow">토스증권 · 읽기 전용</span>
+   <button className="btn" disabled={!result} onClick={()=>{setResult(undefined);setRefresh(value=>value+1);}}>계좌 다시 조회</button>
+  </div>
+  {!result?<p role="status">계좌 조회 중…</p>:result.status!=='connected'?<p role="status">{statusText[result.status]||statusText.unavailable}</p>:<>
+   <p className="muted">조회 {new Date(result.asOf!).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} KST</p>
+   <h3>보유 종목</h3>
+   {result.holdings?.length?<ul>{result.holdings.map((row,index)=><li key={index}><strong>{row.name} ({row.symbol})</strong> · {row.quantity}주 · 평균 매입단가 {row.averagePurchasePrice ?? '—'} {row.currency}</li>)}</ul>:<p>보유 종목이 없습니다.</p>}
+   <h3>최근 체결 내역 (종료 주문 기준)</h3>
+   {result.fills?.length?<ul>{result.fills.map((row,index)=><li key={index}><strong>{row.symbol}</strong> · {row.side==='BUY'?'매수':row.side==='SELL'?'매도':row.side} {row.quantity}주 · 평균 체결가 {row.price} {row.currency}{row.at?' · '+new Date(row.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):''}</li>)}</ul>:<p>조회 범위에 체결 내역이 없습니다.</p>}
+   {result.hasMore&&<p className="muted">최근 종료 주문 30건의 체결을 표시합니다.</p>}
+  </>}
+ </div>;
+}
+
+export default function BrokerPanels({apiBase=''}: {apiBase?:string}) {
+ const [lossOpened,setLossOpened]=useState(false);
+ const [tossOpened,setTossOpened]=useState(false);
+ return <div className="broker-panels">
+  <details className="panel broker-panel" onToggle={event=>{if(event.currentTarget.open)setLossOpened(true);}}>
+   <summary>LS증권 손실감지기</summary>
+   {lossOpened&&<LossGuard apiBase={apiBase}/>}
+  </details>
+  <details className="panel broker-panel" onToggle={event=>setTossOpened(event.currentTarget.open)}>
+   <summary>토스증권 계좌 조회</summary>
+   {tossOpened&&<TossAccount apiBase={apiBase}/>}
+  </details>
+ </div>;
+}
