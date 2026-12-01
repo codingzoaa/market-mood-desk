@@ -11,7 +11,7 @@ async function call(input){
 }
 // Diagnose the prior native transport before changing its status. Never log tokens or chat IDs.
 try{const r=await fetch(origin+'/api/vwma-scanner',{redirect:'error',signal:AbortSignal.timeout(20000)});if(r.ok){const d=await r.json();console.log('VWMA_PREVIOUS_DELIVERY '+JSON.stringify(d.alerts?.digest?.latest||null));}}catch{console.log('VWMA_PREVIOUS_DELIVERY_UNAVAILABLE');}
-let ready=false;for(let i=0;i<10;i++){try{const d=await call({action:'probe'});if(d.protocol==='vwma-relay-v1'&&d.configured){ready=true;console.log('VWMA_RELAY_READY');break;}}catch{}if(i<9)await delay(15000);}
+let ready=false;for(let i=0;i<10;i++){try{const d=await call({action:'probe'});if(d.protocol==='vwma-relay-v1'&&d.socketProbe===true&&d.configured){ready=true;console.log('VWMA_RELAY_READY');break;}}catch{}if(i<9)await delay(15000);}
 if(!ready)throw Error('VWMA_RELAY_DEPLOYMENT_NOT_READY');
 try{console.log('VWMA_NATIVE_TELEGRAM_DIAG '+JSON.stringify(await call({action:'diagnose'})));}catch{console.log('VWMA_NATIVE_TELEGRAM_DIAG_UNAVAILABLE');}
 // getMe verifies credentials without sending an extra test message.

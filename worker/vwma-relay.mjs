@@ -43,7 +43,7 @@ export async function handleVwmaRelay(request,env,now=new Date()){
   let socketResult;try{const r=await telegramSocket(token,'getMe');const d=await r.json().catch(()=>null);socketResult={http:r.status,ok:d?.ok===true,error:d===null?'NON_JSON_RESPONSE':null};}catch(e){socketResult={ok:false,error:e.message,beforeTransmission:e.beforeTransmission===true};}
   return reply({workerTelegram:result,socketTelegram:socketResult,botSecretWhitespace:env.TELEGRAM_BOT_TOKEN!==token,chatSecretWhitespace:String(env.TELEGRAM_CHAT_ID||'')!==String(env.TELEGRAM_CHAT_ID||'').trim()});
  }
- if(input.action==='probe')return reply({protocol:'vwma-relay-v1',configured:!!env.TELEGRAM_CHAT_ID,latest:await read(env,'vwma-digest:v1:status')});
+ if(input.action==='probe')return reply({protocol:'vwma-relay-v1',socketProbe:true,configured:!!env.TELEGRAM_CHAT_ID,latest:await read(env,'vwma-digest:v1:status')});
  if(input.action==='sync'){
   const slot=latestVwmaSlot(now);if(!slot||+now-Date.parse(slot.at)>15*60000)return reply({status:'outside-catchup-window'});
   const r=await prepare(env,slot,now);return reply({status:r?.status||'legacy-protected'});
