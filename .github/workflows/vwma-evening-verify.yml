@@ -1,0 +1,35 @@
+name: Verify evening VWMA monitoring read-only
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vwma-evening-verify.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify saved integrated frames and hourly reporting configuration without sending Telegram
+        run: |
+          node --input-type=module <<'JS'
+          const base='https://market-note-ls-api.kby0991.workers.dev';
+          const get=async path=>{const r=await fetch(base+path,{redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('EVENING_VERIFY_HTTP_'+r.status);return r.json();};
+          let verified=false;
+          for(let attempt=0;attempt<32;attempt++){
+            const scanner=await get('/api/vwma-scanner');
+            const digest=scanner.alerts?.digest;
+            const complete=(scanner.rows||[]).filter(r=>r.fresh&&['15','60','240','D'].every(f=>r.frames?.[f]));
+            if(scanner.seriesPolicy==='LS_U_COMPLETED_V1'&&digest?.end==='20:00'&&digest?.intraday==='changes-only'&&digest?.closingReportAt==='20:00'&&complete.length){
+              const row=complete.find(r=>r.symbol==='000660')||complete[0];
+              console.log('VWMA_EVENING_VERIFIED '+JSON.stringify({observedAt:new Date().toISOString(),seriesPolicy:scanner.seriesPolicy,source:scanner.source,coverage:scanner.coverage,complete:complete.length,digest,sample:{symbol:row.symbol,name:row.name,checkedAt:row.checkedAt,pattern:row.pattern,changePct:row.changePct,frames:row.frames,errors:row.errors},telegramSent:false}));verified=true;break;
+            }
+            console.log('VWMA_EVENING_WAIT '+JSON.stringify({attempt,policy:scanner.seriesPolicy||null,complete:complete.length,coverage:scanner.coverage||null,end:digest?.end||null}));
+            await new Promise(r=>setTimeout(r,10000));
+          }
+          if(!verified)throw Error('EVENING_SCANNER_NOT_VERIFIED');
+          JS

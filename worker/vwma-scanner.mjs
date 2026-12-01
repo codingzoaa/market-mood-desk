@@ -124,7 +124,7 @@ export async function collectVwmaScanner(env,{now=new Date(),clock=()=>new Date(
  if(bootstrap&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>k.date||!(Number.isInteger(bootstrap.offset)&&bootstrap.offset>=0&&bootstrap.offset<LIMIT&&bootstrap.offset%BATCH===0)))throw Error('BOOTSTRAP_INPUT');
  if(!env.LS_APP_KEY||!env.LS_APP_SECRET)return;
  if(!bootstrap&&!vwmaCollectionWindow(now))return;
- if(bootstrap&&!['Sat','Sun'].includes(k.weekday)&&k.time>=market.open&&k.time<=market.flowEnd)throw Error('BOOTSTRAP_OUTSIDE_SESSION_ONLY');
+ if(bootstrap&&vwmaCollectionWindow(now))throw Error('BOOTSTRAP_OUTSIDE_SESSION_ONLY');
  const slot=Math.floor(now.getTime()/300000),inSlot=now.getTime()%300000;
  // Leave the clock-aligned quote/flow collectors a clear window on the shared key.
  if(!bootstrap&&(inSlot<15000||inSlot>=295000))return;

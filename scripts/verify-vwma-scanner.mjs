@@ -5,7 +5,7 @@ const get=async path=>{const r=await fetch(base+path,{redirect:'error',signal:Ab
 const k=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
 const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).replace(':','');
 const weekday=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',weekday:'short'}).format(new Date());
-if(!['Sat','Sun'].includes(weekday)&&clock>='0900'&&clock<='1715'){console.log('VWMA_WARMUP_DEFERRED_UNTIL_OUTSIDE_SESSION');process.exit(0);}
+if(!['Sat','Sun'].includes(weekday)&&clock>='0900'&&clock<'2010'){console.log('VWMA_WARMUP_DEFERRED_UNTIL_OUTSIDE_SESSION');process.exit(0);}
 const d=await get('/api/dashboard'),date=d.snapshots?.map(s=>s.date).sort().at(-1);if(!date)throw Error('VWMA_LATEST_SNAPSHOT_MISSING');
 let result;
 for(const offset of Array.from({length:10},(_,i)=>String(i*5))){
