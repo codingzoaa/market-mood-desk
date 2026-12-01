@@ -2,8 +2,8 @@ import {vwmaChange} from '../shared/vwma-format.mjs';
 import InfoDisclosure from './info-disclosure';
 import {useEffect,useState} from 'react';
 import {API_URL} from './live';
-const frames=['5','60','240','D'];
-const labels=['5분','60분','240분','일봉'];
+const frames=['15','60','240','D'];
+const labels=['15분','60분','240분','일봉'];
 const colors=['#c64b50','#e6b454','#91c9a5','#25865e'];
 const patterns=['전체','초기 반등','단기 전환','중기 전환','상승 정렬','눌림목 회복','눌림목 관찰','하락 정렬','혼합','데이터 부족','조회 대기'];
 const format=(t?:string)=>t?new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'—';
@@ -15,7 +15,7 @@ export default function VwmaScanner(){
   load();usage();const id=setInterval(()=>{load();usage();},60000);return()=>{active=false;controller?.abort();clearInterval(id);};
  },[]);
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(tick));
- const recent=(row:any)=>{const t=Date.parse(row.frames?.['5']?.crossAt||'');return row.fresh!==false&&!error&&data?.date===today&&Number.isFinite(t)&&tick>=t&&tick-t<recentMinutes*60000;};
+ const recent=(row:any)=>{const t=Date.parse(row.frames?.['15']?.crossAt||'');return row.fresh!==false&&!error&&data?.date===today&&Number.isFinite(t)&&tick>=t&&tick-t<recentMinutes*60000;};
  const rows=(data?.rows||[]).filter((r:any)=>r.turnoverKRW>=minimum*1e8&&(mode==='전체'||r.pattern===mode)&&(!fresh||recent(r)));
  return <section className="panel vwma-scanner" aria-label="거가중 100선 검색기">
   <div className="section-title"><div><span className="eyebrow">MTF VWMA 100</span><h2>거가중 추세 전환 검색기</h2></div><span className="muted">{format(data?.asOf)} KST</span></div>
@@ -23,9 +23,10 @@ export default function VwmaScanner(){
   <div className="filters" style={{display:'flex',flexWrap:'wrap',gap:8}}>
    <select aria-label="추세 유형" value={mode} onChange={e=>setMode(e.target.value)}>{patterns.map(x=><option key={x}>{x}</option>)}</select>
    <select aria-label="최소 거래대금" value={minimum} onChange={e=>setMinimum(Number(e.target.value))}>{[0,100,500,1000].map(x=><option key={x} value={x}>{x?x+'억원 이상':'거래대금 전체'}</option>)}</select>
-   <label><input type="checkbox" checked={fresh} onChange={e=>setFresh(e.target.checked)}/> 최근 5분봉 상향 돌파만 표시</label>
-   <select aria-label="5분봉 돌파 탐색 시간" value={recentMinutes} onChange={e=>setRecentMinutes(Number(e.target.value))}>{[5,15,30,60].map(x=><option key={x} value={x}>최근 {x}분 이내</option>)}</select>
+   <label><input type="checkbox" checked={fresh} onChange={e=>setFresh(e.target.checked)}/> 최근 15분봉 상향 돌파만 표시</label>
+   <select aria-label="15분봉 돌파 탐색 시간" value={recentMinutes} onChange={e=>setRecentMinutes(Number(e.target.value))}>{[5,15,30,60].map(x=><option key={x} value={x}>최근 {x}분 이내</option>)}</select>
   </div>
+  {data?.migrating&&<p role="status" className="muted">15분봉 기준 데이터를 수집하고 있습니다.</p>}
   {error&&<p role="alert" className="negative">{error}</p>}
   {data?.date&&data.date!==today&&<p role="status" className="muted">지난 거래일 저장값 ({data.date}) · 실시간 아님</p>}
   <p className="footnote">10분 이내 정상 {data?.rows?.filter((r:any)=>r.fresh!==false&&r.checkedAt&&tick-Date.parse(r.checkedAt)<=600000).length||0}/{data?.candidateCount||0} · 표시 {rows.length}종목 · 진초록 상회/확대 · 연초록 상회/축소 · 노랑 하회/회복 · 빨강 하회/약화 · 회색 미확인</p>

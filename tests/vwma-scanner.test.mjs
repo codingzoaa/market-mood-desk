@@ -20,7 +20,7 @@ test('missing is not bearish and candidate funds excluded',()=>{
 });
 
 test('four-frame scanner maps patterns without a one-minute dependency',()=>{
- assert.deepEqual(FRAMES,['5','60','240','D']);
+ assert.deepEqual(FRAMES,['15','60','240','D']);
  const cases={'1000':'초기 반등','1100':'단기 전환','1110':'중기 전환','1111':'상승 정렬','1011':'눌림목 회복','0111':'눌림목 관찰','0000':'하락 정렬','0101':'혼합'};
  for(const [key,expected] of Object.entries(cases)){
   const data=Object.fromEntries(FRAMES.map((f,i)=>[f,{gap:key[i]==='1'?1:-1}]));
@@ -45,3 +45,4 @@ test('candidate universe is the highest-turnover fifty ordinary stocks across bo
  stocks.push({symbol:'069500',name:'KODEX 200',market:'KOSPI',turnoverKRW:1e15});
  const selected=scannerCandidates({stocks});assert.equal(selected.length,50);assert.equal(selected[0].turnoverKRW,65);assert.equal(selected.at(-1).turnoverKRW,16);assert.ok(selected.some(s=>s.market==='KOSDAQ'));
 });
+test('native fifteen-minute chart spacing is enforced and a five-minute response is rejected',()=>{const now=new Date('2026-11-28T00:00:00+09:00'),make=step=>Array.from({length:6},(_,i)=>{const mins=540+i*step;return{date:'20261127',time:String(Math.floor(mins/60)).padStart(2,'0')+String(mins%60).padStart(2,'0')+'00',close:100+i,jdiff_vol:10};});assert.equal(normalizeBars(make(15),'15',now).length,6);assert.throws(()=>normalizeBars(make(5),'15',now),/CHART_INTERVAL_MISMATCH/);});

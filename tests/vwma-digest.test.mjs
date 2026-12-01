@@ -3,9 +3,9 @@ import {SQLiteD1} from './helpers/sqlite-d1.mjs';
 import {digestSlot,buildVwmaDigest,deliverVwmaDigest} from '../worker/vwma-digest.mjs';
 import {deliverVwmaAlerts} from '../worker/vwma-alerts.mjs';
 const date='2026-11-30',at=time=>new Date(date+'T'+time+':00+09:00');
-const row=(symbol,bits,time='09:55',name='테스트주')=>({symbol,name,checkedAt:at(time).toISOString(),frames:Object.fromEntries(['5','60','240','D'].map((f,i)=>[f,{gap:bits[i]==='1'?1:-1,vwma:100,barAt:at(time).toISOString()}]))});
+const row=(symbol,bits,time='09:55',name='테스트주')=>({symbol,name,checkedAt:at(time).toISOString(),frames:Object.fromEntries(['15','60','240','D'].map((f,i)=>[f,{gap:bits[i]==='1'?1:-1,vwma:100,barAt:at(time).toISOString()}]))});
 const data=rows=>({date,status:'collecting',rows});
-function fixture(rows){const db=new SQLiteD1();db.sqlite.exec('CREATE TABLE state(id TEXT PRIMARY KEY,payload TEXT)');db.sqlite.prepare('INSERT INTO state VALUES(?,?)').run('vwma-scanner:v5',JSON.stringify(data(rows)));return {db,env:{DB:db,TELEGRAM_BOT_TOKEN:'synthetic-secret',TELEGRAM_CHAT_ID:'synthetic-chat'}};}
+function fixture(rows){const db=new SQLiteD1();db.sqlite.exec('CREATE TABLE state(id TEXT PRIMARY KEY,payload TEXT)');db.sqlite.prepare('INSERT INTO state VALUES(?,?)').run('vwma-scanner:v6',JSON.stringify(data(rows)));return {db,env:{DB:db,TELEGRAM_BOT_TOKEN:'synthetic-secret',TELEGRAM_CHAT_ID:'synthetic-chat'}};}
 test('hourly schedule has seven weekday on-the-hour reports from 09:00 through 15:00',()=>{
  let count=0;for(let m=0;m<1440;m++){const time=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');if(digestSlot(at(time)))count++;}
  assert.equal(count,7);for(const t of ['09:00','10:00','15:00'])assert.ok(digestSlot(at(t)));
@@ -45,7 +45,7 @@ test('unconfigured delivery and outside hours never send; timeout is not retried
 });
 test('collector records transitions for digest without individual Telegram sends',async()=>{
  const {db,env}=fixture([row('005930','1100','09:00')]);let calls=0;const fetcher=async()=>{calls++;throw Error('must not send');};
- try{await deliverVwmaAlerts(env,{now:at('09:00'),fetcher,recordOnly:true});db.sqlite.prepare('UPDATE state SET payload=? WHERE id=?').run(JSON.stringify(data([row('005930','1110','09:05')])),'vwma-scanner:v5');await deliverVwmaAlerts(env,{now:at('09:05'),fetcher,recordOnly:true});assert.equal(calls,0);const records=db.sqlite.prepare("SELECT payload FROM state WHERE id LIKE 'vwma-alert:v1:event:%'").all();assert.equal(records.length,1);assert.equal(JSON.parse(records[0].payload).status,'recorded');}finally{db.close();}
+ try{await deliverVwmaAlerts(env,{now:at('09:00'),fetcher,recordOnly:true});db.sqlite.prepare('UPDATE state SET payload=? WHERE id=?').run(JSON.stringify(data([row('005930','1110','09:05')])),'vwma-scanner:v6');await deliverVwmaAlerts(env,{now:at('09:05'),fetcher,recordOnly:true});assert.equal(calls,0);const records=db.sqlite.prepare("SELECT payload FROM state WHERE id LIKE 'vwma-alert:v1:event:%'").all();assert.equal(records.length,1);assert.equal(JSON.parse(records[0].payload).status,'recorded');}finally{db.close();}
 });
 test('both normal groups and changed names include current stored percentage without observation times',()=>{
  const r={...row('030530','1111'),name:'원익홀딩스',changePct:-2.34};

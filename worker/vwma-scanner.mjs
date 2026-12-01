@@ -3,8 +3,9 @@ import {createCoordinatedSession} from './ls-session.mjs';
 import {marketSession} from '../shared/market-session.mjs';
 import {sectorCandidate} from './stock-verification.mjs';
 
-export const FRAMES=['5','60','240','D'];
-const KEY='vwma-scanner:v5', LENGTH=100, LIMIT=50, BATCH=5;
+export const FRAMES=['15','60','240','D'];
+export const matchesVwmaFrames=value=>Array.isArray(value)&&value.join(',')===FRAMES.join(',');
+const KEY='vwma-scanner:v6', LENGTH=100, LIMIT=50, BATCH=5;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const read=async(env,key)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(key).first();return r?JSON.parse(r.payload):null;};
 const save=(env,key,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(key,JSON.stringify(value)).run();
@@ -93,8 +94,10 @@ export function classify(frames){
  return ({'1000':'초기 반등','1100':'단기 전환','1110':'중기 전환','1111':'상승 정렬','1011':'눌림목 회복','0111':'눌림목 관찰','0000':'하락 정렬'})[key]||'혼합';
 }
 export async function readVwmaScanner(env){
- const data=await read(env,KEY);
- return data||{date:null,asOf:null,frames:FRAMES,rows:[],status:'not_ready',source:'LS증권 KRX · VWMA 100'};
+ const data=await read(env,KEY);if(data)return data;
+ const legacy=await read(env,'vwma-scanner:v5');
+ if(legacy)return {...legacy,asOf:null,frames:FRAMES,frameSet:FRAMES,migrating:true,lastPass:null,coverage:{fresh:0,total:legacy.candidateCount||(legacy.rows||[]).length},rows:(legacy.rows||[]).map(r=>({...r,frames:Object.fromEntries(FRAMES.filter(f=>f!=='15'&&r.frames?.[f]).map(f=>[f,r.frames[f]])),fresh:false,checkedAt:null,fetchedAt:null,lastAttemptAt:null,retryAt:null,failures:0,diagnostics:{},errors:{'15':'AWAITING_15_MINUTE_BARS'},pattern:'조회 대기'}))};
+ return {date:null,asOf:null,frames:FRAMES,rows:[],status:'not_ready',source:'LS증권 KRX · VWMA 100'};
 }
 export async function collectVwmaScanner(env,{now=new Date(),clock=()=>new Date(),open=createCoordinatedSession,delay=wait,bootstrap=null}={}){
  const k=kst(now),date=bootstrap?.date||k.date,market=marketSession(k.date);
@@ -124,7 +127,7 @@ export async function collectVwmaScanner(env,{now=new Date(),clock=()=>new Date(
   const nativeFetch=bootstrap?session.fetch:collectionFetch(session.fetch,clock);
   fetcher=(url,options={})=>{requestCount++;const remaining=budget-(clock().getTime()-started);if(remaining<250)throw Error('PASS_BUDGET');const signal=AbortSignal.timeout(Math.max(1,Math.min(8000,remaining)));return nativeFetch(url,{...options,signal:options.signal?AbortSignal.any([options.signal,signal]):signal});};
   token=await accessToken(env,fetcher,now.getTime(),false);
-  const publish=async()=>save(env,KEY,{date,asOf:clock().toISOString(),slot:bootstrap?null:slot,frames:FRAMES,status:bootstrap?'historical':'collecting',source:'LS증권 KRX · VWMA 100 · 최신 당일 분봉 제외',historicalBootstrap:!!bootstrap,candidateCount:candidates.length,candidateLimit:LIMIT,targetIntervalMinutes:5,maxTargetMinutes:10,cacheMode:'incremental',lastPass:{at:clock().toISOString(),requests:requestCount,durationMs:clock().getTime()-started},coverage:{fresh:candidates.filter(s=>{const r=rows.get(s.symbol);return r?.fresh&&+clock()-Date.parse(r.checkedAt)<=600000;}).length,total:candidates.length},rows:candidates.map(s=>({...rows.get(s.symbol),symbol:s.symbol,name:s.name,market:s.market,turnoverKRW:s.turnoverKRW,changePct:s.changePct,sector:s.themes?.[0]||'',frames:rows.get(s.symbol)?.frames||{},pattern:rows.get(s.symbol)?.pattern||'조회 대기'}))});
+  const publish=async()=>save(env,KEY,{date,asOf:clock().toISOString(),slot:bootstrap?null:slot,frames:FRAMES,frameSet:FRAMES,status:bootstrap?'historical':'collecting',source:'LS증권 KRX · VWMA 100 · 최신 당일 분봉 제외',historicalBootstrap:!!bootstrap,candidateCount:candidates.length,candidateLimit:LIMIT,targetIntervalMinutes:5,maxTargetMinutes:10,cacheMode:'incremental',lastPass:{at:clock().toISOString(),requests:requestCount,durationMs:clock().getTime()-started},coverage:{fresh:candidates.filter(s=>{const r=rows.get(s.symbol);return r?.fresh&&+clock()-Date.parse(r.checkedAt)<=600000;}).length,total:candidates.length},rows:candidates.map(s=>({...rows.get(s.symbol),symbol:s.symbol,name:s.name,market:s.market,turnoverKRW:s.turnoverKRW,changePct:s.changePct,sector:s.themes?.[0]||'',frames:rows.get(s.symbol)?.frames||{},pattern:rows.get(s.symbol)?.pattern||'조회 대기'}))});
   await publish();
   for(const s of selected){
    if(broken||clock().getTime()-started>budget-2000||!bootstrap&&kst(clock()).time>=market.close)break;
@@ -135,7 +138,7 @@ export async function collectVwmaScanner(env,{now=new Date(),clock=()=>new Date(
     try{
      if(f==='D'){const bars=regularDailyBars(regular240,clock(),{partialFirstDay:true});const value=summarize(bars);if(value)frames[f]={...value,samples:bars.length};else errors[f]='INSUFFICIENT_REGULAR_DAYS';diagnostics[f]={derivedFrom:'KRX regular-session 240-minute bars',regularDays:bars.length};continue;}
      const cacheKey='vwma-bars:v1:'+s.symbol+':'+f,cached=await read(env,cacheKey);
-     const frameSlot=Math.floor((+now-(f==='5'?0:300000))/(Number(f)*60000));
+     const frameSlot=Math.floor((+now-(f==='15'?0:300000))/(Number(f)*60000));
      if(!bootstrap&&cached?.date===date&&cached.slot===frameSlot&&Array.isArray(cached.bars)){const value=summarize(cached.bars);if(value)frames[f]={...value,samples:cached.bars.length};else errors[f]='INSUFFICIENT_BARS';diagnostics[f]={cache:true,regular:cached.bars.length};if(f==='240')regular240=cached.bars;continue;}
      // Keep native frame semantics. Overlap replaces bars by timestamp; volume is never added twice.
      const queryCount=!bootstrap&&cached?.bars?.length>=101&&+now-Date.parse(cached.savedAt)<86400000?Math.min(500,Math.max(20,Math.ceil((+now-Date.parse(cached.savedAt))/(Number(f)*60000))+4)):500;

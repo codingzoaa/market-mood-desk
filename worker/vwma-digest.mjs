@@ -1,6 +1,6 @@
 import {vwmaStockLabel as name} from '../shared/vwma-format.mjs';
 import {kst} from './ls.mjs';
-import {classify,FRAMES,readVwmaScanner} from './vwma-scanner.mjs';
+import {classify,FRAMES,readVwmaScanner,matchesVwmaFrames} from './vwma-scanner.mjs';
 
 const ROOT='vwma-digest:v1:',MAX_AGE=10*60000;
 const TYPES=['상승 정렬','중기 전환','단기 전환','초기 반등','눌림목 회복','눌림목 관찰','하락 정렬','혼합'];
@@ -23,7 +23,7 @@ export function buildVwmaDigest(data,previous,events,now=new Date(),{observedAt=
   const entry={symbol:row.symbol,name:row.name,changePct:row.changePct,pattern,checkedAt:row.checkedAt};groups[pattern].push(entry);rows.push(entry);
  }
  const previousHour=Date.parse(slot.at)-3600000,previousAt=Date.parse(previous?.at);
- const comparable=previous?.date===slot.date&&previous?.recovery!==true&&Number.isFinite(previousAt)&&Math.floor(previousAt/3600000)*3600000===previousHour&&previousAt-previousHour<=15*60000;
+ const comparable=previous?.date===slot.date&&previous?.recovery!==true&&(!previous?.frameSet||matchesVwmaFrames(previous.frameSet))&&Number.isFinite(previousAt)&&Math.floor(previousAt/3600000)*3600000===previousHour&&previousAt-previousHour<=15*60000;
  const prior=new Map((comparable?previous.rows:[]).map(row=>[row.symbol,row]));
  // Compare the two hourly snapshots only. Intermediate events never create extra rows.
  const changes=new Map();
@@ -41,7 +41,7 @@ export function buildVwmaDigest(data,previous,events,now=new Date(),{observedAt=
  lines.push('','※ 종목별 마지막 확인 결과입니다. 갱신 목표는 5~10분이며, 오류·대기 종목은 별도 표시합니다. 등락률은 저장된 당일 시세 기준입니다.','https://codingzoaa.github.io/market-mood-desk/#stocks');
  const chunks=[];let part='';for(const line of lines){if((part+'\n'+line).length>3000){chunks.push(part);part='';}part+=(part?'\n':'')+line;}if(part)chunks.push(part);
  const messages=chunks.map((text,i)=>chunks.length>1?'['+slot.time.slice(0,2)+':'+slot.time.slice(2)+' · '+(i+1)+'/'+chunks.length+']\n'+text:text);
- return {...slot,rows,messages,changeCount:changes.size,pendingCount:pending.length};
+ return {...slot,frameSet:FRAMES,rows,messages,changeCount:changes.size,pendingCount:pending.length};
 }
 export async function deliverVwmaDigest(env,{now=new Date(),fetcher=fetch}={}){
  const slot=digestSlot(now);if(!slot)return {status:'outside-schedule'};
@@ -69,7 +69,7 @@ export async function readVwmaDigestStatus(env){
  return {mode:'hourly-digest',timezone:'Asia/Seoul',start:'09:00',end:'15:00',intervalMinutes:60,comparison:'previous-hour-final',weekdaysOnly:true,latest:await read(env,ROOT+'status')};
 }
 
-const HOURLY='vwma-hourly:v1:';
+const HOURLY='vwma-hourly:v2:';
 export async function readHourlyBaseline(env,slot){
  const at=new Date(Date.parse(slot.at)-3600000),c=kst(at);
  if(c.date!==slot.date||c.time<'0900')return null;
@@ -77,14 +77,14 @@ export async function readHourlyBaseline(env,slot){
  // During migration, an existing regular on-the-hour report is a valid snapshot.
  // Recovery messages and half-hour reports can never replace this reference.
  for(const key of [HOURLY+id,'vwma-relay:v1:'+id,ROOT+id]){
-  const record=await read(env,key);if(!record||record.recovery||record.date!==slot.date||!Array.isArray(record.rows))continue;
+  const record=await read(env,key);if(!record||record.recovery||!matchesVwmaFrames(record.frameSet)||record.date!==slot.date||!Array.isArray(record.rows))continue;
   const observedAt=Date.parse(record.observedAt||record.preparedAt||record.at);
   if(!Number.isFinite(observedAt)||observedAt<+at||observedAt-+at>15*60000)continue;
   const rows=record.rows.filter(r=>{const checked=Date.parse(r.checkedAt);return Number.isFinite(checked)&&checked<=observedAt&&observedAt-checked<=MAX_AGE;});
-  return {date:slot.date,at:at.toISOString(),observedAt:new Date(observedAt).toISOString(),rows};
+  return {date:slot.date,frameSet:FRAMES,at:at.toISOString(),observedAt:new Date(observedAt).toISOString(),rows};
  }
  return null;
 }
 export async function saveHourlyBaseline(env,slot,rows,observedAt){
- await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(HOURLY+slot.id,JSON.stringify({date:slot.date,time:slot.time,at:slot.at,observedAt:observedAt.toISOString(),rows})).run();
+ await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(HOURLY+slot.id,JSON.stringify({date:slot.date,time:slot.time,frameSet:FRAMES,at:slot.at,observedAt:observedAt.toISOString(),rows})).run();
 }

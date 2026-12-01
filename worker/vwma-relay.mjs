@@ -1,6 +1,6 @@
 import {telegramSocket} from './telegram-socket.mjs';
 import {digestSlot,buildVwmaDigest,readHourlyBaseline,saveHourlyBaseline} from './vwma-digest.mjs';
-import {readVwmaScanner} from './vwma-scanner.mjs';
+import {readVwmaScanner,matchesVwmaFrames} from './vwma-scanner.mjs';
 import {kst} from './ls.mjs';
 const PREFIX='vwma-relay:v1:',encoder=new TextEncoder();
 const read=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
@@ -10,7 +10,7 @@ const bytes=(time,nonce,body)=>encoder.encode('market-note/vwma-relay/v1|'+time+
 export async function vwmaRelaySignature(secret,time,nonce,body){return [...new Uint8Array(await crypto.subtle.sign('HMAC',await key(secret),bytes(time,nonce,body)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 export function latestVwmaSlot(now){const d=new Date(now);d.setUTCMinutes(0,0,0);return digestSlot(d);}
 async function prepare(env,slot,now,{recoveryId=null}={}){
- const id=PREFIX+(recoveryId?'recovery:'+recoveryId:slot.id),existing=await read(env,id);if(existing){if(!recoveryId)await saveHourlyBaseline(env,slot,existing.rows,new Date(existing.preparedAt));return existing;}
+ const id=PREFIX+(recoveryId?'recovery:'+recoveryId:slot.id),existing=await read(env,id);if(existing){if(!recoveryId&&matchesVwmaFrames(existing.frameSet))await saveHourlyBaseline(env,slot,existing.rows,new Date(existing.preparedAt));return existing;}
  // Never automatically resend an old native transport's accepted or ambiguous transmission.
  if(!recoveryId&&await read(env,'vwma-digest:v1:'+slot.id))return null;
  const previous=await readHourlyBaseline(env,slot),data=await readVwmaScanner(env);
@@ -24,7 +24,7 @@ export async function enqueueVwmaRelay(env,{now=new Date(),clock=()=>new Date()}
  if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_CHAT_ID)return {status:'configuration-required'};
  const report=await prepare(env,slot,clock());return {status:report?.status||'legacy-protected',transport:'github-relay'};
 }
-const summary=r=>({date:r.date,time:r.time,status:r.status,checkedAt:r.preparedAt,transport:r.transport||'github-relay',parts:r.parts.length,acceptedParts:r.parts.filter(p=>p.status==='sent').length,changeCount:r.changeCount,pendingCount:r.pendingCount,recovery:r.recovery});
+const summary=r=>({date:r.date,time:r.time,status:r.status,checkedAt:r.preparedAt,transport:r.transport||'github-relay',parts:r.parts.length,acceptedParts:r.parts.filter(p=>p.status==='sent').length,changeCount:r.changeCount,pendingCount:r.pendingCount,recovery:r.recovery,frameSet:r.frameSet});
 async function persistStatus(env,r){await save(env,'vwma-digest:v1:status',summary(r));}
 export async function handleVwmaRelay(request,env,now=new Date()){
  const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
@@ -58,13 +58,13 @@ export async function handleVwmaRelay(request,env,now=new Date()){
   const list=await env.DB.prepare("SELECT id,payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.date')=? AND json_extract(payload,'$.status') IN ('queued','sending') ORDER BY json_extract(payload,'$.preparedAt') LIMIT 20").bind(PREFIX+'%',date).all();
   for(const row of list.results||[]){
    if(input.onlyId&&row.id!==input.onlyId)continue;
-   let r=JSON.parse(row.payload);if(!r.recovery&&!/^\d{2}00$/.test(r.time||'')){r.status='cancelled';await save(env,row.id,r);continue;}if(Date.parse(r.expiresAt)<+now){r.status=r.parts.some(p=>p.status==='sending')?'uncertain':'expired';await save(env,row.id,r);await persistStatus(env,r);continue;}
+   let r=JSON.parse(row.payload);if(!matchesVwmaFrames(r.frameSet)||!r.recovery&&!/^\d{2}00$/.test(r.time||'')){r.status='cancelled';await save(env,row.id,r);continue;}if(Date.parse(r.expiresAt)<+now){r.status=r.parts.some(p=>p.status==='sending')?'uncertain':'expired';await save(env,row.id,r);await persistStatus(env,r);continue;}
    const part=r.parts.findIndex(p=>p.status!=='sent');if(part<0)continue;
    if(r.parts[part].status!=='queued'||Date.parse(r.parts[part].retryAt||'')>+now)continue;
    const attemptId=crypto.randomUUID(),path='$.parts['+part+']';
    const claimed=await env.DB.prepare("UPDATE state SET payload=json_set(payload,?,'sending',?,?,? , ?,?,?) WHERE id=? AND json_extract(payload,?)='queued' RETURNING payload").bind(path+'.status',path+'.attemptId',attemptId,path+'.claimedAt',now.toISOString(),path+'.attempts',r.parts[part].attempts+1,row.id,path+'.status').first();
    if(!claimed)continue;r=JSON.parse(claimed.payload);r.status='sending';await persistStatus(env,r);
-   return reply({id:r.id,part,totalParts:r.parts.length,text:r.messages[part],attemptId,date:r.date,time:r.time,preparedAt:r.preparedAt,recovery:r.recovery});
+   return reply({id:r.id,part,totalParts:r.parts.length,text:r.messages[part],attemptId,date:r.date,time:r.time,preparedAt:r.preparedAt,recovery:r.recovery,frameSet:r.frameSet});
   }
   return reply({status:'idle'});
  }
