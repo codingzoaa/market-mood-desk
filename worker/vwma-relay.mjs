@@ -1,3 +1,4 @@
+import {probeVwmaIntegrated} from './vwma-market-probe.mjs';
 import {telegramSocket} from './telegram-socket.mjs';
 import {digestSlot,buildVwmaDigest,readHourlyBaseline,saveHourlyBaseline} from './vwma-digest.mjs';
 import {readVwmaScanner,matchesVwmaFrames} from './vwma-scanner.mjs';
@@ -34,8 +35,9 @@ export async function handleVwmaRelay(request,env,now=new Date()){
  if(!env.TELEGRAM_BOT_TOKEN||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[-a-zA-Z0-9]{20,80}$/.test(nonce||'')||!/^[a-f0-9]{64}$/.test(signature||''))return reply({error:'RELAY_AUTH_REQUIRED'},401);
  if(!await crypto.subtle.verify('HMAC',await key(String(env.TELEGRAM_BOT_TOKEN).trim()),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),bytes(time,nonce,body)))return reply({error:'RELAY_AUTH_REQUIRED'},401);
  let input;try{input=JSON.parse(body);}catch{return reply({error:'RELAY_INPUT'},400);}
- if(!['probe','diagnose','sync','claim','ack','recover','flush'].includes(input.action))return reply({error:'RELAY_INPUT'},400);
+ if(!['probe','diagnose','sync','claim','ack','recover','flush','market-probe'].includes(input.action))return reply({error:'RELAY_INPUT'},400);
  const used=await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(PREFIX+'nonce:'+nonce,JSON.stringify({at:now.toISOString()})).run();if(!used.meta?.changes)return reply({error:'RELAY_REPLAY'},409);
+ if(input.action==='market-probe'){try{return reply(await probeVwmaIntegrated(env));}catch(e){return reply({error:/^[A-Z_0-9]+$/.test(e?.code||e?.message||'')?e.code||e.message:'MARKET_PROBE_FAILED'},e?.code==='LS_SESSION_BUSY'?409:503);}}
  if(input.action==='diagnose'){
   const token=String(env.TELEGRAM_BOT_TOKEN).trim();let result;
   try{const r=await fetch('https://api.telegram.org/bot'+token+'/getMe',{redirect:'error',signal:AbortSignal.timeout(8000)});const d=await r.json().catch(()=>null);result={http:r.status,ok:d?.ok===true,error:d===null?'NON_JSON_RESPONSE':d?.ok===false?'TELEGRAM_REJECTED':null};}catch(e){result={ok:false,error:e?.name==='TimeoutError'?'TELEGRAM_TIMEOUT':e?.name==='TypeError'?'TELEGRAM_CONNECTION_FAILED':'TELEGRAM_REQUEST_FAILED'};}

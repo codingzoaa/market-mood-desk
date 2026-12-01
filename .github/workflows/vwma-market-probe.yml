@@ -1,0 +1,39 @@
+name: Verify integrated VWMA chart API
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vwma-market-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify fixed integrated minute and daily chart requests without sending Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import {vwmaRelaySignature} from './worker/vwma-relay.mjs';
+          const secret=process.env.TELEGRAM_BOT_TOKEN?.trim();if(!secret)throw Error('PROBE_SECRET_MISSING');
+          let success=false;
+          for(let i=0;i<16;i++){
+            const body=JSON.stringify({action:'market-probe'}),time=String(Date.now()),nonce=crypto.randomUUID(),signature=await vwmaRelaySignature(secret,time,nonce,body);
+            const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/internal/vwma-delivery',{method:'POST',headers:{'Content-Type':'application/json','X-Relay-Time':time,'X-Relay-Nonce':nonce,'X-Relay-Signature':signature},body,signal:AbortSignal.timeout(25000),redirect:'error'});
+            const d=await r.json().catch(()=>({}));
+            if(r.ok&&d.results){console.log('VWMA_INTEGRATED_API_PROBE '+JSON.stringify(d));success=true;break;}
+            console.log('VWMA_INTEGRATED_API_WAIT '+JSON.stringify({http:r.status,error:d.error||'NOT_READY'}));
+            if(d.error&&!['RELAY_INPUT','LS_SESSION_BUSY','MARKET_PROBE_FAILED'].includes(d.error)&&r.status!==404)break;
+            await new Promise(resolve=>setTimeout(resolve,5000));
+          }
+          if(!success)throw Error('INTEGRATED_CHART_PROBE_NOT_VERIFIED');
+          JS
