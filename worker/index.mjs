@@ -1,5 +1,5 @@
 import {readLSSessionUsage} from './ls-session-usage.mjs';
-import {deliverVwmaDigest} from './vwma-digest.mjs';
+import {enqueueVwmaRelay,handleVwmaRelay} from './vwma-relay.mjs';
 import {handleVwmaBootstrap} from './vwma-bootstrap.mjs';
 import {collectVwmaScanner,readVwmaScanner} from './vwma-scanner.mjs';
 import {deliverVwmaAlerts,readVwmaAlertStatus} from './vwma-alerts.mjs';
@@ -110,6 +110,7 @@ export function closingPoints(rows,now=new Date()){
 }
 export default {
  async fetch(request,env,ctx){
+  if(new URL(request.url).pathname==='/internal/vwma-delivery')return handleVwmaRelay(request,env);
   if(new URL(request.url).pathname==='/internal/vwma-bootstrap')return handleVwmaBootstrap(request,env);
   if(new URL(request.url).pathname==='/internal/session-recovery')return handleSessionRecovery(request,env,{collect,enrichDetails,collectClosingFlows,recoverIntradayFlows,collectProgramFlow,safeCollectSectorEtfs,probeVenueFlows});
   if(new URL(request.url).pathname==='/internal/sector-recovery')return handleSectorRecovery(request,env);
@@ -221,7 +222,7 @@ export default {
   // Scanner runs independently and still shares the app-key session coordinator.
   if(env.COLLECTOR&&collectWindow())ctx.waitUntil(env.COLLECTOR.get(env.COLLECTOR.idFromName('vwma-fast-v1')).fetch('https://collector.internal/vwma-fast',{method:'POST'}));
   // Reports read stored results independently of long-running LS collection.
-  ctx.waitUntil(deliverVwmaDigest(env,{now:new Date(event.scheduledTime||Date.now())}));
+  ctx.waitUntil(enqueueVwmaRelay(env,{now:new Date(event.scheduledTime||Date.now())}));
   ctx.waitUntil((async()=>{
   if(env.COLLECTOR&&stockNewsWindow()){const id=env.COLLECTOR.idFromName('stock-news-nws-v1');await env.COLLECTOR.get(id).fetch('https://collector.internal/stock-news',{method:'POST'});}
   // Share existing 5-minute collection Cron slots; no additional Cloudflare Cron triggers needed.

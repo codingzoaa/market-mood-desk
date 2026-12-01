@@ -10,15 +10,15 @@ export function digestSlot(now=new Date()){
  const c=kst(now);if(['Sat','Sun'].includes(c.weekday)||c.time<'0900'||c.time>'1530'||!['00','30'].includes(c.time.slice(2)))return null;
  return {date:c.date,time:c.time,id:c.date+':'+c.time,at:new Date(c.date+'T'+c.time.slice(0,2)+':'+c.time.slice(2)+':00+09:00').toISOString()};
 }
-export function buildVwmaDigest(data,previous,events,now=new Date()){
+export function buildVwmaDigest(data,previous,events,now=new Date(),{observedAt=now}={}){
  const slot=digestSlot(now);if(!slot)throw Error('VWMA_DIGEST_OUTSIDE_SLOT');
  const groups=Object.fromEntries(TYPES.map(type=>[type,[]])),pending=[],rows=[],seen=new Set();
  const current=data?.date===slot.date&&!data.historicalBootstrap&&data.status==='collecting';
  for(const row of (current?data.rows||[]:[]).slice(0,50)){
   if(!/^\d{6}$/.test(row.symbol)||seen.has(row.symbol))continue;seen.add(row.symbol);
   const at=Date.parse(row.checkedAt),complete=row.fresh!==false&&FRAMES.every(f=>Number.isFinite(row.frames?.[f]?.gap)&&Number.isFinite(row.frames[f].vwma)&&row.frames[f].vwma>0&&Number.isFinite(Date.parse(row.frames[f].barAt)));
-  const valid=Number.isFinite(at)&&at<=+now&&+now-at<=MAX_AGE&&kst(new Date(at)).date===slot.date&&complete;
-  if(!valid){pending.push({...row,reason:!Number.isFinite(at)?'조회 대기':+now-at>MAX_AGE?'조회 지연':'데이터 부족'});continue;}
+  const valid=Number.isFinite(at)&&at<=+observedAt&&+observedAt-at<=MAX_AGE&&kst(new Date(at)).date===slot.date&&complete;
+  if(!valid){pending.push({...row,reason:!Number.isFinite(at)?'조회 대기':+observedAt-at>MAX_AGE?'조회 지연':'데이터 부족'});continue;}
   const pattern=classify(row.frames);if(!TYPES.includes(pattern)){pending.push({...row,reason:'데이터 부족'});continue;}
   const entry={symbol:row.symbol,name:row.name,changePct:row.changePct,pattern,checkedAt:row.checkedAt};groups[pattern].push(entry);rows.push(entry);
  }
@@ -27,7 +27,7 @@ export function buildVwmaDigest(data,previous,events,now=new Date()){
  const changes=new Map(),metadata=new Map((current?data.rows||[]:[]).map(row=>[row.symbol,row]));
  if(comparable)for(const event of events||[]){
   const at=Date.parse(event.checkedAt);
-  if(event.date!==slot.date||at<=Date.parse(previous.at)||at>+now||!TYPES.includes(event.from)||!TYPES.includes(event.to)||event.from===event.to||!seen.has(event.symbol))continue;
+  if(event.date!==slot.date||at<=Date.parse(previous.at)||at>+observedAt||!TYPES.includes(event.from)||!TYPES.includes(event.to)||event.from===event.to||!seen.has(event.symbol))continue;
   const list=changes.get(event.symbol)||[];list.push(event);changes.set(event.symbol,list);
  }
  for(const row of rows){const old=prior.get(row.symbol);if(old&&old.pattern!==row.pattern&&!changes.has(row.symbol))changes.set(row.symbol,[{...row,from:old.pattern,to:row.pattern}]);}

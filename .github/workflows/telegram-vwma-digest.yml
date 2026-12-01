@@ -1,0 +1,32 @@
+name: Deliver half-hour VWMA Telegram reports
+on:
+  schedule:
+    # Poll the durable half-hour queue. This also catches delayed scheduled runs.
+    - cron: '*/5 0-7 * * MON-FRI'
+  push:
+    branches: [main]
+    paths: ['.github/vwma-delivery-request.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vwma-telegram-delivery
+  cancel-in-progress: false
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Send claimed VWMA reports and persist Telegram acknowledgments
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VWMA_RECOVER: ${{ github.event_name == 'push' && 'true' || 'false' }}
+        run: node scripts/relay-vwma-digest.mjs

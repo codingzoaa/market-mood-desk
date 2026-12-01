@@ -1,0 +1,81 @@
+import {digestSlot,buildVwmaDigest} from './vwma-digest.mjs';
+import {readVwmaScanner} from './vwma-scanner.mjs';
+import {kst} from './ls.mjs';
+const PREFIX='vwma-relay:v1:',encoder=new TextEncoder();
+const read=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
+const save=(env,id,d)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(d)).run();
+const key=s=>crypto.subtle.importKey('raw',encoder.encode(s),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+const bytes=(time,nonce,body)=>encoder.encode('market-note/vwma-relay/v1|'+time+'|'+nonce+'|'+body);
+export async function vwmaRelaySignature(secret,time,nonce,body){return [...new Uint8Array(await crypto.subtle.sign('HMAC',await key(secret),bytes(time,nonce,body)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
+export function latestVwmaSlot(now){const d=new Date(now);d.setUTCMinutes(Math.floor(d.getUTCMinutes()/30)*30,0,0);return digestSlot(d);}
+async function prepare(env,slot,now,{recoveryId=null}={}){
+ const id=PREFIX+(recoveryId?'recovery:'+recoveryId:slot.id),existing=await read(env,id);if(existing)return existing;
+ // Never automatically resend an old native transport's accepted or ambiguous transmission.
+ if(!recoveryId&&await read(env,'vwma-digest:v1:'+slot.id))return null;
+ const previous=await read(env,'vwma-digest:v1:last'),data=await readVwmaScanner(env);
+ const records=await env.DB.prepare("SELECT payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.date')=? ORDER BY json_extract(payload,'$.checkedAt') LIMIT 500").bind('vwma-alert:v1:event:%',slot.date).all();
+ const built=buildVwmaDigest(data,previous,(records.results||[]).map(r=>JSON.parse(r.payload)),new Date(slot.at),{observedAt:now});
+ const messages=built.messages.map((text,i)=>(recoveryId?'🔧 발송 복구 확인 · 현재 저장 결과\n':+now-Date.parse(slot.at)>90000?'⏱ 예약 보고 지연 발송 · 자료 확인 '+kst(now).time.replace(/(..)(..)/,'$1:$2')+' KST\n':'')+text);
+ const report={...built,id,preparedAt:now.toISOString(),expiresAt:new Date(+now+25*60000).toISOString(),transport:'github-relay',recovery:!!recoveryId,status:'queued',messages,parts:messages.map(()=>({status:'queued',attempts:0})),acceptedParts:0};
+ await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(id,JSON.stringify(report)).run();return read(env,id);
+}
+export async function enqueueVwmaRelay(env,{now=new Date(),clock=()=>new Date()}={}){
+ const slot=digestSlot(now);if(!slot)return {status:'outside-schedule'};
+ if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_CHAT_ID)return {status:'configuration-required'};
+ const report=await prepare(env,slot,clock());return {status:report?.status||'legacy-protected',transport:'github-relay'};
+}
+const summary=r=>({date:r.date,time:r.time,status:r.status,checkedAt:r.preparedAt,transport:'github-relay',parts:r.parts.length,acceptedParts:r.parts.filter(p=>p.status==='sent').length,changeCount:r.changeCount,pendingCount:r.pendingCount,recovery:r.recovery});
+async function persistStatus(env,r){await save(env,'vwma-digest:v1:status',summary(r));}
+export async function handleVwmaRelay(request,env,now=new Date()){
+ const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
+ if(request.method!=='POST'||request.headers.has('Origin'))return reply({error:'RELAY_NOT_ALLOWED'},403);
+ const time=request.headers.get('X-Relay-Time'),nonce=request.headers.get('X-Relay-Nonce'),signature=request.headers.get('X-Relay-Signature');
+ const body=await request.text();if(body.length>4000)return reply({error:'RELAY_BODY_TOO_LARGE'},413);
+ if(!env.TELEGRAM_BOT_TOKEN||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[-a-zA-Z0-9]{20,80}$/.test(nonce||'')||!/^[a-f0-9]{64}$/.test(signature||''))return reply({error:'RELAY_AUTH_REQUIRED'},401);
+ if(!await crypto.subtle.verify('HMAC',await key(String(env.TELEGRAM_BOT_TOKEN).trim()),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),bytes(time,nonce,body)))return reply({error:'RELAY_AUTH_REQUIRED'},401);
+ let input;try{input=JSON.parse(body);}catch{return reply({error:'RELAY_INPUT'},400);}
+ if(!['probe','diagnose','sync','claim','ack','recover'].includes(input.action))return reply({error:'RELAY_INPUT'},400);
+ const used=await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(PREFIX+'nonce:'+nonce,JSON.stringify({at:now.toISOString()})).run();if(!used.meta?.changes)return reply({error:'RELAY_REPLAY'},409);
+ if(input.action==='diagnose'){
+  const token=String(env.TELEGRAM_BOT_TOKEN).trim();let result;
+  try{const r=await fetch('https://api.telegram.org/bot'+token+'/getMe',{redirect:'error',signal:AbortSignal.timeout(8000)});const d=await r.json().catch(()=>null);result={http:r.status,ok:d?.ok===true,error:d===null?'NON_JSON_RESPONSE':d?.ok===false?'TELEGRAM_REJECTED':null};}catch(e){result={ok:false,error:e?.name==='TimeoutError'?'TELEGRAM_TIMEOUT':e?.name==='TypeError'?'TELEGRAM_CONNECTION_FAILED':'TELEGRAM_REQUEST_FAILED'};}
+  return reply({workerTelegram:result,botSecretWhitespace:env.TELEGRAM_BOT_TOKEN!==token,chatSecretWhitespace:String(env.TELEGRAM_CHAT_ID||'')!==String(env.TELEGRAM_CHAT_ID||'').trim()});
+ }
+ if(input.action==='probe')return reply({protocol:'vwma-relay-v1',configured:!!env.TELEGRAM_CHAT_ID,latest:await read(env,'vwma-digest:v1:status')});
+ if(input.action==='sync'){
+  const slot=latestVwmaSlot(now);if(!slot||+now-Date.parse(slot.at)>15*60000)return reply({status:'outside-catchup-window'});
+  const r=await prepare(env,slot,now);return reply({status:r?.status||'legacy-protected'});
+ }
+ if(input.action==='recover'){
+  if(!/^vwma-recover-[a-f0-9-]{36}$/.test(input.requestId||''))return reply({error:'RELAY_INPUT'},400);
+  const slot=latestVwmaSlot(now);if(!slot)return reply({error:'RELAY_OUTSIDE_SESSION'},409);
+  const r=await prepare(env,slot,now,{recoveryId:input.requestId});return reply({status:r.status,id:r.id});
+ }
+ if(input.action==='claim'){
+  const date=kst(now).date;
+  const list=await env.DB.prepare("SELECT id,payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.date')=? AND json_extract(payload,'$.status') IN ('queued','sending') ORDER BY json_extract(payload,'$.preparedAt') LIMIT 20").bind(PREFIX+'%',date).all();
+  for(const row of list.results||[]){
+   let r=JSON.parse(row.payload);if(Date.parse(r.expiresAt)<+now){r.status=r.parts.some(p=>p.status==='sending')?'uncertain':'expired';await save(env,row.id,r);await persistStatus(env,r);continue;}
+   const part=r.parts.findIndex(p=>p.status!=='sent');if(part<0)continue;
+   if(r.parts[part].status!=='queued'||Date.parse(r.parts[part].retryAt||'')>+now)continue;
+   const attemptId=crypto.randomUUID(),path='$.parts['+part+']';
+   const claimed=await env.DB.prepare("UPDATE state SET payload=json_set(payload,?,'sending',?,?,? , ?,?,?) WHERE id=? AND json_extract(payload,?)='queued' RETURNING payload").bind(path+'.status',path+'.attemptId',attemptId,path+'.claimedAt',now.toISOString(),path+'.attempts',r.parts[part].attempts+1,row.id,path+'.status').first();
+   if(!claimed)continue;r=JSON.parse(claimed.payload);r.status='sending';await persistStatus(env,r);
+   return reply({id:r.id,part,totalParts:r.parts.length,text:r.messages[part],attemptId,date:r.date,time:r.time,preparedAt:r.preparedAt,recovery:r.recovery});
+  }
+  return reply({status:'idle'});
+ }
+ if(typeof input.id!=='string'||!input.id.startsWith(PREFIX)||!Number.isInteger(input.part)||!/^[-a-f0-9]{36}$/.test(input.attemptId||'')||!['sent','failed','uncertain','retry'].includes(input.status))return reply({error:'RELAY_INPUT'},400);
+ const r=await read(env,input.id),part=r?.parts?.[input.part];if(!part||part.attemptId!==input.attemptId)return reply({error:'RELAY_ATTEMPT_MISMATCH'},409);
+ if(part.status==='sent'&&input.status==='sent')return reply({status:r.status,duplicate:true});
+ if(part.status!=='sending')return reply({error:'RELAY_ALREADY_FINAL'},409);
+ if(input.status==='sent'&&!Number.isInteger(input.messageId))return reply({error:'RELAY_MESSAGE_ID_REQUIRED'},400);
+ const status=input.status==='retry'&&part.attempts<3?'queued':input.status==='retry'?'failed':input.status;
+ r.parts[input.part]={...part,status,at:now.toISOString(),...(status==='sent'?{messageId:input.messageId}:{}),...(status==='queued'?{retryAt:new Date(+now+Math.min(300,Math.max(5,Number(input.retryAfter)||30))*1000).toISOString()}:{}),...(input.error&&/^[A-Z_0-9]{1,60}$/.test(input.error)?{error:input.error}:{})};
+ r.acceptedParts=r.parts.filter(p=>p.status==='sent').length;r.status=r.acceptedParts===r.parts.length?'sent':['failed','uncertain'].includes(status)?status:'queued';
+ // Conditional ack prevents a simultaneous late response from regressing an acknowledged part.
+ const updated=await env.DB.prepare("UPDATE state SET payload=? WHERE id=? AND json_extract(payload,?)=? AND json_extract(payload,?)='sending'").bind(JSON.stringify(r),input.id,'$.parts['+input.part+'].attemptId',input.attemptId,'$.parts['+input.part+'].status').run();
+ if(!updated.meta?.changes)return reply({error:'RELAY_ACK_CONFLICT'},409);
+ if(r.status==='sent'){const old=await read(env,'vwma-digest:v1:last');if(!old||Date.parse(old.at)<=Date.parse(r.preparedAt))await save(env,'vwma-digest:v1:last',{date:r.date,at:r.preparedAt,rows:r.rows});}
+ await persistStatus(env,r);return reply({...summary(r),messageId:status==='sent'?input.messageId:null});
+}
