@@ -1,8 +1,76 @@
 {
   "version": 1,
-  "observedAt": "2026-12-01T06:10:23.914Z",
+  "observedAt": "2026-12-01T11:53:25.379Z",
   "repository": "codingzoaa/market-mood-desk",
   "runs": [
+    {
+      "publicationStatus": null,
+      "id": 46640736515,
+      "name": "Publish verified sector calendar at 17 KST",
+      "event": "workflow_run",
+      "branch": "main",
+      "sha": "febe2d27f931194fa2c8334297efd020bd17ff0c",
+      "status": "in_progress",
+      "conclusion": null,
+      "createdAt": "2026-12-01T11:53:11Z",
+      "startedAt": "2026-12-01T11:53:11Z",
+      "completedAt": null,
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/46640736515",
+      "jobs": [
+        {
+          "name": "publish",
+          "status": "in_progress",
+          "conclusion": null,
+          "startedAt": "2026-12-01T11:53:13Z",
+          "completedAt": null,
+          "stages": [
+            {
+              "name": "Generate same-day evidence-gated editorial review",
+              "status": "in_progress",
+              "conclusion": null,
+              "startedAt": "2026-12-01T11:53:17Z",
+              "completedAt": null
+            },
+            {
+              "name": "Validate review or status-only update with full test, type check and build",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            },
+            {
+              "name": "Create reviewed calendar PR",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            },
+            {
+              "name": "Run independent calendar CI",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            },
+            {
+              "name": "Merge verified calendar PR",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            },
+            {
+              "name": "Deploy verified calendar to Pages",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            }
+          ],
+          "steps": []
+        }
+      ]
+    },
     {
       "publicationStatus": "waiting",
       "id": 46580248537,
@@ -344,69 +412,26 @@
       ]
     },
     {
-      "publicationStatus": "waiting",
-      "id": 46578826412,
-      "name": "Publish verified sector calendar at 17 KST",
-      "event": "workflow_run",
+      "publicationStatus": null,
+      "id": 46640699101,
+      "name": "Update KOSPI pension signal data",
+      "event": "schedule",
       "branch": "main",
-      "sha": "9095d0024d854a718ca575da8f0744ca43cbf83f",
+      "sha": "555a7a91718d30f221436c1a84dcac21fb5a9e11",
       "status": "completed",
       "conclusion": "success",
-      "createdAt": "2026-12-01T04:52:05Z",
-      "startedAt": "2026-12-01T04:52:05Z",
-      "completedAt": "2026-12-01T04:52:19Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/46578826412",
+      "createdAt": "2026-12-01T11:52:56Z",
+      "startedAt": "2026-12-01T11:52:56Z",
+      "completedAt": "2026-12-01T11:53:06Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/46640699101",
       "jobs": [
         {
-          "name": "publish",
+          "name": "update",
           "status": "completed",
           "conclusion": "success",
-          "startedAt": "2026-12-01T04:52:08Z",
-          "completedAt": "2026-12-01T04:52:18Z",
-          "stages": [
-            {
-              "name": "Generate same-day evidence-gated editorial review",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2026-12-01T04:52:14Z",
-              "completedAt": "2026-12-01T04:52:14Z"
-            },
-            {
-              "name": "Validate review or status-only update with full test, type check and build",
-              "status": "completed",
-              "conclusion": "skipped",
-              "startedAt": "2026-12-01T04:52:14Z",
-              "completedAt": "2026-12-01T04:52:14Z"
-            },
-            {
-              "name": "Create reviewed calendar PR",
-              "status": "completed",
-              "conclusion": "skipped",
-              "startedAt": "2026-12-01T04:52:14Z",
-              "completedAt": "2026-12-01T04:52:14Z"
-            },
-            {
-              "name": "Run independent calendar CI",
-              "status": "completed",
-              "conclusion": "skipped",
-              "startedAt": "2026-12-01T04:52:14Z",
-              "completedAt": "2026-12-01T04:52:14Z"
-            },
-            {
-              "name": "Merge verified calendar PR",
-              "status": "completed",
-              "conclusion": "skipped",
-              "startedAt": "2026-12-01T04:52:14Z",
-              "completedAt": "2026-12-01T04:52:14Z"
-            },
-            {
-              "name": "Deploy verified calendar to Pages",
-              "status": "completed",
-              "conclusion": "skipped",
-              "startedAt": "2026-12-01T04:52:14Z",
-              "completedAt": "2026-12-01T04:52:14Z"
-            }
-          ],
+          "startedAt": "2026-12-01T11:52:58Z",
+          "completedAt": "2026-12-01T11:53:06Z",
+          "stages": [],
           "steps": []
         }
       ]
@@ -435,6 +460,40 @@
           "steps": [
             "Import LS post-close KOSPI and pension data"
           ]
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
+      "id": 46640698408,
+      "name": "Refresh verified KOSPI breadth",
+      "event": "schedule",
+      "branch": "main",
+      "sha": "555a7a91718d30f221436c1a84dcac21fb5a9e11",
+      "status": "in_progress",
+      "conclusion": null,
+      "createdAt": "2026-12-01T11:52:56Z",
+      "startedAt": "2026-12-01T11:52:56Z",
+      "completedAt": null,
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/46640698408",
+      "jobs": [
+        {
+          "name": "refresh",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-12-01T11:52:58Z",
+          "completedAt": "2026-12-01T11:53:20Z",
+          "stages": [],
+          "steps": []
+        },
+        {
+          "name": "deploy",
+          "status": "pending",
+          "conclusion": null,
+          "startedAt": "2026-12-01T11:53:21Z",
+          "completedAt": null,
+          "stages": [],
+          "steps": []
         }
       ]
     },
@@ -476,6 +535,31 @@
     },
     {
       "publicationStatus": null,
+      "id": 46640736592,
+      "name": "Relay Naver sector news to Cloudflare",
+      "event": "workflow_run",
+      "branch": "main",
+      "sha": "febe2d27f931194fa2c8334297efd020bd17ff0c",
+      "status": "in_progress",
+      "conclusion": null,
+      "createdAt": "2026-12-01T11:53:11Z",
+      "startedAt": "2026-12-01T11:53:11Z",
+      "completedAt": null,
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/46640736592",
+      "jobs": [
+        {
+          "name": "relay",
+          "status": "in_progress",
+          "conclusion": null,
+          "startedAt": "2026-12-01T11:53:13Z",
+          "completedAt": null,
+          "stages": [],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 46580241346,
       "name": "Relay Naver sector news to Cloudflare",
       "event": "workflow_run",
@@ -494,31 +578,6 @@
           "conclusion": "skipped",
           "startedAt": "2026-12-01T05:03:59Z",
           "completedAt": "2026-12-01T05:03:59Z",
-          "stages": [],
-          "steps": []
-        }
-      ]
-    },
-    {
-      "publicationStatus": null,
-      "id": 46580125717,
-      "name": "Relay Naver sector news to Cloudflare",
-      "event": "workflow_run",
-      "branch": "main",
-      "sha": "b4b91e9f2f66a42307375d199fc72a6e38ddab2f",
-      "status": "completed",
-      "conclusion": "skipped",
-      "createdAt": "2026-12-01T05:02:59Z",
-      "startedAt": "2026-12-01T05:02:59Z",
-      "completedAt": "2026-12-01T05:03:08Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/46580125717",
-      "jobs": [
-        {
-          "name": "relay",
-          "status": "completed",
-          "conclusion": "skipped",
-          "startedAt": "2026-12-01T05:03:00Z",
-          "completedAt": "2026-12-01T05:03:00Z",
           "stages": [],
           "steps": []
         }
@@ -580,48 +639,31 @@
     },
     {
       "publicationStatus": null,
-      "id": 46580947944,
+      "id": 46640736506,
       "name": "Build and deploy dashboard",
-      "event": "push",
+      "event": "workflow_run",
       "branch": "main",
-      "sha": "181235b79bbec694184af637b14f7a8be4b64c77",
-      "status": "completed",
-      "conclusion": "success",
-      "createdAt": "2026-12-01T05:09:58Z",
-      "startedAt": "2026-12-01T05:09:58Z",
-      "completedAt": "2026-12-01T05:10:40Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/46580947944",
+      "sha": "febe2d27f931194fa2c8334297efd020bd17ff0c",
+      "status": "in_progress",
+      "conclusion": null,
+      "createdAt": "2026-12-01T11:53:11Z",
+      "startedAt": "2026-12-01T11:53:11Z",
+      "completedAt": null,
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/46640736506",
       "jobs": [
         {
           "name": "build",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-01T05:10:00Z",
-          "completedAt": "2026-12-01T05:10:24Z",
+          "status": "in_progress",
+          "conclusion": null,
+          "startedAt": "2026-12-01T11:53:13Z",
+          "completedAt": null,
           "stages": [
             {
               "name": "Check TypeScript",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2026-12-01T05:10:18Z",
-              "completedAt": "2026-12-01T05:10:21Z"
-            }
-          ],
-          "steps": []
-        },
-        {
-          "name": "deploy",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-01T05:10:29Z",
-          "completedAt": "2026-12-01T05:10:40Z",
-          "stages": [
-            {
-              "name": "Deploy dashboard",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2026-12-01T05:10:31Z",
-              "completedAt": "2026-12-01T05:10:38Z"
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
             }
           ],
           "steps": []
@@ -630,31 +672,31 @@
     },
     {
       "publicationStatus": null,
-      "id": 46580483270,
+      "id": 46639540686,
       "name": "Build and deploy dashboard",
       "event": "push",
       "branch": "main",
-      "sha": "1ee1c788ce8e36915454d69bf7bf7de63848e816",
+      "sha": "555a7a91718d30f221436c1a84dcac21fb5a9e11",
       "status": "completed",
       "conclusion": "success",
-      "createdAt": "2026-12-01T05:05:59Z",
-      "startedAt": "2026-12-01T05:05:59Z",
-      "completedAt": "2026-12-01T05:07:14Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/46580483270",
+      "createdAt": "2026-12-01T11:45:41Z",
+      "startedAt": "2026-12-01T11:45:41Z",
+      "completedAt": "2026-12-01T11:46:26Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/46639540686",
       "jobs": [
         {
           "name": "build",
           "status": "completed",
           "conclusion": "success",
-          "startedAt": "2026-12-01T05:06:31Z",
-          "completedAt": "2026-12-01T05:07:00Z",
+          "startedAt": "2026-12-01T11:45:43Z",
+          "completedAt": "2026-12-01T11:46:11Z",
           "stages": [
             {
               "name": "Check TypeScript",
               "status": "completed",
               "conclusion": "success",
-              "startedAt": "2026-12-01T05:06:51Z",
-              "completedAt": "2026-12-01T05:06:55Z"
+              "startedAt": "2026-12-01T11:46:04Z",
+              "completedAt": "2026-12-01T11:46:07Z"
             }
           ],
           "steps": []
@@ -663,15 +705,15 @@
           "name": "deploy",
           "status": "completed",
           "conclusion": "success",
-          "startedAt": "2026-12-01T05:07:04Z",
-          "completedAt": "2026-12-01T05:07:14Z",
+          "startedAt": "2026-12-01T11:46:16Z",
+          "completedAt": "2026-12-01T11:46:25Z",
           "stages": [
             {
               "name": "Deploy dashboard",
               "status": "completed",
               "conclusion": "success",
-              "startedAt": "2026-12-01T05:07:06Z",
-              "completedAt": "2026-12-01T05:07:12Z"
+              "startedAt": "2026-12-01T11:46:18Z",
+              "completedAt": "2026-12-01T11:46:24Z"
             }
           ],
           "steps": []
