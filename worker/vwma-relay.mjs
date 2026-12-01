@@ -1,3 +1,4 @@
+import {telegramSocket} from './telegram-socket.mjs';
 import {digestSlot,buildVwmaDigest} from './vwma-digest.mjs';
 import {readVwmaScanner} from './vwma-scanner.mjs';
 import {kst} from './ls.mjs';
@@ -39,7 +40,8 @@ export async function handleVwmaRelay(request,env,now=new Date()){
  if(input.action==='diagnose'){
   const token=String(env.TELEGRAM_BOT_TOKEN).trim();let result;
   try{const r=await fetch('https://api.telegram.org/bot'+token+'/getMe',{redirect:'error',signal:AbortSignal.timeout(8000)});const d=await r.json().catch(()=>null);result={http:r.status,ok:d?.ok===true,error:d===null?'NON_JSON_RESPONSE':d?.ok===false?'TELEGRAM_REJECTED':null};}catch(e){result={ok:false,error:e?.name==='TimeoutError'?'TELEGRAM_TIMEOUT':e?.name==='TypeError'?'TELEGRAM_CONNECTION_FAILED':'TELEGRAM_REQUEST_FAILED'};}
-  return reply({workerTelegram:result,botSecretWhitespace:env.TELEGRAM_BOT_TOKEN!==token,chatSecretWhitespace:String(env.TELEGRAM_CHAT_ID||'')!==String(env.TELEGRAM_CHAT_ID||'').trim()});
+  let socketResult;try{const r=await telegramSocket(token,'getMe');const d=await r.json().catch(()=>null);socketResult={http:r.status,ok:d?.ok===true,error:d===null?'NON_JSON_RESPONSE':null};}catch(e){socketResult={ok:false,error:e.message,beforeTransmission:e.beforeTransmission===true};}
+  return reply({workerTelegram:result,socketTelegram:socketResult,botSecretWhitespace:env.TELEGRAM_BOT_TOKEN!==token,chatSecretWhitespace:String(env.TELEGRAM_CHAT_ID||'')!==String(env.TELEGRAM_CHAT_ID||'').trim()});
  }
  if(input.action==='probe')return reply({protocol:'vwma-relay-v1',configured:!!env.TELEGRAM_CHAT_ID,latest:await read(env,'vwma-digest:v1:status')});
  if(input.action==='sync'){
