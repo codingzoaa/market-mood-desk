@@ -1,7 +1,7 @@
 import {probeVwmaIntegrated} from './vwma-market-probe.mjs';
 import {telegramSocket} from './telegram-socket.mjs';
 import {digestSlot,buildVwmaDigest,readHourlyBaseline,saveHourlyBaseline} from './vwma-digest.mjs';
-import {readVwmaScanner,matchesVwmaFrames} from './vwma-scanner.mjs';
+import {readVwmaScanner,matchesVwmaFrames,SERIES_POLICY} from './vwma-scanner.mjs';
 import {kst} from './ls.mjs';
 const PREFIX='vwma-relay:v1:',encoder=new TextEncoder();
 const read=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
@@ -11,14 +11,15 @@ const bytes=(time,nonce,body)=>encoder.encode('market-note/vwma-relay/v1|'+time+
 export async function vwmaRelaySignature(secret,time,nonce,body){return [...new Uint8Array(await crypto.subtle.sign('HMAC',await key(secret),bytes(time,nonce,body)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 export function latestVwmaSlot(now){const d=new Date(now);d.setUTCMinutes(0,0,0);return digestSlot(d);}
 async function prepare(env,slot,now,{recoveryId=null}={}){
- const id=PREFIX+(recoveryId?'recovery:'+recoveryId:slot.id),existing=await read(env,id);if(existing){if(!recoveryId&&matchesVwmaFrames(existing.frameSet))await saveHourlyBaseline(env,slot,existing.rows,new Date(existing.preparedAt));return existing;}
+ const id=PREFIX+(recoveryId?'recovery:'+recoveryId:slot.id),existing=await read(env,id);if(existing){if(!recoveryId&&matchesVwmaFrames(existing.frameSet)&&existing.seriesPolicy===SERIES_POLICY)await saveHourlyBaseline(env,slot,existing.rows,new Date(existing.preparedAt));return existing;}
  // Never automatically resend an old native transport's accepted or ambiguous transmission.
  if(!recoveryId&&await read(env,'vwma-digest:v1:'+slot.id))return null;
  const previous=await readHourlyBaseline(env,slot),data=await readVwmaScanner(env);
+ if(['0900','2000'].includes(slot.time)&&+now<Date.parse(slot.at)+10*60000&&(!data.rows?.length||data.rows.some(r=>Date.parse(r.fetchedAt||r.checkedAt||'')<Date.parse(slot.at)||!Number.isFinite(Date.parse(r.fetchedAt||r.checkedAt||'')))))return {status:'awaiting-final-capture'};
  const built=buildVwmaDigest(data,previous,[],new Date(slot.at),{observedAt:now});
  const messages=built.messages.map((text,i)=>(recoveryId?'🔧 발송 복구 확인 · 현재 저장 결과\n자료 확인 '+kst(now).time.replace(/(..)(..)/,'$1:$2')+' KST\n':+now-Date.parse(slot.at)>90000?'⏱ 예약 보고 지연 발송 · 자료 확인 '+kst(now).time.replace(/(..)(..)/,'$1:$2')+' KST\n':'')+text);
- const report={...built,id,preparedAt:now.toISOString(),expiresAt:new Date(+now+25*60000).toISOString(),transport:'github-relay',recovery:!!recoveryId,status:'queued',messages,parts:messages.map(()=>({status:'queued',attempts:0})),acceptedParts:0};
- await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(id,JSON.stringify(report)).run();const stored=await read(env,id);if(!recoveryId)await saveHourlyBaseline(env,slot,stored.rows,new Date(stored.preparedAt));return stored;
+ const report={...built,id,preparedAt:now.toISOString(),expiresAt:new Date(+now+25*60000).toISOString(),transport:'github-relay',recovery:!!recoveryId,status:messages.length?'queued':'no-change',messages,parts:messages.map(()=>({status:'queued',attempts:0})),acceptedParts:0};
+ await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(id,JSON.stringify(report)).run();const stored=await read(env,id);if(!recoveryId)await saveHourlyBaseline(env,slot,stored.rows,new Date(stored.preparedAt));if(stored.status==='no-change')await persistStatus(env,stored);return stored;
 }
 export async function enqueueVwmaRelay(env,{now=new Date(),clock=()=>new Date()}={}){
  const slot=digestSlot(now);if(!slot)return {status:'outside-schedule'};
@@ -35,7 +36,7 @@ export async function handleVwmaRelay(request,env,now=new Date()){
  if(!env.TELEGRAM_BOT_TOKEN||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[-a-zA-Z0-9]{20,80}$/.test(nonce||'')||!/^[a-f0-9]{64}$/.test(signature||''))return reply({error:'RELAY_AUTH_REQUIRED'},401);
  if(!await crypto.subtle.verify('HMAC',await key(String(env.TELEGRAM_BOT_TOKEN).trim()),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),bytes(time,nonce,body)))return reply({error:'RELAY_AUTH_REQUIRED'},401);
  let input;try{input=JSON.parse(body);}catch{return reply({error:'RELAY_INPUT'},400);}
- if(!['probe','diagnose','sync','claim','ack','recover','flush','market-probe'].includes(input.action))return reply({error:'RELAY_INPUT'},400);
+ if(!['market-probe','probe','diagnose','sync','claim','ack','recover','flush'].includes(input.action))return reply({error:'RELAY_INPUT'},400);
  const used=await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(PREFIX+'nonce:'+nonce,JSON.stringify({at:now.toISOString()})).run();if(!used.meta?.changes)return reply({error:'RELAY_REPLAY'},409);
  if(input.action==='market-probe'){try{return reply(await probeVwmaIntegrated(env));}catch(e){return reply({error:/^[A-Z_0-9]+$/.test(e?.code||e?.message||'')?e.code||e.message:'MARKET_PROBE_FAILED'},e?.code==='LS_SESSION_BUSY'?409:503);}}
  if(input.action==='diagnose'){
@@ -60,7 +61,7 @@ export async function handleVwmaRelay(request,env,now=new Date()){
   const list=await env.DB.prepare("SELECT id,payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.date')=? AND json_extract(payload,'$.status') IN ('queued','sending') ORDER BY json_extract(payload,'$.preparedAt') LIMIT 20").bind(PREFIX+'%',date).all();
   for(const row of list.results||[]){
    if(input.onlyId&&row.id!==input.onlyId)continue;
-   let r=JSON.parse(row.payload);if(!matchesVwmaFrames(r.frameSet)||!r.recovery&&!/^\d{2}00$/.test(r.time||'')){r.status='cancelled';await save(env,row.id,r);continue;}if(Date.parse(r.expiresAt)<+now){r.status=r.parts.some(p=>p.status==='sending')?'uncertain':'expired';await save(env,row.id,r);await persistStatus(env,r);continue;}
+   let r=JSON.parse(row.payload);if(!matchesVwmaFrames(r.frameSet)||r.seriesPolicy!==SERIES_POLICY||!r.recovery&&!/^\d{2}00$/.test(r.time||'')){r.status='cancelled';await save(env,row.id,r);continue;}if(Date.parse(r.expiresAt)<+now){r.status=r.parts.some(p=>p.status==='sending')?'uncertain':'expired';await save(env,row.id,r);await persistStatus(env,r);continue;}
    const part=r.parts.findIndex(p=>p.status!=='sent');if(part<0)continue;
    if(r.parts[part].status!=='queued'||Date.parse(r.parts[part].retryAt||'')>+now)continue;
    const attemptId=crypto.randomUUID(),path='$.parts['+part+']';
@@ -110,6 +111,6 @@ export async function sendVwmaSocket(env,{onlyId,clock=()=>new Date(),send=teleg
 }
 export async function deliverVwmaScheduled(env,{now=new Date(),clock=()=>new Date(),send=telegramSocket}={}){
  const slot=digestSlot(now);if(!slot)return {status:'outside-schedule'};
- const queued=await enqueueVwmaRelay(env,{now,clock});if(['configuration-required','legacy-protected'].includes(queued.status))return queued;
+ const queued=await enqueueVwmaRelay(env,{now,clock});if(['configuration-required','legacy-protected','no-change','awaiting-final-capture'].includes(queued.status))return queued;
  return sendVwmaSocket(env,{onlyId:PREFIX+slot.id,clock,send});
 }

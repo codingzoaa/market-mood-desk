@@ -2,7 +2,7 @@ import {vwmaStockLabel} from '../shared/vwma-format.mjs';
 import {readVwmaDigestStatus} from './vwma-digest.mjs';
 import {kst} from './ls.mjs';
 import {marketSession} from '../shared/market-session.mjs';
-import {classify,FRAMES,readVwmaScanner,matchesVwmaFrames} from './vwma-scanner.mjs';
+import {classify,FRAMES,readVwmaScanner,matchesVwmaFrames,SERIES_POLICY,vwmaCollectionWindow} from './vwma-scanner.mjs';
 
 const PREFIX='vwma-alert:v1:',MAX_AGE=65*60000,EVENT_AGE=5*60000;
 const targets=['초기 반등','단기 전환','중기 전환','상승 정렬','눌림목 회복','눌림목 관찰','하락 정렬','혼합'];
@@ -24,7 +24,7 @@ export async function readVwmaAlertStatus(env){
 }
 export async function deliverVwmaAlerts(env,{now=new Date(),fetcher=fetch,recordOnly=false}={}){
  const k=kst(now),session=marketSession(k.date);
- if(['Sat','Sun'].includes(k.weekday)||k.time<session.open||k.time>=session.close)return {status:'outside-session'};
+ if(!vwmaCollectionWindow(now))return {status:'outside-session'};
  const data=await readVwmaScanner(env);
  if(data.date!==k.date||data.historicalBootstrap||data.status!=='collecting')return {status:'not-live'};
  const configured=!!(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID);
@@ -35,20 +35,20 @@ export async function deliverVwmaAlerts(env,{now=new Date(),fetcher=fetch,record
   const id=PREFIX+'baseline:'+row.symbol,old=await read(env,id);
   if(old&&Date.parse(old.checkedAt)>=at)continue;
   const valid=complete(row),pattern=valid?classify(row.frames):null;
-  const canCompare=configured&&old?.configured&&old?.valid&&matchesVwmaFrames(old.frameSet)&&valid&&old.date===k.date&&at-Date.parse(old.checkedAt)<=MAX_AGE;
+  const canCompare=configured&&old?.configured&&old?.valid&&matchesVwmaFrames(old.frameSet)&&old.seriesPolicy===SERIES_POLICY&&valid&&old.date===k.date&&at-Date.parse(old.checkedAt)<=MAX_AGE;
   const kind=canCompare?transition(old.pattern,pattern):null;
   if(kind){
-   const event={date:k.date,symbol:row.symbol,name:String(row.name||row.symbol).slice(0,80),kind,changePct:row.changePct,from:old.pattern,to:pattern,frames:row.frames,frameSet:FRAMES,checkedAt:row.checkedAt,status:recordOnly?'recorded':'queued'};
+   const event={date:k.date,symbol:row.symbol,name:String(row.name||row.symbol).slice(0,80),kind,changePct:row.changePct,from:old.pattern,to:pattern,frames:row.frames,frameSet:FRAMES,seriesPolicy:SERIES_POLICY,checkedAt:row.checkedAt,status:recordOnly?'recorded':'queued'};
    const result=await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(PREFIX+'event:'+row.symbol+':'+at,JSON.stringify(event)).run();
    queued+=result.meta?.changes||0;
   }
-  await save(env,id,{date:k.date,checkedAt:row.checkedAt,frameSet:FRAMES,valid,pattern,configured});baselines++;
+  await save(env,id,{date:k.date,checkedAt:row.checkedAt,frameSet:FRAMES,seriesPolicy:SERIES_POLICY,valid,pattern,configured});baselines++;
  }
  if(configured&&!recordOnly){
   const pending=await env.DB.prepare("SELECT id,payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.status')='queued' ORDER BY id LIMIT 20").bind(PREFIX+'event:%').all();
   for(const record of pending.results||[]){
    const event=JSON.parse(record.payload),age=+now-Date.parse(event.checkedAt);
-   if(!matchesVwmaFrames(event.frameSet)||event.date!==k.date||age<0||age>EVENT_AGE){await save(env,record.id,{...event,status:'expired'});continue;}
+   if(!matchesVwmaFrames(event.frameSet)||event.seriesPolicy!==SERIES_POLICY||event.date!==k.date||age<0||age>EVENT_AGE){await save(env,record.id,{...event,status:'expired'});continue;}
    const claim=await env.DB.prepare("UPDATE state SET payload=json_set(payload,'$.status','sending') WHERE id=? AND json_extract(payload,'$.status')='queued' RETURNING payload").bind(record.id).first();
    if(!claim)continue;
    // A timeout may happen after Telegram accepted a message. Never automatically

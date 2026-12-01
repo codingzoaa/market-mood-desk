@@ -2,7 +2,7 @@ name: Deliver hourly VWMA Telegram reports
 on:
   schedule:
     # Poll the durable hourly queue. This also catches delayed scheduled runs.
-    - cron: '*/5 0-7 * * MON-FRI'
+    - cron: '*/5 0-11 * * MON-FRI'
   push:
     branches: [main]
     paths: ['.github/vwma-delivery-request.json']
