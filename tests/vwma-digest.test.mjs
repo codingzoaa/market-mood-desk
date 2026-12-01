@@ -56,3 +56,4 @@ test('both normal groups and changed names include current stored percentage wit
  assert.match(text,/원익홀딩스 \(030530\) -2\.34% · 단기 전환 → 상승 정렬/);
  assert.doesNotMatch(text,/99\.00%|09:25|09:20/);
 });
+test('failed retained results and results older than ten minutes stay outside fresh type groups',()=>{const failed={...row('005930','1111'),fresh:false};const delayed={...row('000660','1111','09:19'),fresh:true};const report=buildVwmaDigest(data([failed,delayed]),null,[],at('09:30'));assert.equal(report.rows.length,0);assert.equal(report.pendingCount,2);assert.match(report.messages.join('\n'),/조회 지연/);});

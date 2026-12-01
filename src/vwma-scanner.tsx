@@ -8,10 +8,11 @@ const colors=['#c64b50','#e6b454','#91c9a5','#25865e'];
 const patterns=['전체','초기 반등','단기 전환','중기 전환','상승 정렬','눌림목 회복','눌림목 관찰','하락 정렬','혼합','데이터 부족','조회 대기'];
 const format=(t?:string)=>t?new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'—';
 export default function VwmaScanner(){
- const [data,setData]=useState<any>(null),[error,setError]=useState(''),[mode,setMode]=useState('전체'),[minimum,setMinimum]=useState(0),[fresh,setFresh]=useState(false),[recentMinutes,setRecentMinutes]=useState(30),[tick,setTick]=useState(Date.now());
+ const [data,setData]=useState<any>(null),[capacity,setCapacity]=useState<any>(null),[error,setError]=useState(''),[mode,setMode]=useState('전체'),[minimum,setMinimum]=useState(0),[fresh,setFresh]=useState(false),[recentMinutes,setRecentMinutes]=useState(30),[tick,setTick]=useState(Date.now());
  useEffect(()=>{let active=true;let controller:AbortController|undefined;
   async function load(){setTick(Date.now());controller?.abort();controller=new AbortController();try{const r=await fetch(API_URL+'/api/vwma-scanner',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)]),credentials:'omit',redirect:'error',cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();if(!Array.isArray(d.rows)||d.rows.length>50||!Array.isArray(d.frames)||d.frames.join(',')!==frames.join(','))throw Error('형식 오류');if(active){setData(d);setError('');setTick(Date.now());}}catch(e){if(active)setError('검색기 연결 실패 · 마지막 저장값은 실시간 신호가 아닙니다.');}}
-  load();const id=setInterval(load,60000);return()=>{active=false;controller?.abort();clearInterval(id);};
+  async function usage(){try{const r=await fetch(API_URL+'/api/ls-capacity',{signal:AbortSignal.timeout(8000),credentials:'omit',redirect:'error',cache:'no-store'});if(r.ok){const d=await r.json();if(active)setCapacity(d);}}catch{}}
+  load();usage();const id=setInterval(()=>{load();usage();},60000);return()=>{active=false;controller?.abort();clearInterval(id);};
  },[]);
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(tick));
  const recent=(row:any)=>{const t=Date.parse(row.frames?.['5']?.crossAt||'');return row.fresh!==false&&!error&&data?.date===today&&Number.isFinite(t)&&tick>=t&&tick-t<recentMinutes*60000;};
@@ -32,9 +33,10 @@ export default function VwmaScanner(){
   <div className="vwma-table"><table><thead><tr><th>종목 / 거래대금</th>{labels.map(x=><th key={x}>{x}</th>)}<th>유형</th><th>조회 시각</th></tr></thead><tbody>
    {rows.map((r:any)=><tr key={r.symbol}><td className="vwma-stock"><a href={'https://finance.naver.com/item/main.naver?code='+r.symbol} target="_blank" rel="noopener noreferrer">{r.name}</a><div className="vwma-stock-meta"><span>{r.symbol}</span><span className={'vwma-change '+(r.changePct>0?'positive':r.changePct<0?'negative':'')}>{vwmaChange(r.changePct)}</span></div><small>{r.sector} · {Math.round(r.turnoverKRW/1e8).toLocaleString()}억</small></td>
    {frames.map(f=>{const v=r.frames?.[f];return <td key={f} data-label={labels[frames.indexOf(f)]}><span title={v?'봉 시각 '+format(v.barAt)+' · VWMA '+v.vwma.toFixed(2):r.errors?.[f]||'조회 대기'} style={{display:'inline-block',minWidth:52,padding:'5px 6px',borderRadius:4,textAlign:'center',background:v?colors[v.state]:'#e5e7eb',color:v&&(v.state===0||v.state===3)?'white':'#17202a'}}>{v?((v.gap>=0?'+':'')+v.gap.toFixed(2)+'%'):'—'}</span></td>;})}
-   <td className="vwma-pattern" data-label="유형">{r.pattern}</td><td className="vwma-checked" data-label="조회 시각">{format(r.checkedAt)}{r.fresh===false||r.checkedAt&&tick-Date.parse(r.checkedAt)>600000&&<small> · 지연</small>}</td></tr>)}
+   <td className="vwma-pattern" data-label="유형">{r.pattern}</td><td className="vwma-checked" data-label="조회 시각">{format(r.checkedAt)}{(r.fresh===false||r.checkedAt&&tick-Date.parse(r.checkedAt)>600000)&&<small> · 지연</small>}</td></tr>)}
    {!rows.length&&<tr><td colSpan={7}>{data?'조건에 맞는 저장 결과 없음':'첫 검색 데이터 대기'}</td></tr>}
   </tbody></table></div>
+  <InfoDisclosure title="수집 상태"><p className="footnote">최근 조회 시도 {data?.rows?.filter((r:any)=>r.lastAttemptAt).length||0}/{data?.candidateCount||0} · 오류·대기 {data?.rows?.filter((r:any)=>r.fresh===false||!r.checkedAt).length||0}종목{data?.lastPass&&<> · 마지막 묶음 {data.lastPass.requests}회 요청 / {(data.lastPass.durationMs/1000).toFixed(1)}초</>}</p>{capacity?.asOf&&<p className="footnote">같은 앱키 공통 연결 · 최근 {Math.floor(capacity.observedMinutes||0)}분 관측 · API 요청 {capacity.requests||0}회 · 연결 대기 {capacity.blocked||0}회 · {capacity.active?'연결 사용 중':'연결 대기 중'}</p>}</InfoDisclosure>
   <InfoDisclosure title="설명·계산 기준"><p className="footnote">일봉은 당일 봉을 제외한 최근 확정 봉, 분봉은 최신 당일 봉을 보수적으로 제외합니다. 각 셀은 해당 봉 종가와 거래량 가중 100봉 평균의 차이입니다. 회색은 미확인이며 하락 신호가 아닙니다. 일봉은 시초가 경매를 포함한 정규장 240분봉의 종가·거래량을 합산해 장외 거래를 제외합니다. 수정비율이 확인된 가격은 미확인으로 표시합니다.</p></InfoDisclosure>
  </section>;
 }

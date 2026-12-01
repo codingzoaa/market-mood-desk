@@ -2,7 +2,7 @@ import {vwmaStockLabel as name} from '../shared/vwma-format.mjs';
 import {kst} from './ls.mjs';
 import {classify,FRAMES,readVwmaScanner} from './vwma-scanner.mjs';
 
-const ROOT='vwma-digest:v1:',MAX_AGE=65*60000;
+const ROOT='vwma-digest:v1:',MAX_AGE=10*60000;
 const TYPES=['상승 정렬','중기 전환','단기 전환','초기 반등','눌림목 회복','눌림목 관찰','하락 정렬','혼합'];
 const read=async(env,key)=>{const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(key).first();return row?JSON.parse(row.payload):null;};
 const save=(env,key,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(key,JSON.stringify(value)).run();
