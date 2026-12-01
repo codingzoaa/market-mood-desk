@@ -15,7 +15,7 @@ async function prepare(env,slot,now,{recoveryId=null}={}){
  const previous=await read(env,'vwma-digest:v1:last'),data=await readVwmaScanner(env);
  const records=await env.DB.prepare("SELECT payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.date')=? ORDER BY json_extract(payload,'$.checkedAt') LIMIT 500").bind('vwma-alert:v1:event:%',slot.date).all();
  const built=buildVwmaDigest(data,previous,(records.results||[]).map(r=>JSON.parse(r.payload)),new Date(slot.at),{observedAt:now});
- const messages=built.messages.map((text,i)=>(recoveryId?'🔧 발송 복구 확인 · 현재 저장 결과\n':+now-Date.parse(slot.at)>90000?'⏱ 예약 보고 지연 발송 · 자료 확인 '+kst(now).time.replace(/(..)(..)/,'$1:$2')+' KST\n':'')+text);
+ const messages=built.messages.map((text,i)=>(recoveryId?'🔧 발송 복구 확인 · 현재 저장 결과\n자료 확인 '+kst(now).time.replace(/(..)(..)/,'$1:$2')+' KST\n':+now-Date.parse(slot.at)>90000?'⏱ 예약 보고 지연 발송 · 자료 확인 '+kst(now).time.replace(/(..)(..)/,'$1:$2')+' KST\n':'')+text);
  const report={...built,id,preparedAt:now.toISOString(),expiresAt:new Date(+now+25*60000).toISOString(),transport:'github-relay',recovery:!!recoveryId,status:'queued',messages,parts:messages.map(()=>({status:'queued',attempts:0})),acceptedParts:0};
  await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(id,JSON.stringify(report)).run();return read(env,id);
 }

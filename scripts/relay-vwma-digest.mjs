@@ -15,7 +15,7 @@ let ready=false;for(let i=0;i<10;i++){try{const d=await call({action:'probe'});i
 if(!ready)throw Error('VWMA_RELAY_DEPLOYMENT_NOT_READY');
 try{console.log('VWMA_NATIVE_TELEGRAM_DIAG '+JSON.stringify(await call({action:'diagnose'})));}catch{console.log('VWMA_NATIVE_TELEGRAM_DIAG_UNAVAILABLE');}
 // getMe verifies credentials without sending an extra test message.
-const check=await fetch('https://api.telegram.org/bot'+secret+'/getMe',{redirect:'error',signal:AbortSignal.timeout(20000)});const bot=await check.json();if(!check.ok||!bot.ok)throw Error('VWMA_TELEGRAM_AUTH_FAILED');console.log('VWMA_TELEGRAM_AUTH_OK');
+let authOK=false;try{const check=await fetch('https://api.telegram.org/bot'+secret+'/getMe',{redirect:'error',signal:AbortSignal.timeout(20000)});const bot=await check.json();authOK=check.ok&&bot.ok===true;}catch{}if(!authOK)throw Error('VWMA_TELEGRAM_AUTH_FAILED');console.log('VWMA_TELEGRAM_AUTH_OK');
 if(process.env.VWMA_RECOVER==='true'){
  if(process.env.GITHUB_RUN_ATTEMPT!=='1')throw Error('VWMA_RECOVERY_ALREADY_ATTEMPTED');
  const request=JSON.parse(await readFile('.github/vwma-delivery-request.json','utf8'));
