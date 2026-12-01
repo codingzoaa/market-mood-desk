@@ -131,10 +131,10 @@ export async function collectVwmaScanner(env,{now=new Date(),clock=()=>new Date(
    for(const f of FRAMES){
     if(broken||clock().getTime()-started>budget-1500||!bootstrap&&kst(clock()).time>=market.close){errors[f]='PASS_BUDGET';break;}
     try{
-     if(f==='D'){const bars=regularDailyBars(regular240,clock(),{partialFirstDay:true});frames[f]=summarize(bars);if(frames[f])frames[f].samples=bars.length;else errors[f]='INSUFFICIENT_REGULAR_DAYS';diagnostics[f]={derivedFrom:'KRX regular-session 240-minute bars',regularDays:bars.length};continue;}
+     if(f==='D'){const bars=regularDailyBars(regular240,clock(),{partialFirstDay:true});const value=summarize(bars);if(value)frames[f]={...value,samples:bars.length};else errors[f]='INSUFFICIENT_REGULAR_DAYS';diagnostics[f]={derivedFrom:'KRX regular-session 240-minute bars',regularDays:bars.length};continue;}
      const cacheKey='vwma-bars:v1:'+s.symbol+':'+f,cached=await read(env,cacheKey);
      const frameSlot=Math.floor((+now-(f==='5'?0:300000))/(Number(f)*60000));
-     if(!bootstrap&&cached?.date===date&&cached.slot===frameSlot&&cached.bars?.length>=101){frames[f]=summarize(cached.bars);if(frames[f])frames[f].samples=cached.bars.length;if(f==='240')regular240=cached.bars;continue;}
+     if(!bootstrap&&cached?.date===date&&cached.slot===frameSlot&&Array.isArray(cached.bars)){const value=summarize(cached.bars);if(value)frames[f]={...value,samples:cached.bars.length};else errors[f]='INSUFFICIENT_BARS';diagnostics[f]={cache:true,regular:cached.bars.length};if(f==='240')regular240=cached.bars;continue;}
      // Keep native frame semantics. Overlap replaces bars by timestamp; volume is never added twice.
      const queryCount=!bootstrap&&cached?.bars?.length>=101&&+now-Date.parse(cached.savedAt)<86400000?Math.min(500,Math.max(20,Math.ceil((+now-Date.parse(cached.savedAt))/(Number(f)*60000))+4)):500;
      await delay(1100);
@@ -143,14 +143,14 @@ export async function collectVwmaScanner(env,{now=new Date(),clock=()=>new Date(
      const response=await tr(token,code,body,undefined,fetcher);
      if(f==='5')minute5Page=response;const raw=response.data[code+'OutBlock1'];diagnostics[f]={received:raw?.length,latestLabels:(raw||[]).filter(r=>r.date===date.replaceAll('-','')).map(r=>r.time).slice(0,100),delayedSessionLabels:(raw||[]).filter(r=>r.date==='20261119').map(r=>r.time).slice(0,15),flags:[...new Set((raw||[]).map(r=>r.jongchk))].slice(0,12),rates:[...new Set((raw||[]).map(r=>r.rate))].slice(0,12),sample:(raw||[]).slice(-3).map(({date,time,close,jdiff_vol,jongchk,rate,pricechk})=>({date,time,close,jdiff_vol,jongchk,rate,pricechk})),session:response.data[code+'OutBlock']?.s_time};let bars;if(['60','240'].includes(f)&&raw.some(r=>r.date==='20261119')){if(!delayedBars){const patchKey='vwma-session-5m:v2:2026-11-19:'+s.symbol,cached=await read(env,patchKey);if(cached?.bars)delayedBars=cached.bars;else{let page=minute5Page;if(!page){await delay(1100);page=await tr(token,'t8412',{shcode:s.symbol,ncnt:5,qrycnt:500,nday:'0',sdate:'',edate:date.replaceAll('-',''),cts_date:'',cts_time:'',comp_yn:'N'},undefined,fetcher);}const patched=await loadSessionBars(page,'2026-11-19',clock(),async(cts_date,cts_time,continuation)=>{await delay(1100);return tr(token,'t8412',{shcode:s.symbol,ncnt:5,qrycnt:500,nday:'0',sdate:'',edate:date.replaceAll('-',''),cts_date,cts_time,comp_yn:'N'},continuation,fetcher);});delayedBars=patched.bars;diagnostics.delayed5m={count:delayedBars.length,pages:patched.pages};await save(env,patchKey,{date:'2026-11-19',symbol:s.symbol,bars:delayedBars});}}bars=[...normalizeBars(raw.filter(r=>r.date!=='20261119'),f,clock()),...resampleSession(delayedBars,'2026-11-19',f)].sort((a,b)=>a.at-b.at);diagnostics[f].repairedSession='2026-11-19';}else bars=normalizeBars(raw,f,clock());if(queryCount<500&&cached?.bars){const merged=new Map(cached.bars.map(b=>[b.at,b]));for(const b of bars)merged.set(b.at,b);bars=[...merged.values()].sort((a,b)=>a.at-b.at).slice(-500);}
      await save(env,cacheKey,{date,slot:frameSlot,savedAt:clock().toISOString(),bars});
-     if(f==='240')regular240=bars;diagnostics[f].regular=bars.length;frames[f]=summarize(bars);
-     if(frames[f])frames[f].samples=bars.length;
-     if(!frames[f])errors[f]='INSUFFICIENT_BARS';
+     if(f==='240')regular240=bars;diagnostics[f].regular=bars.length;const value=summarize(bars);
+     if(value)frames[f]={...value,samples:bars.length};else errors[f]='INSUFFICIENT_BARS';
     }catch(e){if(e?.detail)diagnostics[f]={...diagnostics[f],validation:e.detail};errors[f]=/^[A-Z_0-9]+$/.test(e?.code||'')?e.code:/^(?:CHART_[A-Z_]+|CORPORATE_ACTION_REVIEW)$/.test(e?.message||'')?e.message:'CHART_UNAVAILABLE';if(/LS_TR_(?:TIMEOUT|NETWORK_FAILED|CONNECTION_FAILED|TLS_FAILED|DNS_FAILED|EDGE_INTERNAL|PORT_REJECTED|REQUEST_REJECTED)|LS_SESSION_|LS_TLS_|PASS_BUDGET/.test(e?.code||e?.message||'')){broken=true;break;}}
    }
    const success=FRAMES.every(f=>frames[f])&&!Object.keys(errors).length;
+   const fetched=FRAMES.every(f=>diagnostics[f])&&Object.values(errors).every(e=>e==='INSUFFICIENT_BARS'||e==='INSUFFICIENT_REGULAR_DAYS');
    const failures=success?0:(previous?.failures||0)+1;
-   rows.set(s.symbol,{frames,errors,diagnostics,fresh:success,checkedAt:success?clock().toISOString():previous?.checkedAt||null,lastAttemptAt:clock().toISOString(),retryAt:success?null:new Date(+clock()+Math.min(120000,30000*failures)).toISOString(),failures,pattern:classify(frames)});
+   rows.set(s.symbol,{frames,errors,diagnostics,fresh:success,fetchedAt:fetched?clock().toISOString():previous?.fetchedAt||null,checkedAt:success?clock().toISOString():previous?.checkedAt||null,lastAttemptAt:clock().toISOString(),retryAt:success?null:new Date(fetched?(Math.floor(+clock()/300000)+1)*300000:+clock()+Math.min(120000,30000*failures)).toISOString(),failures,pattern:classify(frames)});
    await publish();
   }
  }finally{if(session)await session.close();}
