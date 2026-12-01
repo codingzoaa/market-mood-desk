@@ -28,3 +28,14 @@ await copyFile('src/data/sector-notes.json','dist/sector-notes.json');
 console.log('Copied reviewed sector notes');
 
 await copyFile('public/lossguard-sw.js','dist/lossguard-sw.js');
+
+// Export the exact calendar records for both D1 sync and external briefing consumers.
+const reviewBundle=await build({entryPoints:['src/close-reviews.ts'],bundle:true,write:false,format:'esm',platform:'node'});
+const {closeReviews}=await import('data:text/javascript;base64,'+Buffer.from(reviewBundle.outputFiles[0].text).toString('base64'));
+const verification=JSON.parse(await readFile('public/sector-review-status.json','utf8'));
+await mkdir('dist/sector-reviews',{recursive:true});
+for(const review of closeReviews){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(review.date))throw Error('INVALID_REVIEW_EXPORT_DATE');
+ await writeFile('dist/sector-reviews/'+review.date+'.json',JSON.stringify({schemaVersion:1,date:review.date,review,verification:verification.date===review.date?verification:null}));
+}
+console.log('Exported date-specific public sector review JSON');
