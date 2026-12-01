@@ -104,38 +104,53 @@ export async function collectVwmaScanner(env,{now=new Date(),clock=()=>new Date(
  if(bootstrap&&!['Sat','Sun'].includes(k.weekday)&&k.time>=market.open&&k.time<=market.flowEnd)throw Error('BOOTSTRAP_OUTSIDE_SESSION_ONLY');
  const slot=Math.floor(now.getTime()/300000);
  let old=await readVwmaScanner(env);
- if(!bootstrap&&old.slot===slot)return;
+ // A durable alarm makes several short passes within each five-minute slot.
+
  const record=await env.DB.prepare('SELECT payload FROM snapshots WHERE date=?').bind(date).first();
  if(!record)return;const snap=JSON.parse(record.payload);
  if(!String(snap.source).startsWith('LS증권 KRX'))return;
  const candidates=scannerCandidates(snap);
  if(!candidates.length)return;
- let session;
+ const rows=new Map((old.rows||[]).map(r=>[r.symbol,{...r,fresh:old.date===date&&r.fresh===true}]));
+ const eligible=candidates.filter(s=>{const r=rows.get(s.symbol);return !r||((Date.parse(r.retryAt||'')||0)<=+now&&(r.fresh===false||Math.floor((Date.parse(r.checkedAt||'')||0)/300000)!==slot));});
+ const selected=bootstrap?candidates.slice(bootstrap.offset,bootstrap.offset+BATCH):eligible.sort((a,b)=>(Date.parse(rows.get(a.symbol)?.lastAttemptAt||'')||0)-(Date.parse(rows.get(b.symbol)?.lastAttemptAt||'')||0)).slice(0,BATCH);
+ if(!selected.length)return;
+ let session,fetcher,token,broken=false,requestCount=0;
+ const started=clock().getTime(),budget=bootstrap?90000:25000;
  try{
   session=await open(env,{attempts:1});
-  const fetcher=bootstrap?session.fetch:collectionFetch(session.fetch,clock);
-  const token=await accessToken(env,fetcher,now.getTime(),false);
-  const rows=new Map((old.date===date?old.rows:[]).map(r=>[r.symbol,r]));
-  const selected=bootstrap?candidates.slice(bootstrap.offset,bootstrap.offset+BATCH):[...candidates].sort((a,b)=>(Date.parse(rows.get(a.symbol)?.checkedAt||'')||0)-(Date.parse(rows.get(b.symbol)?.checkedAt||'')||0)).slice(0,BATCH);
-  const publish=async()=>save(env,KEY,{date,asOf:clock().toISOString(),slot:bootstrap?null:slot,frames:FRAMES,status:bootstrap?'historical':'collecting',source:'LS증권 KRX · VWMA 100 · 최신 당일 분봉 제외',historicalBootstrap:!!bootstrap,candidateCount:candidates.length,candidateLimit:LIMIT,rotationMinutes:Math.ceil(candidates.length/BATCH)*5,rows:candidates.map(s=>({...rows.get(s.symbol),symbol:s.symbol,name:s.name,market:s.market,turnoverKRW:s.turnoverKRW,changePct:s.changePct,sector:s.themes?.[0]||'',frames:rows.get(s.symbol)?.frames||{},pattern:rows.get(s.symbol)?.pattern||'조회 대기'}))});
+  const nativeFetch=bootstrap?session.fetch:collectionFetch(session.fetch,clock);
+  fetcher=(url,options={})=>{requestCount++;const remaining=budget-(clock().getTime()-started);if(remaining<250)throw Error('PASS_BUDGET');const signal=AbortSignal.timeout(Math.max(1,Math.min(8000,remaining)));return nativeFetch(url,{...options,signal:options.signal?AbortSignal.any([options.signal,signal]):signal});};
+  token=await accessToken(env,fetcher,now.getTime(),false);
+  const publish=async()=>save(env,KEY,{date,asOf:clock().toISOString(),slot:bootstrap?null:slot,frames:FRAMES,status:bootstrap?'historical':'collecting',source:'LS증권 KRX · VWMA 100 · 최신 당일 분봉 제외',historicalBootstrap:!!bootstrap,candidateCount:candidates.length,candidateLimit:LIMIT,targetIntervalMinutes:5,maxTargetMinutes:10,cacheMode:'incremental',lastPass:{at:clock().toISOString(),requests:requestCount,durationMs:clock().getTime()-started},coverage:{fresh:candidates.filter(s=>{const r=rows.get(s.symbol);return r?.fresh&&+clock()-Date.parse(r.checkedAt)<=600000;}).length,total:candidates.length},rows:candidates.map(s=>({...rows.get(s.symbol),symbol:s.symbol,name:s.name,market:s.market,turnoverKRW:s.turnoverKRW,changePct:s.changePct,sector:s.themes?.[0]||'',frames:rows.get(s.symbol)?.frames||{},pattern:rows.get(s.symbol)?.pattern||'조회 대기'}))});
   await publish();
   for(const s of selected){
-   if(clock().getTime()-now.getTime()>(bootstrap?90000:30000)||!bootstrap&&(Math.floor(clock().getTime()/300000)!==slot||kst(clock()).time>=market.close))break;
-   const frames={},errors={},diagnostics={};let regular240=[],delayedBars=null,minute5Page=null;
+   if(broken||clock().getTime()-started>budget-2000||!bootstrap&&kst(clock()).time>=market.close)break;
+   const previous=rows.get(s.symbol),frames={...previous?.frames},errors={},diagnostics={};let regular240=[],delayedBars=null,minute5Page=null;
+   const cached240=await read(env,'vwma-bars:v1:'+s.symbol+':240');if(cached240?.bars)regular240=cached240.bars;
    for(const f of FRAMES){
-    if(!bootstrap&&(kst(clock()).time>=market.close||Math.floor(clock().getTime()/300000)!==slot)||clock().getTime()-now.getTime()>(bootstrap?90000:45000))break;
+    if(broken||clock().getTime()-started>budget-1500||!bootstrap&&kst(clock()).time>=market.close){errors[f]='PASS_BUDGET';break;}
     try{
-     if(f==='D'){const bars=regularDailyBars(regular240,clock(),{partialFirstDay:diagnostics['240']?.received===500});frames[f]=summarize(bars);if(frames[f])frames[f].samples=bars.length;else errors[f]='INSUFFICIENT_REGULAR_DAYS';diagnostics[f]={derivedFrom:'KRX regular-session 240-minute bars',regularDays:bars.length};continue;}
+     if(f==='D'){const bars=regularDailyBars(regular240,clock(),{partialFirstDay:true});frames[f]=summarize(bars);if(frames[f])frames[f].samples=bars.length;else errors[f]='INSUFFICIENT_REGULAR_DAYS';diagnostics[f]={derivedFrom:'KRX regular-session 240-minute bars',regularDays:bars.length};continue;}
+     const cacheKey='vwma-bars:v1:'+s.symbol+':'+f,cached=await read(env,cacheKey);
+     const frameSlot=Math.floor((+now-(f==='5'?0:300000))/(Number(f)*60000));
+     if(!bootstrap&&cached?.date===date&&cached.slot===frameSlot&&cached.bars?.length>=101){frames[f]=summarize(cached.bars);if(frames[f])frames[f].samples=cached.bars.length;if(f==='240')regular240=cached.bars;continue;}
+     // Keep native frame semantics. Overlap replaces bars by timestamp; volume is never added twice.
+     const queryCount=!bootstrap&&cached?.bars?.length>=101&&+now-Date.parse(cached.savedAt)<86400000?Math.min(500,Math.max(20,Math.ceil((+now-Date.parse(cached.savedAt))/(Number(f)*60000))+4)):500;
      await delay(1100);
      const code=f==='D'?'t8410':'t8412';
-     const body=f==='D'?{shcode:s.symbol,gubun:'2',qrycnt:120,sdate:'',edate:date.replaceAll('-',''),cts_date:'',comp_yn:'N',sujung:'N'}:{shcode:s.symbol,ncnt:Number(f),qrycnt:500,nday:'0',sdate:'',edate:date.replaceAll('-',''),cts_date:'',cts_time:'',comp_yn:'N'};
+     const body=f==='D'?{shcode:s.symbol,gubun:'2',qrycnt:120,sdate:'',edate:date.replaceAll('-',''),cts_date:'',comp_yn:'N',sujung:'N'}:{shcode:s.symbol,ncnt:Number(f),qrycnt:queryCount,nday:'0',sdate:'',edate:date.replaceAll('-',''),cts_date:'',cts_time:'',comp_yn:'N'};
      const response=await tr(token,code,body,undefined,fetcher);
-     if(f==='5')minute5Page=response;const raw=response.data[code+'OutBlock1'];diagnostics[f]={received:raw?.length,latestLabels:(raw||[]).filter(r=>r.date===date.replaceAll('-','')).map(r=>r.time).slice(0,100),delayedSessionLabels:(raw||[]).filter(r=>r.date==='20261119').map(r=>r.time).slice(0,15),flags:[...new Set((raw||[]).map(r=>r.jongchk))].slice(0,12),rates:[...new Set((raw||[]).map(r=>r.rate))].slice(0,12),sample:(raw||[]).slice(-3).map(({date,time,close,jdiff_vol,jongchk,rate,pricechk})=>({date,time,close,jdiff_vol,jongchk,rate,pricechk})),session:response.data[code+'OutBlock']?.s_time};let bars;if(['60','240'].includes(f)&&raw.some(r=>r.date==='20261119')){if(!delayedBars){const patchKey='vwma-session-5m:v2:2026-11-19:'+s.symbol,cached=await read(env,patchKey);if(cached?.bars)delayedBars=cached.bars;else{let page=minute5Page;if(!page){await delay(1100);page=await tr(token,'t8412',{shcode:s.symbol,ncnt:5,qrycnt:500,nday:'0',sdate:'',edate:date.replaceAll('-',''),cts_date:'',cts_time:'',comp_yn:'N'},undefined,fetcher);}const patched=await loadSessionBars(page,'2026-11-19',clock(),async(cts_date,cts_time,continuation)=>{await delay(1100);return tr(token,'t8412',{shcode:s.symbol,ncnt:5,qrycnt:500,nday:'0',sdate:'',edate:date.replaceAll('-',''),cts_date,cts_time,comp_yn:'N'},continuation,fetcher);});delayedBars=patched.bars;diagnostics.delayed5m={count:delayedBars.length,pages:patched.pages};await save(env,patchKey,{date:'2026-11-19',symbol:s.symbol,bars:delayedBars});}}bars=[...normalizeBars(raw.filter(r=>r.date!=='20261119'),f,clock()),...resampleSession(delayedBars,'2026-11-19',f)].sort((a,b)=>a.at-b.at);diagnostics[f].repairedSession='2026-11-19';}else bars=normalizeBars(raw,f,clock());if(f==='240')regular240=bars;diagnostics[f].regular=bars.length;frames[f]=summarize(bars);
+     if(f==='5')minute5Page=response;const raw=response.data[code+'OutBlock1'];diagnostics[f]={received:raw?.length,latestLabels:(raw||[]).filter(r=>r.date===date.replaceAll('-','')).map(r=>r.time).slice(0,100),delayedSessionLabels:(raw||[]).filter(r=>r.date==='20261119').map(r=>r.time).slice(0,15),flags:[...new Set((raw||[]).map(r=>r.jongchk))].slice(0,12),rates:[...new Set((raw||[]).map(r=>r.rate))].slice(0,12),sample:(raw||[]).slice(-3).map(({date,time,close,jdiff_vol,jongchk,rate,pricechk})=>({date,time,close,jdiff_vol,jongchk,rate,pricechk})),session:response.data[code+'OutBlock']?.s_time};let bars;if(['60','240'].includes(f)&&raw.some(r=>r.date==='20261119')){if(!delayedBars){const patchKey='vwma-session-5m:v2:2026-11-19:'+s.symbol,cached=await read(env,patchKey);if(cached?.bars)delayedBars=cached.bars;else{let page=minute5Page;if(!page){await delay(1100);page=await tr(token,'t8412',{shcode:s.symbol,ncnt:5,qrycnt:500,nday:'0',sdate:'',edate:date.replaceAll('-',''),cts_date:'',cts_time:'',comp_yn:'N'},undefined,fetcher);}const patched=await loadSessionBars(page,'2026-11-19',clock(),async(cts_date,cts_time,continuation)=>{await delay(1100);return tr(token,'t8412',{shcode:s.symbol,ncnt:5,qrycnt:500,nday:'0',sdate:'',edate:date.replaceAll('-',''),cts_date,cts_time,comp_yn:'N'},continuation,fetcher);});delayedBars=patched.bars;diagnostics.delayed5m={count:delayedBars.length,pages:patched.pages};await save(env,patchKey,{date:'2026-11-19',symbol:s.symbol,bars:delayedBars});}}bars=[...normalizeBars(raw.filter(r=>r.date!=='20261119'),f,clock()),...resampleSession(delayedBars,'2026-11-19',f)].sort((a,b)=>a.at-b.at);diagnostics[f].repairedSession='2026-11-19';}else bars=normalizeBars(raw,f,clock());if(queryCount<500&&cached?.bars){const merged=new Map(cached.bars.map(b=>[b.at,b]));for(const b of bars)merged.set(b.at,b);bars=[...merged.values()].sort((a,b)=>a.at-b.at).slice(-500);}
+     await save(env,cacheKey,{date,slot:frameSlot,savedAt:clock().toISOString(),bars});
+     if(f==='240')regular240=bars;diagnostics[f].regular=bars.length;frames[f]=summarize(bars);
      if(frames[f])frames[f].samples=bars.length;
      if(!frames[f])errors[f]='INSUFFICIENT_BARS';
-    }catch(e){if(e?.detail)diagnostics[f]={...diagnostics[f],validation:e.detail};frames[f]=null;errors[f]=/^[A-Z_0-9]+$/.test(e?.code||'')?e.code:/^(?:CHART_[A-Z_]+|CORPORATE_ACTION_REVIEW)$/.test(e?.message||'')?e.message:'CHART_UNAVAILABLE';}
+    }catch(e){if(e?.detail)diagnostics[f]={...diagnostics[f],validation:e.detail};errors[f]=/^[A-Z_0-9]+$/.test(e?.code||'')?e.code:/^(?:CHART_[A-Z_]+|CORPORATE_ACTION_REVIEW)$/.test(e?.message||'')?e.message:'CHART_UNAVAILABLE';if(/LS_TR_(?:TIMEOUT|NETWORK_FAILED|CONNECTION_FAILED|TLS_FAILED|DNS_FAILED|EDGE_INTERNAL|PORT_REJECTED|REQUEST_REJECTED)|LS_SESSION_|LS_TLS_|PASS_BUDGET/.test(e?.code||e?.message||'')){broken=true;break;}}
    }
-   rows.set(s.symbol,{frames,errors,diagnostics,checkedAt:clock().toISOString(),pattern:classify(frames)});
+   const success=FRAMES.every(f=>frames[f])&&!Object.keys(errors).length;
+   const failures=success?0:(previous?.failures||0)+1;
+   rows.set(s.symbol,{frames,errors,diagnostics,fresh:success,checkedAt:success?clock().toISOString():previous?.checkedAt||null,lastAttemptAt:clock().toISOString(),retryAt:success?null:new Date(+clock()+Math.min(120000,30000*failures)).toISOString(),failures,pattern:classify(frames)});
    await publish();
   }
  }finally{if(session)await session.close();}

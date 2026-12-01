@@ -16,7 +16,7 @@ export function buildVwmaDigest(data,previous,events,now=new Date()){
  const current=data?.date===slot.date&&!data.historicalBootstrap&&data.status==='collecting';
  for(const row of (current?data.rows||[]:[]).slice(0,50)){
   if(!/^\d{6}$/.test(row.symbol)||seen.has(row.symbol))continue;seen.add(row.symbol);
-  const at=Date.parse(row.checkedAt),complete=FRAMES.every(f=>Number.isFinite(row.frames?.[f]?.gap)&&Number.isFinite(row.frames[f].vwma)&&row.frames[f].vwma>0&&Number.isFinite(Date.parse(row.frames[f].barAt)));
+  const at=Date.parse(row.checkedAt),complete=row.fresh!==false&&FRAMES.every(f=>Number.isFinite(row.frames?.[f]?.gap)&&Number.isFinite(row.frames[f].vwma)&&row.frames[f].vwma>0&&Number.isFinite(Date.parse(row.frames[f].barAt)));
   const valid=Number.isFinite(at)&&at<=+now&&+now-at<=MAX_AGE&&kst(new Date(at)).date===slot.date&&complete;
   if(!valid){pending.push({...row,reason:!Number.isFinite(at)?'조회 대기':+now-at>MAX_AGE?'조회 지연':'데이터 부족'});continue;}
   const pattern=classify(row.frames);if(!TYPES.includes(pattern)){pending.push({...row,reason:'데이터 부족'});continue;}
@@ -40,7 +40,7 @@ export function buildVwmaDigest(data,previous,events,now=new Date()){
  if(added.length)lines.push('','[신규 편입·첫 확인]',...added.map(row=>name(row)+' · '+row.pattern));
  if(pending.length)lines.push('','[미확인] '+pending.length+'종목',...pending.map(row=>name(row)+' · '+row.reason));
  if(!current)lines.push('','당일 검색 결과 수집 대기 · 이전 거래일 유형은 재사용하지 않습니다.');
- lines.push('','※ 종목별 마지막 확인 결과입니다. 전체 순환 약 50분 이상으로, 모든 종목을 방금 조회한 결과가 아닙니다. 등락률은 저장된 당일 시세 기준입니다.','https://codingzoaa.github.io/market-mood-desk/#stocks');
+ lines.push('','※ 종목별 마지막 확인 결과입니다. 갱신 목표는 5~10분이며, 오류·대기 종목은 별도 표시합니다. 등락률은 저장된 당일 시세 기준입니다.','https://codingzoaa.github.io/market-mood-desk/#stocks');
  const chunks=[];let part='';for(const line of lines){if((part+'\n'+line).length>3000){chunks.push(part);part='';}part+=(part?'\n':'')+line;}if(part)chunks.push(part);
  const messages=chunks.map((text,i)=>chunks.length>1?'['+slot.time.slice(0,2)+':'+slot.time.slice(2)+' · '+(i+1)+'/'+chunks.length+']\n'+text:text);
  return {...slot,rows,messages,changeCount:changes.size,pendingCount:pending.length};
