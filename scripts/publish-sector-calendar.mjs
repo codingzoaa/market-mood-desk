@@ -74,8 +74,8 @@ export function briefReason(story,group){
  return (sentence?'보도 요약: ':'관련 보도: ')+excerpt;
 }
 const pct=n=>(n>0?'+':'')+n.toFixed(2)+'%';
-const shortStock=s=>s.name+' '+pct(s.changePct)+' · 거래대금 '+(Math.round(s.turnoverKRW/1e8*100)/100).toLocaleString('ko-KR')+'억원';
-const validQuote=s=>s&&/^\d{6}$/.test(s.symbol)&&typeof s.name==='string'&&s.name.trim()&&typeof s.price==='number'&&Number.isFinite(s.price)&&s.price>0&&typeof s.changePct==='number'&&Number.isFinite(s.changePct)&&Math.abs(s.changePct)<=30.1&&typeof s.turnoverKRW==='number'&&Number.isFinite(s.turnoverKRW)&&s.turnoverKRW>=0;
+const shortStock=s=>s.name+' '+pct(s.changePct)+' (거래대금 '+(Math.round(s.turnoverKRW/1e8*100)/100).toLocaleString('ko-KR')+'억원)';
+const validQuote=s=>s&&/^\d{6}$/.test(s.symbol)&&typeof s.name==='string'&&s.name.trim()&&typeof s.price==='number'&&Number.isFinite(s.price)&&s.price>0&&typeof s.changePct==='number'&&Number.isFinite(s.changePct)&&Math.abs(s.changePct)<=30.01&&typeof s.turnoverKRW==='number'&&Number.isFinite(s.turnoverKRW)&&s.turnoverKRW>=0;
 
 export function prepareEditorial(date,snapshot,headlines,catalog){
  if(!iso.test(date))throw Error('INVALID_CLOSE_DATE');
@@ -145,6 +145,8 @@ export async function main({date=reviewTargetDate(),readData=checkedFetch,readNe
  const priorDate=previousDates.at(-1)?.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3');
  const readReview=key=>{try{const source=readFileSync(path('src/close-review-'+key+'.ts'),'utf8');return JSON.parse(source.slice(source.indexOf('=',source.indexOf('export const'))+1).trim().replace(/;\s*$/,''));}catch{return null;}};
  const prior=priorDate?readReview(priorDate):null;
+ let priorWeekday=new Date(date+'T00:00:00Z');do{priorWeekday=new Date(+priorWeekday-86400000);}while([0,6].includes(priorWeekday.getUTCDay()));
+ const previousTradingCandidate=priorWeekday.toISOString().slice(0,10);
  let previous=null;
  if(registered&&existsSync(reviewPath)){
   try{const source=readFileSync(reviewPath,'utf8');const body=source.slice(source.indexOf('=',source.indexOf('export const'))+1).trim().replace(/;\s*$/,'');previous=JSON.parse(body);}catch{}
@@ -172,7 +174,7 @@ export async function main({date=reviewTargetDate(),readData=checkedFetch,readNe
   headlines=mergeSectorNews(naver.items,ls,google);
   if(!headlines.length)throw Error('TRUSTED_SAME_DAY_NEWS_MISSING');
   const candidate=prepareEditorial(date,snapshot,headlines,catalog);
-  for(const sector of candidate.sectors){if(prior?.sectors?.some(s=>s.name===sector.name)){sector.status='HOT';sector.kind='정규장 LS 표본 + 당일 매체 기사 · 직전 등록일 연속 선정';sector.change=priorDate+' 및 '+date+' 연속 선정. 동일 구성종목 수급·거래대금 증감률은 미확인.';}}
+  for(const sector of candidate.sectors){if(priorDate===previousTradingCandidate&&prior?.sectors?.some(s=>s.name===sector.name)){sector.status='HOT';sector.kind='정규장 LS 표본 + 당일 매체 기사 · 직전 평일 연속 선정';sector.change=priorDate+' 및 '+date+' 연속 선정. 동일 구성종목 수급·거래대금 증감률은 미확인.';}else if(priorDate===previousTradingCandidate&&prior&&!prior.sectors?.some(s=>s.name===sector.name)&&previousDates.slice(-20).some(d=>readReview(d.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'))?.sectors?.some(s=>s.name===sector.name))){sector.status='RE';sector.change='과거 캘린더 선정 이력 있음. 직전 등록 거래일 미선정 후 재부각(정량 비교 미확인).';}}
   if(candidate.sectors.length)review=candidate;
   else if(!candidates.length)review={...candidate,emptyReason:'마감 후 LS 표본에서 동반 강세 조건을 충족한 섹터 없음',summary:'검증 완료 · 표본 내 동반 강세 조건 충족 섹터 없음'};
   else reason='LS 표본 동반 상승과 당일 신뢰매체 기사를 동시에 충족한 섹터 없음';
