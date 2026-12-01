@@ -49,14 +49,14 @@ test('co-rise calendar accepts modest concurrent gains without a +2% or +4% stoc
 
 test('broker report attribution is not a financial-sector catalyst',()=>{
  const map=Array.from({length:60},(_,i)=>({symbol:String(100000+i),sector:'금융·증권'}));
- const snapshot={...good,stocks:map.map((s,i)=>({...s,name:'금융종목'+i,changePct:1,turnoverKRW:1000}))};
+ const snapshot={...good,stocks:map.map((s,i)=>({...s,name:'금융종목'+i,changePct:1,turnoverKRW:1000,price:10000}))};
  const unrelated={...story,headline:"[리포트 브리핑]SFA반도체, 실적 개선 목표가 9000원 - BNK투자증권 - 뉴스핌"};
  assert.equal(prepareEditorial(date,snapshot,[unrelated],map).sectors.length,0);
  assert.equal(prepareEditorial(date,snapshot,[{...story,headline:'은행주 동반 강세, 금융지주 상승'}],map).sectors.length,1);
 });
 test('foreign defense stock feature alone does not explain Korean defense stocks',()=>{
  const map=Array.from({length:60},(_,i)=>({symbol:String(100000+i),sector:'방산'}));
- const snapshot={...good,stocks:map.map((s,i)=>({...s,name:'국내방산'+i,changePct:1,turnoverKRW:1000}))};
+ const snapshot={...good,stocks:map.map((s,i)=>({...s,name:'국내방산'+i,changePct:1,turnoverKRW:1000,price:10000}))};
  assert.equal(prepareEditorial(date,snapshot,[{...story,headline:'[인도 특징주] 국영 방산 힌두스탄 항공, 수주 잔고 성장'}],map).sectors.length,0);
 });
 
@@ -85,21 +85,35 @@ test('news validation occurs before the final TOP5 cap, so a supported sixth can
 
 test('an airline valuation headline does not establish a space-sector catalyst',()=>{
  const map=Array.from({length:60},(_,i)=>({symbol:String(100000+i),sector:'우주항공'}));
- const snapshot={...good,stocks:map.map((s,i)=>({...s,name:'우주종목'+i,changePct:1,turnoverKRW:1000}))};
+ const snapshot={...good,stocks:map.map((s,i)=>({...s,name:'우주종목'+i,changePct:1,turnoverKRW:1000,price:10000}))};
  assert.equal(prepareEditorial(date,snapshot,[{...story,headline:'대한항공, 합병 시너지 기대감에 목표가 상향'}],map).sectors.length,0);
 });
 
 test('science and honorary-award stories cannot authorize a stock-sector review from a shared keyword',()=>{
  for(const [sector,headline] of [['우주항공','49년 우주 항해한 보이저 1호, 지구서 1광일 거리 도달'],['원전',"SNT에너지, 원자력산업 발전 기여 장관 표창"]]){
- const map=Array.from({length:60},(_,i)=>({symbol:String(100000+i),sector}));const snapshot={...good,stocks:map.map((s,i)=>({...s,name:'국내종목'+i,changePct:1,turnoverKRW:1000}))};
+ const map=Array.from({length:60},(_,i)=>({symbol:String(100000+i),sector}));const snapshot={...good,stocks:map.map((s,i)=>({...s,name:'국내종목'+i,changePct:1,turnoverKRW:1000,price:10000}))};
  assert.equal(prepareEditorial(date,snapshot,[{...story,headline}],map).sectors.length,0);
  }
 });
 
 test('unrelated IPO declines and aftermarket rallies are not evidence of regular-session sector strength',()=>{
- const map=Array.from({length:60},(_,i)=>({symbol:String(100000+i),sector:'로봇'}));const snapshot={...good,stocks:map.map((s,i)=>({...s,name:'국내로봇'+i,changePct:1,turnoverKRW:1000}))};
+ const map=Array.from({length:60},(_,i)=>({symbol:String(100000+i),sector:'로봇'}));const snapshot={...good,stocks:map.map((s,i)=>({...s,name:'국내로봇'+i,changePct:1,turnoverKRW:1000,price:10000}))};
  for(const headline of ['[특징주] 에이엘로봇, 코스닥 상장 첫날 24% 하락','로봇주 애프터마켓 급등'])assert.equal(prepareEditorial(date,snapshot,[{...story,headline}],map).sectors.length,0);
  assert.equal(prepareEditorial(date,snapshot,[{...story,headline:'엔비디아 훈풍에 로봇주 동반 강세'}],map).sectors.length,1);
 });
 
 test('company name containing an industry word does not establish a sector-wide catalyst',()=>{const catalog=mapping.map(s=>({...s,sector:s.sector==='반도체'?'바이오':s.sector}));assert.equal(prepareEditorial(date,good,[{...story,headline:'[특징주] 아리바이오, 코스피 상장 추진 소식에 관련株 급등'}],catalog).sectors.length,0);});
+
+test('quote fields reject out-of-limit moves and missing turnover',()=>{
+ const invalid={...good,stocks:[{...good.stocks[0],changePct:31},...good.stocks.slice(1)]};
+ assert.equal(prepareEditorial(date,invalid,[story],mapping).sectors.length,0);
+ const missing={...good,stocks:[{...good.stocks[0],turnoverKRW:null},...good.stocks.slice(1)]};
+ assert.equal(prepareEditorial(date,missing,[story],mapping).sectors.length,0);
+ const r=prepareEditorial(date,good,[story],mapping);
+ assert.match(r.sectors[0].leader,/거래대금/);
+});
+test('combined-cycle gas power contract cannot establish nuclear sector catalyst',()=>{
+ const map=mapping.map(s=>({...s,sector:s.sector==='반도체'?'원전':s.sector}));
+ const snapshot={...good,stocks:[{...good.stocks[0],name:'두산에너빌리티'},...good.stocks.slice(1)]};
+ assert.equal(prepareEditorial(date,snapshot,[{...story,headline:'두산에너빌리티, LNG 복합화력 발전소 수주 계약'}],map).sectors.length,0);
+});
