@@ -1,5 +1,5 @@
 import {telegramSocket} from './telegram-socket.mjs';
-import {digestSlot,buildVwmaDigest} from './vwma-digest.mjs';
+import {digestSlot,buildVwmaDigest,readHourlyBaseline,saveHourlyBaseline} from './vwma-digest.mjs';
 import {readVwmaScanner} from './vwma-scanner.mjs';
 import {kst} from './ls.mjs';
 const PREFIX='vwma-relay:v1:',encoder=new TextEncoder();
@@ -8,17 +8,16 @@ const save=(env,id,d)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?)
 const key=s=>crypto.subtle.importKey('raw',encoder.encode(s),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
 const bytes=(time,nonce,body)=>encoder.encode('market-note/vwma-relay/v1|'+time+'|'+nonce+'|'+body);
 export async function vwmaRelaySignature(secret,time,nonce,body){return [...new Uint8Array(await crypto.subtle.sign('HMAC',await key(secret),bytes(time,nonce,body)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
-export function latestVwmaSlot(now){const d=new Date(now);d.setUTCMinutes(Math.floor(d.getUTCMinutes()/30)*30,0,0);return digestSlot(d);}
+export function latestVwmaSlot(now){const d=new Date(now);d.setUTCMinutes(0,0,0);return digestSlot(d);}
 async function prepare(env,slot,now,{recoveryId=null}={}){
- const id=PREFIX+(recoveryId?'recovery:'+recoveryId:slot.id),existing=await read(env,id);if(existing)return existing;
+ const id=PREFIX+(recoveryId?'recovery:'+recoveryId:slot.id),existing=await read(env,id);if(existing){if(!recoveryId)await saveHourlyBaseline(env,slot,existing.rows,new Date(existing.preparedAt));return existing;}
  // Never automatically resend an old native transport's accepted or ambiguous transmission.
  if(!recoveryId&&await read(env,'vwma-digest:v1:'+slot.id))return null;
- const previous=await read(env,'vwma-digest:v1:last'),data=await readVwmaScanner(env);
- const records=await env.DB.prepare("SELECT payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.date')=? ORDER BY json_extract(payload,'$.checkedAt') LIMIT 500").bind('vwma-alert:v1:event:%',slot.date).all();
- const built=buildVwmaDigest(data,previous,(records.results||[]).map(r=>JSON.parse(r.payload)),new Date(slot.at),{observedAt:now});
+ const previous=await readHourlyBaseline(env,slot),data=await readVwmaScanner(env);
+ const built=buildVwmaDigest(data,previous,[],new Date(slot.at),{observedAt:now});
  const messages=built.messages.map((text,i)=>(recoveryId?'🔧 발송 복구 확인 · 현재 저장 결과\n자료 확인 '+kst(now).time.replace(/(..)(..)/,'$1:$2')+' KST\n':+now-Date.parse(slot.at)>90000?'⏱ 예약 보고 지연 발송 · 자료 확인 '+kst(now).time.replace(/(..)(..)/,'$1:$2')+' KST\n':'')+text);
  const report={...built,id,preparedAt:now.toISOString(),expiresAt:new Date(+now+25*60000).toISOString(),transport:'github-relay',recovery:!!recoveryId,status:'queued',messages,parts:messages.map(()=>({status:'queued',attempts:0})),acceptedParts:0};
- await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(id,JSON.stringify(report)).run();return read(env,id);
+ await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(id,JSON.stringify(report)).run();const stored=await read(env,id);if(!recoveryId)await saveHourlyBaseline(env,slot,stored.rows,new Date(stored.preparedAt));return stored;
 }
 export async function enqueueVwmaRelay(env,{now=new Date(),clock=()=>new Date()}={}){
  const slot=digestSlot(now);if(!slot)return {status:'outside-schedule'};
@@ -59,7 +58,7 @@ export async function handleVwmaRelay(request,env,now=new Date()){
   const list=await env.DB.prepare("SELECT id,payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.date')=? AND json_extract(payload,'$.status') IN ('queued','sending') ORDER BY json_extract(payload,'$.preparedAt') LIMIT 20").bind(PREFIX+'%',date).all();
   for(const row of list.results||[]){
    if(input.onlyId&&row.id!==input.onlyId)continue;
-   let r=JSON.parse(row.payload);if(Date.parse(r.expiresAt)<+now){r.status=r.parts.some(p=>p.status==='sending')?'uncertain':'expired';await save(env,row.id,r);await persistStatus(env,r);continue;}
+   let r=JSON.parse(row.payload);if(!r.recovery&&!/^\d{2}00$/.test(r.time||'')){r.status='cancelled';await save(env,row.id,r);continue;}if(Date.parse(r.expiresAt)<+now){r.status=r.parts.some(p=>p.status==='sending')?'uncertain':'expired';await save(env,row.id,r);await persistStatus(env,r);continue;}
    const part=r.parts.findIndex(p=>p.status!=='sent');if(part<0)continue;
    if(r.parts[part].status!=='queued'||Date.parse(r.parts[part].retryAt||'')>+now)continue;
    const attemptId=crypto.randomUUID(),path='$.parts['+part+']';
@@ -85,7 +84,7 @@ export async function handleVwmaRelay(request,env,now=new Date()){
  await persistStatus(env,r);return reply({...summary(r),messageId:status==='sent'?input.messageId:null});
 }
 
-// The scheduled Worker owns the first attempt. GitHub can only claim still-queued parts.
+// The hourly scheduled Worker owns the first attempt. GitHub can only claim still-queued parts.
 export async function sendVwmaSocket(env,{onlyId,clock=()=>new Date(),send=telegramSocket}={}){
  const started=+clock(),secret=String(env.TELEGRAM_BOT_TOKEN||'').trim();let accepted=0,last=null;const messageIds=[];
  if(!secret||!env.TELEGRAM_CHAT_ID)return {status:'configuration-required'};

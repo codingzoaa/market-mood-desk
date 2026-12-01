@@ -20,7 +20,7 @@ export function formatVwmaAlert(event){
 }
 export async function readVwmaAlertStatus(env){
  const state=await read(env,PREFIX+'status');
- return {enabled:!!(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID),scope:'scanner-top50',mode:'half-hour-digest',digest:await readVwmaDigestStatus(env),targets:[...targets,'상승 정렬 이탈'],...state};
+ return {enabled:!!(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID),scope:'scanner-top50',mode:'hourly-digest',digest:await readVwmaDigestStatus(env),targets:[...targets,'상승 정렬 이탈'],...state};
 }
 export async function deliverVwmaAlerts(env,{now=new Date(),fetcher=fetch,recordOnly=false}={}){
  const k=kst(now),session=marketSession(k.date);
