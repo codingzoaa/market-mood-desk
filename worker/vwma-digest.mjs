@@ -32,10 +32,11 @@ export function buildVwmaDigest(data,previous,events,now=new Date(),{observedAt=
  }
  for(const row of rows){const old=prior.get(row.symbol);if(old&&old.pattern!==row.pattern&&!changes.has(row.symbol))changes.set(row.symbol,[{...row,from:old.pattern,to:row.pattern}]);}
  const lines=['📊 거가중 추세전환 · 30분 보고',slot.date+' '+slot.time.slice(0,2)+':'+slot.time.slice(2)+' KST','거래대금 상위 50종목 · 확인 '+rows.length+'/'+(seen.size||'대기'),''];
- for(const type of TYPES){lines.push('['+type+'] '+groups[type].length+'종목');lines.push(...(groups[type].length?groups[type].map(row=>name(row)):['없음']));lines.push('');}
  lines.push('🔄 유형 변경 · '+changes.size+'종목'+(comparable?' (직전 보고 이후)':' (첫 보고 · 비교 기준 없음)'));
  if(!changes.size)lines.push('없음');
  for(const list of changes.values()){list.sort((a,b)=>Date.parse(a.checkedAt)-Date.parse(b.checkedAt));for(const event of list)lines.push(name({...event,changePct:metadata.get(event.symbol)?.changePct})+' · '+event.from+' → '+event.to);}
+ lines.push('');
+ for(const type of TYPES){lines.push('['+type+'] '+groups[type].length+'종목');lines.push(...(groups[type].length?groups[type].map(row=>name(row)):['없음']));lines.push('');}
  const added=rows.filter(row=>comparable&&!prior.has(row.symbol));
  if(added.length)lines.push('','[신규 편입·첫 확인]',...added.map(row=>name(row)+' · '+row.pattern));
  if(pending.length)lines.push('','[미확인] '+pending.length+'종목',...pending.map(row=>name(row)+' · '+row.reason));
