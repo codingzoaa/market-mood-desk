@@ -25,7 +25,7 @@ export async function enqueueVwmaRelay(env,{now=new Date(),clock=()=>new Date()}
  if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_CHAT_ID)return {status:'configuration-required'};
  const report=await prepare(env,slot,clock());return {status:report?.status||'legacy-protected',transport:'github-relay'};
 }
-const summary=r=>({date:r.date,time:r.time,status:r.status,checkedAt:r.preparedAt,transport:'github-relay',parts:r.parts.length,acceptedParts:r.parts.filter(p=>p.status==='sent').length,changeCount:r.changeCount,pendingCount:r.pendingCount,recovery:r.recovery});
+const summary=r=>({date:r.date,time:r.time,status:r.status,checkedAt:r.preparedAt,transport:r.transport||'github-relay',parts:r.parts.length,acceptedParts:r.parts.filter(p=>p.status==='sent').length,changeCount:r.changeCount,pendingCount:r.pendingCount,recovery:r.recovery});
 async function persistStatus(env,r){await save(env,'vwma-digest:v1:status',summary(r));}
 export async function handleVwmaRelay(request,env,now=new Date()){
  const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
@@ -35,7 +35,7 @@ export async function handleVwmaRelay(request,env,now=new Date()){
  if(!env.TELEGRAM_BOT_TOKEN||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[-a-zA-Z0-9]{20,80}$/.test(nonce||'')||!/^[a-f0-9]{64}$/.test(signature||''))return reply({error:'RELAY_AUTH_REQUIRED'},401);
  if(!await crypto.subtle.verify('HMAC',await key(String(env.TELEGRAM_BOT_TOKEN).trim()),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),bytes(time,nonce,body)))return reply({error:'RELAY_AUTH_REQUIRED'},401);
  let input;try{input=JSON.parse(body);}catch{return reply({error:'RELAY_INPUT'},400);}
- if(!['probe','diagnose','sync','claim','ack','recover'].includes(input.action))return reply({error:'RELAY_INPUT'},400);
+ if(!['probe','diagnose','sync','claim','ack','recover','flush'].includes(input.action))return reply({error:'RELAY_INPUT'},400);
  const used=await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(PREFIX+'nonce:'+nonce,JSON.stringify({at:now.toISOString()})).run();if(!used.meta?.changes)return reply({error:'RELAY_REPLAY'},409);
  if(input.action==='diagnose'){
   const token=String(env.TELEGRAM_BOT_TOKEN).trim();let result;
@@ -43,7 +43,7 @@ export async function handleVwmaRelay(request,env,now=new Date()){
   let socketResult;try{const r=await telegramSocket(token,'getMe');const d=await r.json().catch(()=>null);socketResult={http:r.status,ok:d?.ok===true,error:d===null?'NON_JSON_RESPONSE':null};}catch(e){socketResult={ok:false,error:e.message,beforeTransmission:e.beforeTransmission===true};}
   return reply({workerTelegram:result,socketTelegram:socketResult,botSecretWhitespace:env.TELEGRAM_BOT_TOKEN!==token,chatSecretWhitespace:String(env.TELEGRAM_CHAT_ID||'')!==String(env.TELEGRAM_CHAT_ID||'').trim()});
  }
- if(input.action==='probe')return reply({protocol:'vwma-relay-v1',socketProbe:true,configured:!!env.TELEGRAM_CHAT_ID,latest:await read(env,'vwma-digest:v1:status')});
+ if(input.action==='probe')return reply({protocol:'vwma-relay-v1',socketProbe:true,socketDelivery:true,configured:!!env.TELEGRAM_CHAT_ID,latest:await read(env,'vwma-digest:v1:status')});
  if(input.action==='sync'){
   const slot=latestVwmaSlot(now);if(!slot||+now-Date.parse(slot.at)>15*60000)return reply({status:'outside-catchup-window'});
   const r=await prepare(env,slot,now);return reply({status:r?.status||'legacy-protected'});
@@ -53,10 +53,12 @@ export async function handleVwmaRelay(request,env,now=new Date()){
   const slot=latestVwmaSlot(now);if(!slot)return reply({error:'RELAY_OUTSIDE_SESSION'},409);
   const r=await prepare(env,slot,now,{recoveryId:input.requestId});return reply({status:r.status,id:r.id});
  }
+ if(input.action==='flush'){if(typeof input.id!=='string'||!input.id.startsWith(PREFIX))return reply({error:'RELAY_INPUT'},400);return reply(await sendVwmaSocket(env,{onlyId:input.id,clock:()=>new Date()}));}
  if(input.action==='claim'){
   const date=kst(now).date;
   const list=await env.DB.prepare("SELECT id,payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.date')=? AND json_extract(payload,'$.status') IN ('queued','sending') ORDER BY json_extract(payload,'$.preparedAt') LIMIT 20").bind(PREFIX+'%',date).all();
   for(const row of list.results||[]){
+   if(input.onlyId&&row.id!==input.onlyId)continue;
    let r=JSON.parse(row.payload);if(Date.parse(r.expiresAt)<+now){r.status=r.parts.some(p=>p.status==='sending')?'uncertain':'expired';await save(env,row.id,r);await persistStatus(env,r);continue;}
    const part=r.parts.findIndex(p=>p.status!=='sent');if(part<0)continue;
    if(r.parts[part].status!=='queued'||Date.parse(r.parts[part].retryAt||'')>+now)continue;
@@ -73,11 +75,40 @@ export async function handleVwmaRelay(request,env,now=new Date()){
  if(part.status!=='sending')return reply({error:'RELAY_ALREADY_FINAL'},409);
  if(input.status==='sent'&&!Number.isInteger(input.messageId))return reply({error:'RELAY_MESSAGE_ID_REQUIRED'},400);
  const status=input.status==='retry'&&part.attempts<3?'queued':input.status==='retry'?'failed':input.status;
- r.parts[input.part]={...part,status,at:now.toISOString(),...(status==='sent'?{messageId:input.messageId}:{}),...(status==='queued'?{retryAt:new Date(+now+Math.min(300,Math.max(5,Number(input.retryAfter)||30))*1000).toISOString()}:{}),...(input.error&&/^[A-Z_0-9]{1,60}$/.test(input.error)?{error:input.error}:{})};
+ r.parts[input.part]={...part,status,transport:input.transport==='worker-tls'?'worker-tls':'github-relay',at:now.toISOString(),...(status==='sent'?{messageId:input.messageId}:{}),...(status==='queued'?{retryAt:new Date(+now+Math.min(300,Math.max(5,Number(input.retryAfter)||30))*1000).toISOString()}:{}),...(input.error&&/^[A-Z_0-9]{1,60}$/.test(input.error)?{error:input.error}:{})};
+ r.transport=r.parts.some(p=>p.status==='sent'&&p.transport==='worker-tls')?(r.parts.some(p=>p.status==='sent'&&p.transport==='github-relay')?'hybrid':'worker-tls'):'github-relay';
  r.acceptedParts=r.parts.filter(p=>p.status==='sent').length;r.status=r.acceptedParts===r.parts.length?'sent':['failed','uncertain'].includes(status)?status:'queued';
  // Conditional ack prevents a simultaneous late response from regressing an acknowledged part.
  const updated=await env.DB.prepare("UPDATE state SET payload=? WHERE id=? AND json_extract(payload,?)=? AND json_extract(payload,?)='sending'").bind(JSON.stringify(r),input.id,'$.parts['+input.part+'].attemptId',input.attemptId,'$.parts['+input.part+'].status').run();
  if(!updated.meta?.changes)return reply({error:'RELAY_ACK_CONFLICT'},409);
  if(r.status==='sent'){const old=await read(env,'vwma-digest:v1:last');if(!old||Date.parse(old.at)<=Date.parse(r.preparedAt))await save(env,'vwma-digest:v1:last',{date:r.date,at:r.preparedAt,rows:r.rows});}
  await persistStatus(env,r);return reply({...summary(r),messageId:status==='sent'?input.messageId:null});
+}
+
+// The scheduled Worker owns the first attempt. GitHub can only claim still-queued parts.
+export async function sendVwmaSocket(env,{onlyId,clock=()=>new Date(),send=telegramSocket}={}){
+ const started=+clock(),secret=String(env.TELEGRAM_BOT_TOKEN||'').trim();let accepted=0,last=null;const messageIds=[];
+ if(!secret||!env.TELEGRAM_CHAT_ID)return {status:'configuration-required'};
+ if(onlyId){const prior=await read(env,onlyId);if(prior?.status==='sent')return {...summary(prior),acceptedParts:0,duplicate:true,messageIds:prior.parts.filter(p=>p.status==='sent').map(p=>p.messageId)};}
+ const call=async data=>{const now=clock(),time=String(+now),nonce=crypto.randomUUID(),body=JSON.stringify(data),signature=await vwmaRelaySignature(secret,time,nonce,body);const response=await handleVwmaRelay(new Request('https://internal/internal/vwma-delivery',{method:'POST',headers:{'X-Relay-Time':time,'X-Relay-Nonce':nonce,'X-Relay-Signature':signature},body}),env,now);if(!response.ok)throw Error('TELEGRAM_RELAY_STATE_FAILED');return response.json();};
+ for(let n=0;n<3&&+clock()-started<17000;n++){
+  const item=await call({action:'claim',onlyId});if(item.status==='idle')break;
+  let outcome;
+  try{
+   const response=await send(secret,'sendMessage',{chat_id:String(env.TELEGRAM_CHAT_ID).trim(),text:item.text,link_preview_options:{is_disabled:true}});
+   const result=await response.json().catch(()=>null);
+   if(response.ok&&result?.ok===true&&Number.isInteger(result.result?.message_id))outcome={status:'sent',messageId:result.result.message_id};
+   else if(result?.ok===false&&(response.status===429||response.status>=500))outcome={status:'retry',error:'TELEGRAM_'+response.status,retryAfter:result.parameters?.retry_after||5};
+   else if(result?.ok===false)outcome={status:'failed',error:'TELEGRAM_'+response.status};
+   else outcome={status:'uncertain',error:'TELEGRAM_RESPONSE_UNCONFIRMED'};
+  }catch(e){outcome={status:e?.beforeTransmission===true?'retry':'uncertain',error:e?.beforeTransmission===true?'TELEGRAM_CONNECT_FAILED':'TELEGRAM_TRANSMISSION_UNCONFIRMED',retryAfter:5};}
+  last=await call({action:'ack',id:item.id,part:item.part,attemptId:item.attemptId,transport:'worker-tls',...outcome});
+  if(outcome.status!=='sent')break;accepted++;messageIds.push(outcome.messageId);
+ }
+ return {status:last?.status||'idle',transport:'worker-tls',acceptedParts:accepted,messageIds};
+}
+export async function deliverVwmaScheduled(env,{now=new Date(),clock=()=>new Date(),send=telegramSocket}={}){
+ const slot=digestSlot(now);if(!slot)return {status:'outside-schedule'};
+ const queued=await enqueueVwmaRelay(env,{now,clock});if(['configuration-required','legacy-protected'].includes(queued.status))return queued;
+ return sendVwmaSocket(env,{onlyId:PREFIX+slot.id,clock,send});
 }

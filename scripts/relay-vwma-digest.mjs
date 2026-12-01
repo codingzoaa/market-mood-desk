@@ -11,7 +11,7 @@ async function call(input){
 }
 // Diagnose the prior native transport before changing its status. Never log tokens or chat IDs.
 try{const r=await fetch(origin+'/api/vwma-scanner',{redirect:'error',signal:AbortSignal.timeout(20000)});if(r.ok){const d=await r.json();console.log('VWMA_PREVIOUS_DELIVERY '+JSON.stringify(d.alerts?.digest?.latest||null));}}catch{console.log('VWMA_PREVIOUS_DELIVERY_UNAVAILABLE');}
-let ready=false;for(let i=0;i<10;i++){try{const d=await call({action:'probe'});if(d.protocol==='vwma-relay-v1'&&d.socketProbe===true&&d.configured){ready=true;console.log('VWMA_RELAY_READY');break;}}catch{}if(i<9)await delay(15000);}
+let ready=false;for(let i=0;i<10;i++){try{const d=await call({action:'probe'});if(d.protocol==='vwma-relay-v1'&&d.socketProbe===true&&d.socketDelivery===true&&d.configured){ready=true;console.log('VWMA_RELAY_READY');break;}}catch{}if(i<9)await delay(15000);}
 if(!ready)throw Error('VWMA_RELAY_DEPLOYMENT_NOT_READY');
 try{console.log('VWMA_NATIVE_TELEGRAM_DIAG '+JSON.stringify(await call({action:'diagnose'})));}catch{console.log('VWMA_NATIVE_TELEGRAM_DIAG_UNAVAILABLE');}
 // getMe verifies credentials without sending an extra test message.
@@ -20,7 +20,8 @@ if(process.env.VWMA_RECOVER==='true'){
  if(process.env.GITHUB_RUN_ATTEMPT!=='1')throw Error('VWMA_RECOVERY_ALREADY_ATTEMPTED');
  const request=JSON.parse(await readFile('.github/vwma-delivery-request.json','utf8'));
  if(request.purpose!=='RECOVER_VWMA_DELIVERY'||!/^vwma-recover-[a-f0-9-]{36}$/.test(request.id||'')||!Number.isFinite(Date.parse(request.requestedAt))||Date.now()-Date.parse(request.requestedAt)>15*60000||Date.parse(request.requestedAt)>Date.now()+60000)throw Error('VWMA_RECOVERY_REQUEST_INVALID');
- console.log('VWMA_RECOVERY_PREPARED '+JSON.stringify(await call({action:'recover',requestId:request.id})));
+ const recovery=await call({action:'recover',requestId:request.id});console.log('VWMA_RECOVERY_PREPARED '+JSON.stringify(recovery));
+ if(request.verifyTransport==='socket-delivery'){const sent=await call({action:'flush',id:recovery.id});console.log('VWMA_WORKER_SOCKET_DELIVERY '+JSON.stringify(sent));if(sent.status!=='sent')throw Error('VWMA_WORKER_SOCKET_DELIVERY_NOT_CONFIRMED');}
 }
 console.log('VWMA_SLOT_SYNC '+JSON.stringify(await call({action:'sync'})));
 let accepted=0;
@@ -35,7 +36,7 @@ for(let i=0;i<12;i++){
   else if(result?.ok===false)outcome={status:'failed',error:'TELEGRAM_'+response.status};
   else outcome={status:'uncertain',error:'TELEGRAM_RESPONSE_UNCONFIRMED'};
  }catch{outcome={status:'uncertain',error:'TELEGRAM_NETWORK_UNCONFIRMED'};}
- const ack={action:'ack',id:item.id,part:item.part,attemptId:item.attemptId,...outcome};
+ const ack={action:'ack',id:item.id,part:item.part,attemptId:item.attemptId,transport:'github-relay',...outcome};
  // Only the acknowledgment is retryable after a successful send, never the Telegram call.
  let saved=false;for(let n=0;n<3;n++){try{await call(ack);saved=true;break;}catch{if(n<2)await delay(2000);}}
  console.log('VWMA_TELEGRAM_DELIVERY '+JSON.stringify({id:item.id,part:item.part+1,totalParts:item.totalParts,status:outcome.status,messageId:outcome.messageId||null,acknowledged:saved,recovery:item.recovery,scheduledSlot:item.date+' '+item.time,preparedAt:item.preparedAt}));
