@@ -20,7 +20,8 @@ jobs:
           const base='https://market-note-ls-api.kby0991.workers.dev';
           const get=async path=>{const r=await fetch(base+path,{redirect:'error',signal:AbortSignal.timeout(20000),headers:{Accept:'application/json'}});if(!r.ok)throw Error('DIAGNOSTIC_HTTP_'+r.status);return r.json();};
           const scanner=await get('/api/vwma-scanner'),row=scanner.rows?.find(r=>r.symbol==='000660');
-          if(!row)throw Error('SK_HYNIX_NOT_IN_SAVED_SCANNER');
+          console.log('VWMA_SAVED_STATE '+JSON.stringify({observedAt:new Date().toISOString(),scanner,capacity:await get('/api/ls-capacity'),snapshots:(await get('/api/dashboard')).snapshots?.slice(-3).map(s=>({date:s.date,asOf:s.asOf,source:s.source,stocks:s.stocks?.length}))}));
+          if(!row)process.exit(0);
           console.log('VWMA_SK_HYNIX '+JSON.stringify({observedAt:new Date().toISOString(),date:scanner.date,asOf:scanner.asOf,frames:scanner.frames,name:row.name,symbol:row.symbol,changePct:row.changePct,checkedAt:row.checkedAt,lastAttemptAt:row.lastAttemptAt,fresh:row.fresh,errors:row.errors,values:Object.fromEntries(Object.entries(row.frames||{}).map(([frame,value])=>[frame,value?{...value,impliedComparedClose:Math.round(value.vwma*(1+value.gap/100)),inferredClose:true}:null])),diagnostics:row.diagnostics}));
           const dashboard=await get('/api/dashboard');const snap=dashboard.snapshots?.filter(s=>s.date===scanner.date).at(-1),stock=snap?.stocks?.find(s=>s.symbol==='000660');
           console.log('VWMA_SK_MARKET_QUOTE '+JSON.stringify({date:snap?.date,asOf:snap?.asOf,source:snap?.source,stock:stock?{symbol:stock.symbol,price:stock.price,changePct:stock.changePct}:null}));
