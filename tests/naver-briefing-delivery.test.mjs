@@ -26,17 +26,26 @@ function memoryDb(){
   async run(){if(sql.startsWith('INSERT')){if(!states.has(args[0]))states.set(args[0],JSON.parse(args[1]));}else states.set(args[1],JSON.parse(args[0]));}
  };}};}};
 }
-test('scheduled worker builds sector briefing with Naver then sends once, preserving already-sent close report',async()=>{
- const DB=memoryDb(),messages=[];const fetcher=async(url,options)=>{const u=new URL(url);assert.equal(u.hostname,'api.telegram.org');messages.push(JSON.parse(options.body).text);return Response.json({ok:true,result:{message_id:7}});};
- await deliverScheduled({cron:DELIVERY_CRONS[0]},{DB,...credentials,TELEGRAM_BOT_TOKEN:'test',TELEGRAM_CHAT_ID:'123'},new Date('2026-11-10T07:30:00Z'),{fetcher});
- await deliverScheduled({cron:DELIVERY_CRONS[1]},{DB,...credentials,TELEGRAM_BOT_TOKEN:'test',TELEGRAM_CHAT_ID:'123'},new Date('2026-11-10T08:00:00Z'),{fetcher});
- assert.equal(messages.length,1);assert.match(messages[0],/네이버 뉴스/);assert.ok(!messages[0].includes('news.google.com'));assert.equal(DB.states.get('telegram:v3:'+date+':sector').status,'sent');assert.equal(DB.states.get('telegram:v3:'+date+':close').attempts,1);
+const canonical={schemaVersion:1,date,review:{date,summary:'반도체 강세',coverageNote:'LS 정규장 표본',sources:[{title:'네이버 뉴스',url:'https://www.hankyung.com/article/1'}],sectors:[{name:'반도체',status:'HOT',leader:'SK하이닉스 +2.00%',companions:'삼성전자 +1.00%',reason:'당일 마감 기사',sourceIds:[0]}]}};
+test('scheduled sector waits until 17:00, uses canonical Pages review, stores D1 and sends once',async()=>{
+ const DB=memoryDb(),messages=[];let pageReads=0;const fetcher=async(url,options)=>{const u=new URL(url);if(u.hostname==='codingzoaa.github.io'){pageReads++;return Response.json(canonical);}assert.equal(u.hostname,'api.telegram.org');messages.push(JSON.parse(options.body).text);return Response.json({ok:true,result:{message_id:7}});};
+ const env={DB,...credentials,TELEGRAM_BOT_TOKEN:'test',TELEGRAM_CHAT_ID:'123'};
+ await deliverScheduled({cron:DELIVERY_CRONS[0]},env,new Date('2026-11-10T07:30:00Z'),{fetcher});
+ assert.equal(messages.length,0);
+ await deliverScheduled({cron:DELIVERY_CRONS[1]},env,new Date('2026-11-10T08:00:00Z'),{fetcher});
+ await deliverScheduled({cron:DELIVERY_CRONS[1]},env,new Date('2026-11-10T08:30:00Z'),{fetcher});
+ assert.equal(messages.length,1);assert.equal(pageReads,1);assert.match(messages[0],/SK하이닉스/);assert.match(messages[0],/sector-reviews/);
+ assert.deepEqual(DB.states.get('sector-review:canonical:'+date).review,canonical.review);
+ assert.equal(DB.states.get('telegram:v3:'+date+':sector').status,'sent');assert.equal(DB.states.get('telegram:v3:'+date+':close').attempts,1);
 });
-test('missing relayed news stops before Telegram and retains a retriable D1 failure',async()=>{
- const DB=memoryDb();DB.states.delete('sector-news:naver:'+date);let sends=0;await deliverScheduled({cron:DELIVERY_CRONS[0]},{DB,...credentials},new Date('2026-11-10T07:30:00Z'),{fetcher:async url=>{if(new URL(url).hostname==='api.telegram.org')sends++;return new Response('',{status:503});}});
- assert.equal(sends,0);assert.equal(DB.states.get('telegram:v3:'+date+':sector').error,'NAVER_NEWS_RELAY_NOT_READY');
+test('missing canonical record stops before Telegram and late retry preserves separate close delivery',async()=>{
+ const DB=memoryDb();let sends=0;const env={DB,...credentials,TELEGRAM_BOT_TOKEN:'test',TELEGRAM_CHAT_ID:'123'};
+ await deliverScheduled({cron:DELIVERY_CRONS[1]},env,new Date('2026-11-10T08:00:00Z'),{fetcher:async url=>{if(new URL(url).hostname==='api.telegram.org')sends++;return new Response('',{status:503});}});
+ assert.equal(sends,0);assert.equal(DB.states.get('telegram:v3:'+date+':sector').error,'SECTOR_CANONICAL_HTTP_503');
+ await deliverScheduled({cron:DELIVERY_CRONS[1]},env,new Date('2026-11-10T13:30:00Z'),{fetcher:async url=>{if(new URL(url).hostname==='codingzoaa.github.io')return Response.json(canonical);sends++;return Response.json({ok:true,result:{message_id:8}});}});
+ assert.equal(sends,1);assert.equal(DB.states.get('telegram:v3:'+date+':close').attempts,1);
+ assert.equal(DB.states.get('telegram:v3:'+date+':sector').attempts,2);
 });
-
 
 test('owner recovery cannot resend successful messages or send a different day',async()=>{
  const DB=memoryDb();DB.states.set('telegram:v3:'+date+':sector',{status:'sent',attempts:2,messageId:9});
@@ -46,7 +55,7 @@ test('owner recovery cannot resend successful messages or send a different day',
 });
 test('owner recovery sends only a failed sector record after the normal cron window',async()=>{
  const DB=memoryDb();DB.states.get('sector-news:naver:'+date).receivedAt='2026-11-10T13:20:00Z';DB.states.set('telegram:v3:'+date+':sector',{status:'failed',attempts:7,error:'NEWS_HTTP_503'});let sent=0;
- const result=await recoverSectorDelivery({DB,...credentials,TELEGRAM_BOT_TOKEN:'test',TELEGRAM_CHAT_ID:'123'},date,new Date('2026-11-10T13:30:00Z'),{fetcher:async url=>{if(new URL(url).hostname==='openapi.naver.com')return new Response(xml);sent++;return Response.json({ok:true,result:{message_id:8}});}});
+ const result=await recoverSectorDelivery({DB,...credentials,TELEGRAM_BOT_TOKEN:'test',TELEGRAM_CHAT_ID:'123'},date,new Date('2026-11-10T13:30:00Z'),{fetcher:async url=>{if(new URL(url).hostname==='codingzoaa.github.io')return Response.json(canonical);sent++;return Response.json({ok:true,result:{message_id:8}});}});
  assert.equal(result.status,'sent');assert.equal(sent,1);assert.equal(DB.states.get('telegram:v3:'+date+':sector').attempts,8);assert.equal(DB.states.get('telegram:v3:'+date+':close').attempts,1);
 });
 

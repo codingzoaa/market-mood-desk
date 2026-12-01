@@ -61,7 +61,9 @@ export const validHeadline=(story,group)=>{
  if(/\[(?:[^\]]*(?:인도|유럽|미국|중국|일본|홍콩))[^\]]*특징주\]/.test(h)&&!direct)return false;
  const terms=[group.name,...(aliases[group.name]||[])];
  const sectorMention=terms.some(w=>w.length>=2&&new RegExp('(^|[^가-힣a-z])'+w.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=$|[^가-힣a-z]|주|株|업종)').test(h));
- return direct||sectorMention;
+ // A single-company contract or unrelated technology cannot prove a whole-sector catalyst.
+ if(group.name==='원전'&&/복합화력|가스터빈|lng.{0,12}발전/.test(h)&&!/(원전|원자력)/.test(h))return false;
+ return sectorMention||direct;
 };
 export function briefReason(story,group){
  const clean=value=>String(value||'').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/\s+/g,' ').trim();
@@ -72,7 +74,8 @@ export function briefReason(story,group){
  return (sentence?'보도 요약: ':'관련 보도: ')+excerpt;
 }
 const pct=n=>(n>0?'+':'')+n.toFixed(2)+'%';
-const shortStock=s=>s.name+' '+pct(s.changePct);
+const shortStock=s=>s.name+' '+pct(s.changePct)+' (거래대금 '+(Math.round(s.turnoverKRW/1e8*100)/100).toLocaleString('ko-KR')+'억원)';
+const validQuote=s=>s&&/^\d{6}$/.test(s.symbol)&&typeof s.name==='string'&&s.name.trim()&&typeof s.price==='number'&&Number.isFinite(s.price)&&s.price>0&&typeof s.changePct==='number'&&Number.isFinite(s.changePct)&&Math.abs(s.changePct)<=30.01&&typeof s.turnoverKRW==='number'&&Number.isFinite(s.turnoverKRW)&&s.turnoverKRW>=0;
 
 export function prepareEditorial(date,snapshot,headlines,catalog){
  if(!iso.test(date))throw Error('INVALID_CLOSE_DATE');
@@ -80,7 +83,9 @@ export function prepareEditorial(date,snapshot,headlines,catalog){
  if(!checkedTime(snapshot.stockAsOf||snapshot.asOf,date))throw Error('REGULAR_CLOSE_NOT_CONFIRMED');
  if(!Array.isArray(snapshot.stocks)||snapshot.stocks.length<10)throw Error('LS_STOCK_SAMPLE_INSUFFICIENT');
  if(!Array.isArray(catalog)||catalog.length<50)throw Error('STOCK_TAXONOMY_MISSING');
- const candidates=selectLeaders(snapshot,catalog,{coRise:true,limit:20});
+ const validStocks=snapshot.stocks.filter(validQuote);
+ if(validStocks.length<10)throw Error('LS_VALID_CLOSE_SAMPLE_INSUFFICIENT');
+ const candidates=selectLeaders({...snapshot,stocks:validStocks},catalog,{coRise:true,limit:20});
  const sources=[],sectors=[];
  for(const group of candidates){
   const matches=headlines.filter(n=>validHeadline(n,group)&&n.day===date&&/^https:\/\//.test(n.link));
@@ -88,17 +93,19 @@ export function prepareEditorial(date,snapshot,headlines,catalog){
   const relevance=n=>{const h=normalize(n.headline).toLowerCase();const direct=group.stocks.some(s=>s.name.length>=3&&h.includes(s.name.toLowerCase()));const terms=[group.name,...(aliases[group.name]||[])];return (direct?10:0)+terms.filter(t=>h.includes(t.toLowerCase())).length;};
   const story=matches.sort((a,b)=>relevance(b)-relevance(a))[0];
   const sourceId=sources.length;
-  sources.push({title:normalize(story.source)+(story.provider?' · '+story.provider:'')+' · '+date+' · '+normalize(story.headline),url:story.link});
+  sources.push({title:normalize(story.source)+(story.provider?' · '+story.provider:'')+' · '+(story.published&&Number.isFinite(Date.parse(story.published))?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(story.published))+' KST':date+' · 보도시각 미확인')+' · '+normalize(story.headline),url:story.link});
   const gainers=group.stocks.filter(s=>s.changePct>0).sort((a,b)=>b.turnoverKRW-a.turnoverKRW||a.symbol.localeCompare(b.symbol));
   if(gainers.length<2)continue;
   const leader=gainers[0],companions=gainers.slice(1,5);
   const headline=normalize(story.headline);
   const reason=briefReason(story,group);
+  const headlineMentionsGroup=[group.name,...(aliases[group.name]||[])].some(t=>headline.toLowerCase().includes(t.toLowerCase()));
+  const scopedReason=headlineMentionsGroup?reason:'개별 기업 관련 보도(업종 전체 촉매 미확인): '+reason;
   sectors.push({
    name:group.name,status:'NEW',kind:'정규장 LS 표본 + 당일 매체 기사 · NEW 잠정',
    leaderSymbol:leader.symbol,leader:shortStock(leader),
    companions:companions.map(shortStock).join(' · '),
-   reason,outlook:'LS 거래대금 상위 표본에서 '+gainers.length+'/'+group.stocks.length+'개 종목 상승. 섹터 전체 종목 전수·기관/외국인 수급·신고가와 재료 지속성은 추가 확인이 필요합니다.',
+   reason:scopedReason,outlook:'LS 거래대금 상위 표본에서 '+gainers.length+'/'+group.stocks.length+'개 종목 상승. 섹터 전체 종목 전수·기관/외국인 수급·신고가와 재료 지속성은 추가 확인이 필요합니다.',
    change:'직전 거래일 동일 구성종목·거래대금 비교 미확인. NEW는 당일 편집 선정의 잠정 분류이며 신규 추세 확정을 뜻하지 않습니다.',
    sourceIds:[sourceId]
   });
@@ -118,7 +125,7 @@ export function updateIndex(original,date){
  return original.replace(importAnchor,importAnchor+'\n'+importLine).replace(match[0],match[0].replace(/\];$/ ,','+identifier+'];'));
 }
 export function nextState(date,review,reason,news=[]){
- if(review?.sectors?.length||review?.emptyReason)return {date,status:'published',checkedAt:new Date().toISOString(),reason:review.sectors.length+'개 강세 섹터의 당일 종가·동반 상승·기사 링크 검증 후 자동 PR/CI/배포',sources:review.sources.map(s=>s.url).slice(0,5)};
+ if(review?.sectors?.length||review?.emptyReason)return {date,status:'published',checkedAt:new Date().toISOString(),reason:review.sectors.length+'개 강세 섹터 LS 표본·당일 기사 대조. Pages 배포는 별도 검증. KRX 독립 교차검증 및 기사 원문 인과관계는 미확인 가능',sources:review.sources.map(s=>s.url).slice(0,5)};
  return {date,status:'pending',checkedAt:new Date().toISOString(),reason:'검증 보류: '+reason+'. 당일 정규장 종가·동반 상승·섹터 관련 기사 등 확인되지 않은 항목은 등록하지 않았습니다.',sources:news.filter(n=>/^https:\/\//.test(n.link)).slice(0,3).map(n=>n.link)};
 }
 async function checkedFetch(url,mode='json'){
@@ -134,12 +141,18 @@ export async function main({date=reviewTargetDate(),readData=checkedFetch,readNe
  const indexPath=path('src/close-reviews.ts'),index=readFileSync(indexPath,'utf8');
  const reviewPath=path('src/close-review-'+date+'.ts');
  const registered=index.includes('review'+date.replaceAll('-',''));
+ const previousDates=[...index.matchAll(/review(\d{8})\b/g)].map(m=>m[1]).filter(d=>d<date.replaceAll('-','')).sort();
+ const priorDate=previousDates.at(-1)?.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3');
+ const readReview=key=>{try{const source=readFileSync(path('src/close-review-'+key+'.ts'),'utf8');return JSON.parse(source.slice(source.indexOf('=',source.indexOf('export const'))+1).trim().replace(/;\s*$/,''));}catch{return null;}};
+ const prior=priorDate?readReview(priorDate):null;
+ let priorWeekday=new Date(date+'T00:00:00Z');do{priorWeekday=new Date(+priorWeekday-86400000);}while([0,6].includes(priorWeekday.getUTCDay()));
+ const previousTradingCandidate=priorWeekday.toISOString().slice(0,10);
  let previous=null;
  if(registered&&existsSync(reviewPath)){
   try{const source=readFileSync(reviewPath,'utf8');const body=source.slice(source.indexOf('=',source.indexOf('export const'))+1).trim().replace(/;\s*$/,'');previous=JSON.parse(body);}catch{}
  }
  // Retry partially populated automated records; preserve legacy/manual records and full reviews.
- if(registered&&!rebuild&&(!previous||previous.sectors?.length>=5||previous.summary?.includes('충족 섹터 없음'))){console.log('SECTOR_ALREADY_PUBLISHED '+date);return {status:'already_published',date};}
+ if(registered&&!rebuild&&(!previous||previous.summary?.includes('충족 섹터 없음'))){console.log('SECTOR_ALREADY_PUBLISHED '+date);return {status:'already_published',date};}
  let review=null,headlines=[],reason='당일 종가 또는 기사 검증에 필요한 자료 부족';
  try{
   const dashboard=await readData(API+'?date='+date);
@@ -155,19 +168,20 @@ export async function main({date=reviewTargetDate(),readData=checkedFetch,readNe
   try{google=parseNews(await readNews(reviewNewsUrl(date),'text'),date);}catch{console.log('GOOGLE_SECTOR_NEWS_UNAVAILABLE');}
   const candidates=selectLeaders(snapshot,catalog,{coRise:true,limit:20});
   const queries=[...candidates.map(g=>g.name),...candidates.slice(0,10).map(g=>g.stocks.slice().sort((a,b)=>b.turnoverKRW-a.turnoverKRW)[0].name)];
-  const naver=await readNaver(date,queries);
+  let naver={status:'unavailable',items:[]};try{naver=await readNaver(date,queries);}catch{console.log('NAVER_SECTOR_NEWS_UNAVAILABLE');}
   console.log('NAVER_SECTOR_NEWS status='+naver.status+' count='+naver.items.length);
   let ls=[];try{const data=await readData('https://market-note-ls-api.kby0991.workers.dev/api/sector-stock-news?date='+date);ls=(data.items||[]).filter(n=>n.provider==='LS증권 종목뉴스'&&n.day===date&&typeof n.id==='string');}catch{console.log('LS_STOCK_NEWS_UNAVAILABLE');}
   headlines=mergeSectorNews(naver.items,ls,google);
   if(!headlines.length)throw Error('TRUSTED_SAME_DAY_NEWS_MISSING');
   const candidate=prepareEditorial(date,snapshot,headlines,catalog);
+  for(const sector of candidate.sectors){if(priorDate===previousTradingCandidate&&prior?.sectors?.some(s=>s.name===sector.name)){sector.status='HOT';sector.kind='정규장 LS 표본 + 당일 매체 기사 · 직전 평일 연속 선정';sector.change=priorDate+' 및 '+date+' 연속 선정. 동일 구성종목 수급·거래대금 증감률은 미확인.';}else if(priorDate===previousTradingCandidate&&prior&&!prior.sectors?.some(s=>s.name===sector.name)&&previousDates.slice(-20).some(d=>readReview(d.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'))?.sectors?.some(s=>s.name===sector.name))){sector.status='RE';sector.change='과거 캘린더 선정 이력 있음. 직전 등록 거래일 미선정 후 재부각(정량 비교 미확인).';}}
   if(candidate.sectors.length)review=candidate;
   else if(!candidates.length)review={...candidate,emptyReason:'마감 후 LS 표본에서 동반 강세 조건을 충족한 섹터 없음',summary:'검증 완료 · 표본 내 동반 강세 조건 충족 섹터 없음'};
   else reason='LS 표본 동반 상승과 당일 신뢰매체 기사를 동시에 충족한 섹터 없음';
  }catch(e){reason=e instanceof Error?e.message:'EDITORIAL_VERIFICATION_FAILED';}
  // A transient failure or fewer validated sectors must never overwrite a published review.
- if(registered&&!rebuild&&previous&&(!review||review.sectors.length<=previous.sectors.length)){
-  console.log('SECTOR_ALREADY_PUBLISHED '+date+'; no additional verified sectors');
+ if(registered&&previous&&(!review||review.sectors.length<previous.sectors.length||JSON.stringify(review)===JSON.stringify(previous))){
+  console.log('SECTOR_ALREADY_PUBLISHED '+date+'; no safe improvement');
   return {status:'already_published',date};
  }
  const status=nextState(date,review,reason,headlines);

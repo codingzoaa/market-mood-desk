@@ -93,10 +93,23 @@ jobs:
         run: |
           set -euo pipefail
           BRANCH="automation/verified-sector-calendar-${REVIEW_DATE}"
-          # Existing pending PRs are not overwritten or bypassed.
-          if [[ "$(gh pr list --state open --head "$BRANCH" --json number --jq 'length')" != "0" ]]; then
-            echo "SECTOR_PR_ALREADY_OPEN branch=$BRANCH"
-            exit 1
+          # Reuse an identical open PR instead of stopping every retry.
+          EXISTING="$(gh pr list --state open --head "$BRANCH" --base main --json url --jq '.[0].url // empty')"
+          if [[ -n "$EXISTING" ]]; then
+            git fetch origin "$BRANCH"
+            EXISTING_COMMIT="$(git rev-parse FETCH_HEAD)"
+            if [[ "$(git rev-parse "$EXISTING_COMMIT^{tree}")" == "$(git write-tree)" ]]; then
+              echo "SECTOR_REUSING_IDENTICAL_PR $EXISTING"
+              echo "BRANCH=$BRANCH" >> "$GITHUB_ENV"
+              echo "PR=$EXISTING" >> "$GITHUB_ENV"
+              echo "COMMIT=$EXISTING_COMMIT" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            # Do not force-push or close a potentially human-edited PR.
+            # A distinct branch allows newer verified evidence to proceed.
+            BRANCH="$BRANCH-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          elif git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            BRANCH="$BRANCH-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

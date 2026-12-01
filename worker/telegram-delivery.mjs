@@ -1,5 +1,6 @@
 import {marketSession,minutes} from '../shared/market-session.mjs';
 import {readSectorNews} from './sector-news-cache.mjs';
+import {syncCanonicalReview,formatCanonicalSector} from './canonical-sector-review.mjs';
 import catalog from '../src/data/stock-map.json' with {type:'json'};
 import {kst} from './ls.mjs';
 
@@ -99,6 +100,9 @@ async function readPayload(env,kind,date,fetcher=fetch,verifiedNews=null,now=new
   const venue=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('investor-flow-venue:'+date).first();
   return formatClose(date,JSON.parse(r.payload),venue?.payload?JSON.parse(venue.payload):null);
  }
+ // Scheduled sector deliveries use exactly the same date-specific record as Pages.
+ // Explicit legacy news recovery stays available for owner-requested failures.
+ if(!verifiedNews){const data=await syncCanonicalReview(env,date,fetcher);return formatCanonicalSector(data,date);}
  const r=await env.DB.prepare('SELECT payload FROM snapshots WHERE date=?').bind(date).first();
  assert(r?.payload,'SECTOR_STORED_DATA_MISSING');
  const snapshot=JSON.parse(r.payload);
@@ -137,11 +141,15 @@ async function attempt(env,kind,date,now,dependencies={}){
  }
 }
 export async function deliverScheduled(event,env,now=new Date(),dependencies={}){
- if(!allowedDelivery(event,now))return {status:'outside-window'};
  const k=kst(now),results=[];
- for(const kind of ['close','sector'])results.push(await attempt(env,kind,k.date,now,dependencies));
- if(slotMinutes(k.time)>=1170&&results.some(r=>r.status==='failed')){
-  try{await transmit(env,'🚨 '+k.date+' 브리핑 최종 발송 실패: '+results.filter(r=>r.status==='failed').map(r=>r.kind==='close'?'장 마감·수급':'강세·이슈 섹터').join(', ')+'. Cloudflare D1 발송기록 확인.',dependencies.fetcher);}
+ const regular=allowedDelivery(event,now);
+ const sectorDue=DELIVERY_CRONS.includes(event.cron)&&!['Sat','Sun'].includes(k.weekday)&&['00','30'].includes(k.time.slice(2))&&slotMinutes(k.time)>=minutes(marketSession(k.date).reviewAt)&&slotMinutes(k.time)<=1410;
+ if(!regular&&!sectorDue)return {status:'outside-window'};
+ if(regular)results.push(await attempt(env,'close',k.date,now,dependencies));
+ if(sectorDue)results.push(await attempt(env,'sector',k.date,now,dependencies));
+ const finalFailures=results.filter(r=>r.status==='failed'&&(r.kind==='close'?slotMinutes(k.time)>=1170:slotMinutes(k.time)>=1410));
+ if(finalFailures.length){
+  try{await transmit(env,'🚨 '+k.date+' 브리핑 최종 발송 실패: '+finalFailures.map(r=>r.kind==='close'?'장 마감·수급':'강세·이슈 섹터').join(', ')+'. Cloudflare D1 발송기록 확인.',dependencies.fetcher);}
   catch(error){console.log('TELEGRAM_FAILURE_ALERT_UNAVAILABLE',sanitize(error));}
  }
  return {date:k.date,results};

@@ -1,3 +1,4 @@
+import {readCanonicalReview,syncCanonicalReview} from './canonical-sector-review.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
 import {deliverVwmaScheduled,handleVwmaRelay} from './vwma-relay.mjs';
 import {handleVwmaBootstrap} from './vwma-bootstrap.mjs';
@@ -122,6 +123,7 @@ export default {
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
   const path=new URL(request.url).pathname;
+  if(path==='/api/sector-review'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'INVALID_DATE'},400);try{const data=await readCanonicalReview(env,date);return data?reply(data):reply({date,status:'pending',error:'SECTOR_REVIEW_NOT_SYNCED'},503);}catch{return reply({date,status:'pending',error:'SECTOR_REVIEW_STORAGE_UNAVAILABLE'},503);}}
   if(path==='/api/session-recovery-status'){const date=new URL(request.url).searchParams.get('date');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{date,status:'not_attempted'});}
   if(path==='/api/intraday-backfill-status'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('previous-intraday-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{checkedOn:date,status:'NOT_ATTEMPTED'});}
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
@@ -230,6 +232,7 @@ export default {
   // Share existing 5-minute collection Cron slots; no additional Cloudflare Cron triggers needed.
   // Telegram sends in a separate waitUntil so market data collection retains its existing path.
   if(DELIVERY_CRONS.includes(event.cron))ctx.waitUntil(deliverScheduled(event,env));
+  if(DELIVERY_CRONS.includes(event.cron)&&reportClock>='1700'&&['00','30'].includes(reportClock.slice(2)))ctx.waitUntil(syncCanonicalReview(env,kst(reportAt).date).catch(e=>console.warn('SECTOR_CANONICAL_PENDING',e?.message||'UNKNOWN')));
   if(env.COLLECTOR&&programWindow()){const id=env.COLLECTOR.idFromName('non-arbitrage-flow-v1');await env.COLLECTOR.get(id).fetch('https://collector.internal/program',{method:'POST'});}
   await collectClosingFlows(env);
   // Independent one-time late-close venue verification; never delays LS collectors.
