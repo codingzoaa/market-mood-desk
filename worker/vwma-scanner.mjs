@@ -102,7 +102,9 @@ export async function collectVwmaScanner(env,{now=new Date(),clock=()=>new Date(
  if(!env.LS_APP_KEY||!env.LS_APP_SECRET)return;
  if(!bootstrap&&(['Sat','Sun'].includes(k.weekday)||k.time<market.open||k.time>=market.close))return;
  if(bootstrap&&!['Sat','Sun'].includes(k.weekday)&&k.time>=market.open&&k.time<=market.flowEnd)throw Error('BOOTSTRAP_OUTSIDE_SESSION_ONLY');
- const slot=Math.floor(now.getTime()/300000);
+ const slot=Math.floor(now.getTime()/300000),inSlot=now.getTime()%300000;
+ // Leave the clock-aligned quote/flow collectors a clear window on the shared key.
+ if(!bootstrap&&(inSlot<15000||inSlot>=295000))return;
  let old=await readVwmaScanner(env);
  // A durable alarm makes several short passes within each five-minute slot.
 
@@ -116,7 +118,7 @@ export async function collectVwmaScanner(env,{now=new Date(),clock=()=>new Date(
  const selected=bootstrap?candidates.slice(bootstrap.offset,bootstrap.offset+BATCH):eligible.sort((a,b)=>(Date.parse(rows.get(a.symbol)?.lastAttemptAt||'')||0)-(Date.parse(rows.get(b.symbol)?.lastAttemptAt||'')||0)).slice(0,BATCH);
  if(!selected.length)return;
  let session,fetcher,token,broken=false,requestCount=0;
- const started=clock().getTime(),budget=bootstrap?90000:25000;
+ const started=clock().getTime(),budget=bootstrap?90000:Math.min(25000,295000-inSlot);
  try{
   session=await open(env,{attempts:1});
   const nativeFetch=bootstrap?session.fetch:collectionFetch(session.fetch,clock);
