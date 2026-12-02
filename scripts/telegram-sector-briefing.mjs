@@ -38,7 +38,7 @@ export function selectLeaders(snapshot,stockMap,{coRise=false,limit=5}={}){
   const avg=stocks.reduce((a,s)=>a+s.changePct,0)/stocks.length;
   const turnover=stocks.reduce((a,s)=>a+s.turnoverKRW,0);
   return {name,stocks,avg,turnover,gainers:gainers.length};
- }).filter(g=>g.stocks.length>=2&&g.gainers>=2&&g.avg>0&&(!coRise||g.gainers/g.stocks.length>=0.6)).sort((a,b)=>(coRise?b.gainers/b.stocks.length-a.gainers/a.stocks.length:0)||b.avg-a.avg||b.turnover-a.turnover).slice(0,limit);
+ }).filter(g=>g.stocks.length>=2&&g.gainers>=2&&g.avg>0&&(!coRise||g.gainers/g.stocks.length>=0.6)).sort((a,b)=>b.avg-a.avg||b.gainers/b.stocks.length-a.gainers/a.stocks.length||b.turnover-a.turnover||a.name.localeCompare(b.name)).slice(0,limit);
 }
 export function render(date,snapshot,leaders,news){
  ensure(snapshot.date===date,'SECTOR_DATE_MISMATCH');
@@ -51,7 +51,7 @@ export function render(date,snapshot,leaders,news){
  date+' 강세·이슈 섹터 브리핑',
  '자료: LS 거래대금 상위 종목 표본 '+marketSamples+'개 / 당일 신뢰매체 뉴스',
  '',
- '1. 강세 섹터 (최대 5개 · 표본 기준)'
+ '1. 강세 섹터 (평균 상승률 우선 · 최대 5개)'
  ];
  if(!leaders.length)sections.push('동반 상승이 확인된 섹터 없음 (표본 기준).');
  for(let i=0;i<leaders.length;i++){
@@ -71,16 +71,16 @@ export async function main(env=process.env,dependencies={}){
  ensure(f.hour+f.minute>='1610','BEFORE_1610');
  ensure(!['Sat','Sun'].includes(new Intl.DateTimeFormat('en-US',{timeZone:TZ,weekday:'short'}).format(now)),'WEEKEND');
  const base=env.MARKET_DASHBOARD_URL||'https://market-note-ls-api.kby0991.workers.dev/api/dashboard';
- const url=new URL(base);ensure(url.protocol==='https:','HTTPS_REQUIRED');url.searchParams.set('to',date);
+ const url=new URL(base);ensure(url.protocol==='https:','HTTPS_REQUIRED');url.searchParams.set('date',date);
  const payload=await (dependencies.readJson|| (async(u)=>await (await get(u)).json()))(url);
  const snapshots=payload?.snapshots;
  ensure(Array.isArray(snapshots),'SECTOR_SNAPSHOTS_INVALID');
  const snapshot=snapshots.find(s=>s.date===date);
  ensure(snapshot,'SECTOR_TODAY_NOT_SAVED');
  const map=dependencies.stockMap||JSON.parse(readFileSync(new URL('../src/data/stock-map.json',import.meta.url),'utf8'));
- const leaders=selectLeaders(snapshot,map);
+ const leaders=selectLeaders(snapshot,map,{coRise:true});
  const news=await (dependencies.collectNews||fetchNaverBriefingNews)(date,['코스피 마감','코스닥 마감',...leaders.map(g=>g.name+' 강세')],{env});
- const report=render(date,snapshot,leaders,news);
+ const report=(env.SECTOR_REVISION_LABEL==='true'?'🔄 수정 브리핑 · 평균 등락률 우선\n\n':'')+render(date,snapshot,leaders,news);
  if(env.TELEGRAM_DRY_RUN==='true'){console.log('SECTOR_DRY_RUN_OK '+date);return {status:'checked',date};}
  ensure(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID,'TELEGRAM_CREDENTIALS_MISSING');
  const send=dependencies.deliverMessage|| (async(message)=>{
