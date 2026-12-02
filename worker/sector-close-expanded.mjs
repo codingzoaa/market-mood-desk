@@ -79,6 +79,9 @@ export async function collectExpandedSectorClose(env,{now=new Date(),open=create
   const gainers=await collectGainers(request,wait);
   const registered=await quoteRegistered(request,catalog,wait);
   if(kst().date!==k.date)throw Error('COLLECTION_DAY_CHANGED');
+  const oldQuotes=new Map(base.stocks.map(s=>[s.symbol,s]));
+  const comparable=registered.stocks.filter(s=>oldQuotes.has(s.symbol));
+  if(comparable.length<10||comparable.some(s=>{const old=oldQuotes.get(s.symbol);return old.price!==s.price||Math.abs(old.changePct-s.changePct)>.05;}))throw Error('CLOSE_SCOPE_MISMATCH');
   const stocks=[...new Map([...base.stocks,...gainers,...registered.stocks].filter(s=>validCode(s.symbol)&&!excluded(s.name)&&Number.isFinite(s.changePct)&&Math.abs(s.changePct)<=30.01&&Number.isFinite(s.turnoverKRW)&&s.turnoverKRW>=0).map(s=>[s.symbol,s])).values()];
   // Preserve missing constituents for denominators: no complete-universe rank when they are absent.
   const missing=catalog.filter(x=>!stocks.some(s=>s.symbol===x.symbol&&canonical(s.name)===canonical(x.name))).map(x=>x.symbol);
