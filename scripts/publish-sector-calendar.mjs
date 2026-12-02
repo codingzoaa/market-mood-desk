@@ -89,13 +89,13 @@ export function prepareEditorial(date,snapshot,headlines,catalog){
   const story=matches.sort((a,b)=>relevance(b)-relevance(a))[0];
   const sourceId=sources.length;
   sources.push({title:normalize(story.source)+(story.provider?' · '+story.provider:'')+' · '+date+' · '+normalize(story.headline),url:story.link});
-  const gainers=group.stocks.filter(s=>s.changePct>0).sort((a,b)=>b.turnoverKRW-a.turnoverKRW||a.symbol.localeCompare(b.symbol));
+  const gainers=group.stocks.filter(s=>s.changePct>0).sort((a,b)=>b.changePct-a.changePct||b.turnoverKRW-a.turnoverKRW||a.symbol.localeCompare(b.symbol));
   if(gainers.length<2)continue;
   const leader=gainers[0],companions=gainers.slice(1,5);
   const headline=normalize(story.headline);
   const reason=briefReason(story,group);
   sectors.push({
-   name:group.name,status:'NEW',kind:'정규장 LS 표본 + 당일 매체 기사 · NEW 잠정',
+   name:group.name,status:'NEW',kind:'정규장 LS 표본 평균 '+pct(group.avg)+' · 당일 매체 기사 · NEW 잠정',
    leaderSymbol:leader.symbol,leader:shortStock(leader),
    companions:companions.map(shortStock).join(' · '),
    reason,outlook:'LS 거래대금 상위 표본에서 '+gainers.length+'/'+group.stocks.length+'개 종목 상승. 섹터 전체 종목 전수·기관/외국인 수급·신고가와 재료 지속성은 추가 확인이 필요합니다.',
@@ -104,7 +104,7 @@ export function prepareEditorial(date,snapshot,headlines,catalog){
   });
   if(sectors.length>=5)break;
  }
- return {date,session:'KRX 정규장 마감 · LS 저장 종목 검증',summary:'거래대금 상위 LS 표본·당일 신뢰매체 기사로 교차확인한 강세 섹터 '+sectors.length+'개',coverageNote:'정규장 종가 확인, LS 표본에서 동반 상승한 종목에 한해 당일 매체 기사와 교차검증. 상승 종목 2개 이상·상승 비율 60% 이상·표본 평균 양수 조건이며, 상승 비율·평균등락률·거래대금 순으로 선정합니다. KRX 공식 섹터 TOP5 순위가 아닙니다. 당일 시가총액·섹터 전체 Breadth·대표종목 기관/외국인 수급·확정 지속일 등 미확인 값은 강도점수 미산출. 기사 제목만으로 인과관계를 확정하지 않음. 검증 가능한 '+sectors.length+'개만 등록.',marketFlow:'종목별 수급 원자료 미확인 · 섹터 수급 점수 미산출',sources,sectors};
+ return {date,session:'KRX 정규장 마감 · LS 저장 종목 검증',summary:'거래대금 상위 LS 표본·당일 신뢰매체 기사로 교차확인한 강세 섹터 '+sectors.length+'개',coverageNote:'정규장 종가 확인, LS 표본에서 동반 상승한 종목에 한해 당일 매체 기사와 교차검증. 상승 종목 2개 이상·상승 비율 60% 이상·표본 평균 양수 조건이며, 평균등락률·상승 비율·거래대금 순으로 선정합니다. KRX 공식 섹터 TOP5 순위가 아닙니다. 당일 시가총액·섹터 전체 Breadth·대표종목 기관/외국인 수급·확정 지속일 등 미확인 값은 강도점수 미산출. 기사 제목만으로 인과관계를 확정하지 않음. 검증 가능한 '+sectors.length+'개만 등록.',marketFlow:'종목별 수급 원자료 미확인 · 섹터 수급 점수 미산출',sources,sectors};
 }
 
 export function updateIndex(original,date){
@@ -154,7 +154,7 @@ export async function main({date=reviewTargetDate(),readData=checkedFetch,readNe
   let google=[];
   try{google=parseNews(await readNews(reviewNewsUrl(date),'text'),date);}catch{console.log('GOOGLE_SECTOR_NEWS_UNAVAILABLE');}
   const candidates=selectLeaders(snapshot,catalog,{coRise:true,limit:20});
-  const queries=[...candidates.map(g=>g.name),...candidates.slice(0,10).map(g=>g.stocks.slice().sort((a,b)=>b.turnoverKRW-a.turnoverKRW)[0].name)];
+  const queries=[...candidates.map(g=>g.name),...candidates.slice(0,10).map(g=>g.stocks.slice().sort((a,b)=>b.changePct-a.changePct||b.turnoverKRW-a.turnoverKRW)[0].name)];
   const naver=await readNaver(date,queries);
   console.log('NAVER_SECTOR_NEWS status='+naver.status+' count='+naver.items.length);
   let ls=[];try{const data=await readData('https://market-note-ls-api.kby0991.workers.dev/api/sector-stock-news?date='+date);ls=(data.items||[]).filter(n=>n.provider==='LS증권 종목뉴스'&&n.day===date&&typeof n.id==='string');}catch{console.log('LS_STOCK_NEWS_UNAVAILABLE');}

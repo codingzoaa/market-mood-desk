@@ -1,0 +1,47 @@
+name: Resend December 2 sector briefing by average return
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sector-return-revision-20261202.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: telegram-sector-return-revision-20261202
+  cancel-in-progress: false
+jobs:
+  resend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Require requested trading date
+        run: |
+          test "$(TZ=Asia/Seoul date +%F)" = 2026-12-02
+      - uses: actions/cache/restore@v4
+        id: sent
+        with:
+          path: .sector-return-revision-sent
+          key: sector-return-revision-20261202-v1
+      - name: Send revised sector briefing only
+        if: steps.sent.outputs.cache-hit != 'true'
+        env:
+          MARKET_DASHBOARD_URL: https://market-note-ls-api.kby0991.workers.dev/api/dashboard
+          NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
+          NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SECTOR_REVISION_LABEL: 'true'
+        run: |
+          node scripts/telegram-sector-briefing.mjs
+          mkdir -p .sector-return-revision-sent
+          echo 2026-12-02 > .sector-return-revision-sent/date
+      - uses: actions/cache/save@v4
+        if: steps.sent.outputs.cache-hit != 'true'
+        with:
+          path: .sector-return-revision-sent
+          key: sector-return-revision-20261202-v1
