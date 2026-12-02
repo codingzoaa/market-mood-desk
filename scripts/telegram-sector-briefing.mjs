@@ -1,3 +1,4 @@
+import {expandedLeaders} from '../shared/sector-leaders-expanded.mjs';
 import {compactSectorReport} from '../shared/sector-telegram-format.mjs';
 import {marketSession} from '../shared/market-session.mjs';
 import {fetchNaverBriefingNews} from '../worker/naver-briefing-news.mjs';
@@ -63,12 +64,19 @@ export async function main(env=process.env,dependencies={}){
  const snapshot=snapshots.find(s=>s.date===date);
  ensure(snapshot,'SECTOR_TODAY_NOT_SAVED');
  const map=dependencies.stockMap||JSON.parse(readFileSync(new URL('../src/data/stock-map.json',import.meta.url),'utf8'));
- const leaders=selectLeaders(snapshot,map,{coRise:true});
+ let leaders;
+ if(env.SECTOR_EXPANDED_REQUIRED==='true'){
+  const expandedUrl=new URL('/api/sector-close-expanded',url);expandedUrl.searchParams.set('date',date);
+  const expanded=await (dependencies.readJson|| (async(u)=>await (await get(u)).json()))(expandedUrl);
+  ensure(expanded?.date===date&&['verified','partial'].includes(expanded.status)&&expanded.coverage?.gainers>0,'EXPANDED_CLOSE_NOT_READY');
+  leaders=expandedLeaders(expanded);
+  console.log('SECTOR_EXPANDED_COVERAGE '+JSON.stringify(expanded.coverage));
+ }else leaders=selectLeaders(snapshot,map,{coRise:true});
  const queries=leaders.flatMap(g=>[g.name+' 강세',...g.stocks.slice().sort((a,b)=>b.changePct-a.changePct).slice(0,2).map(s=>s.name+' 상승 이유')]);
  let news=[];try{news=await (dependencies.collectNews||fetchNaverBriefingNews)(date,queries.length?queries:['코스피 마감'],{env,maxQueries:15,maxArticles:500});}catch(error){console.log('SECTOR_NEWS_QUERY_FAILED',error?.message||'UNAVAILABLE');}
  if(!news.length)throw Error('SECTOR_NEWS_NOT_VERIFIED');
  console.log('SECTOR_CATALYST_SOURCES '+JSON.stringify(compactSectorReport(date,leaders,news).evidence));
- const report=(env.SECTOR_REVISION_LABEL==='true'?'🔄 수정 브리핑 · 섹터별 상승 이유\n\n':'')+render(date,snapshot,leaders,news);
+ const report=(env.SECTOR_REVISION_LABEL==='true'?'🔄 수정 브리핑 · 평균 등락률·세부 테마 우선\n\n':'')+render(date,snapshot,leaders,news).replace('LS 거래대금 상위 표본',env.SECTOR_EXPANDED_REQUIRED==='true'?'LS 거래대금·상승률 상위 및 등록 구성 종목 조회 (완전 확인된 테마만)':'LS 거래대금 상위 표본');
  if(env.TELEGRAM_DRY_RUN==='true'){console.log('SECTOR_DRY_RUN_OK '+date);return {status:'checked',date};}
  ensure(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID,'TELEGRAM_CREDENTIALS_MISSING');
  const send=dependencies.deliverMessage|| (async(message)=>{
