@@ -1,3 +1,5 @@
+import {compactSectorReport} from '../shared/sector-telegram-format.mjs';
+import {marketSession} from '../shared/market-session.mjs';
 import {fetchNaverBriefingNews} from '../worker/naver-briefing-news.mjs';
 import {readFileSync} from 'node:fs';
 
@@ -43,28 +45,11 @@ export function selectLeaders(snapshot,stockMap,{coRise=false,limit=5}={}){
 export function render(date,snapshot,leaders,news){
  ensure(snapshot.date===date,'SECTOR_DATE_MISMATCH');
  ensure(snapshot.asOf&&localDate(snapshot.asOf)===date,'SECTOR_SNAPSHOT_STALE');
- ensure(KST(new Date(snapshot.asOf)).hour+KST(new Date(snapshot.asOf)).minute>='1530','SECTOR_NOT_CLOSED');
+ ensure(KST(new Date(snapshot.asOf)).hour+KST(new Date(snapshot.asOf)).minute>=marketSession(date).close,'SECTOR_NOT_CLOSED');
  ensure(Array.isArray(snapshot.stocks)&&snapshot.stocks.length>=10,'SECTOR_STOCKS_MISSING');
  ensure(news.length>0,'SECTOR_NEWS_NOT_VERIFIED');
- const marketSamples=snapshot.stocks.filter(x=>/^\d{6}$/.test(x.symbol)).length;
- const sections=[
- date+' 강세·이슈 섹터 브리핑',
- '자료: LS 거래대금 상위 종목 표본 '+marketSamples+'개 / 당일 신뢰매체 뉴스',
- '',
- '1. 강세 섹터 (평균 상승률 우선 · 최대 5개)'
- ];
- if(!leaders.length)sections.push('동반 상승이 확인된 섹터 없음 (표본 기준).');
- for(let i=0;i<leaders.length;i++){
-  const a=leaders[i];
-  const top=[...a.stocks].sort((x,y)=>y.changePct-x.changePct).slice(0,3);
-  sections.push((i+1)+'. '+a.name+' · 표본 평균 '+(a.avg>0?'+':'')+fmt(a.avg)+'% ('+a.gainers+'/'+a.stocks.length+'개 상승)\n   '+top.map(s=>s.name+' '+(s.changePct>0?'+':'')+fmt(s.changePct)+'%').join(' · '));
- }
- sections.push('','2. 주요 이슈 섹터 (당일 기사 확인)');
- for(const n of news.slice(0,5))sections.push('- '+n.headline+' ('+n.source+')\n  '+n.link);
- sections.push('','※ 섹터 평균은 LS 거래대금 상위 종목 중 분류 확인된 표본의 단순 평균이며, 거래소 공식 업종지수 등락률이 아님.');
- sections.push('※ 기사 제목은 당일 보도 기준. 뉴스와 주가의 인과관계 및 악재·호재 여부를 단정하지 않음.');
- sections.push('✅ 발송 성공 여부는 Telegram API 응답과 GitHub Actions 기록으로 확인.');
- return sections.join('\n');
+ const report=compactSectorReport(date,leaders,news);
+ return report.text;
 }
 export async function main(env=process.env,dependencies={}){
  const now=dependencies.now||new Date(),f=KST(now),date=dateOf(f);
@@ -79,8 +64,11 @@ export async function main(env=process.env,dependencies={}){
  ensure(snapshot,'SECTOR_TODAY_NOT_SAVED');
  const map=dependencies.stockMap||JSON.parse(readFileSync(new URL('../src/data/stock-map.json',import.meta.url),'utf8'));
  const leaders=selectLeaders(snapshot,map,{coRise:true});
- const news=await (dependencies.collectNews||fetchNaverBriefingNews)(date,['코스피 마감','코스닥 마감',...leaders.map(g=>g.name+' 강세')],{env});
- const report=(env.SECTOR_REVISION_LABEL==='true'?'🔄 수정 브리핑 · 평균 등락률 우선\n\n':'')+render(date,snapshot,leaders,news);
+ const queries=leaders.flatMap(g=>[g.name+' 강세',...g.stocks.slice().sort((a,b)=>b.changePct-a.changePct).slice(0,2).map(s=>s.name+' 상승 이유')]);
+ let news=[];try{news=await (dependencies.collectNews||fetchNaverBriefingNews)(date,queries.length?queries:['코스피 마감'],{env,maxQueries:15,maxArticles:500});}catch(error){console.log('SECTOR_NEWS_QUERY_FAILED',error?.message||'UNAVAILABLE');}
+ if(!news.length)throw Error('SECTOR_NEWS_NOT_VERIFIED');
+ console.log('SECTOR_CATALYST_SOURCES '+JSON.stringify(compactSectorReport(date,leaders,news).evidence));
+ const report=(env.SECTOR_REVISION_LABEL==='true'?'🔄 수정 브리핑 · 섹터별 상승 이유\n\n':'')+render(date,snapshot,leaders,news);
  if(env.TELEGRAM_DRY_RUN==='true'){console.log('SECTOR_DRY_RUN_OK '+date);return {status:'checked',date};}
  ensure(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID,'TELEGRAM_CREDENTIALS_MISSING');
  const send=dependencies.deliverMessage|| (async(message)=>{
