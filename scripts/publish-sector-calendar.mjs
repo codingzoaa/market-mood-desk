@@ -1,3 +1,4 @@
+import {expandedLeaders} from '../shared/sector-leaders-expanded.mjs';
 import {marketSession,sessionRecoveryAllowed,minutes,timeOf} from '../shared/market-session.mjs';
 import {applySharedSectorEdits} from '../src/shared-sector-edits.mjs';
 import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
@@ -80,7 +81,7 @@ export function prepareEditorial(date,snapshot,headlines,catalog){
  if(!checkedTime(snapshot.stockAsOf||snapshot.asOf,date))throw Error('REGULAR_CLOSE_NOT_CONFIRMED');
  if(!Array.isArray(snapshot.stocks)||snapshot.stocks.length<10)throw Error('LS_STOCK_SAMPLE_INSUFFICIENT');
  if(!Array.isArray(catalog)||catalog.length<50)throw Error('STOCK_TAXONOMY_MISSING');
- const candidates=selectLeaders(snapshot,catalog,{coRise:true,limit:20});
+ const candidates=snapshot.catalog?expandedLeaders(snapshot,{limit:20}):selectLeaders(snapshot,catalog,{coRise:true,limit:20});
  const sources=[],sectors=[];
  for(const group of candidates){
   const matches=headlines.filter(n=>validHeadline(n,group)&&n.day===date&&/^https:\/\//.test(n.link));
@@ -104,7 +105,7 @@ export function prepareEditorial(date,snapshot,headlines,catalog){
   });
   if(sectors.length>=5)break;
  }
- return {date,session:'KRX 정규장 마감 · LS 저장 종목 검증',summary:'거래대금 상위 LS 표본·당일 신뢰매체 기사로 교차확인한 강세 섹터 '+sectors.length+'개',coverageNote:'정규장 종가 확인, LS 표본에서 동반 상승한 종목에 한해 당일 매체 기사와 교차검증. 상승 종목 2개 이상·상승 비율 60% 이상·표본 평균 양수 조건이며, 평균등락률·상승 비율·거래대금 순으로 선정합니다. KRX 공식 섹터 TOP5 순위가 아닙니다. 당일 시가총액·섹터 전체 Breadth·대표종목 기관/외국인 수급·확정 지속일 등 미확인 값은 강도점수 미산출. 기사 제목만으로 인과관계를 확정하지 않음. 검증 가능한 '+sectors.length+'개만 등록.',marketFlow:'종목별 수급 원자료 미확인 · 섹터 수급 점수 미산출',sources,sectors};
+ return {date,session:'KRX 정규장 마감 · LS 저장 종목 검증',summary:'거래대금 상위 LS 표본·당일 신뢰매체 기사로 교차확인한 강세 섹터 '+sectors.length+'개',coverageNote:(snapshot.catalog?'등록 구성 종목 전수 확인된 테마만 · 최소 2종목 +4% 이상 · 상승비율 60% 이상 · ':'')+'정규장 종가 확인, LS 표본에서 동반 상승한 종목에 한해 당일 매체 기사와 교차검증. 상승 종목 2개 이상·상승 비율 60% 이상·표본 평균 양수 조건이며, 평균등락률·상승 비율·거래대금 순으로 선정합니다. KRX 공식 섹터 TOP5 순위가 아닙니다. 당일 시가총액·섹터 전체 Breadth·대표종목 기관/외국인 수급·확정 지속일 등 미확인 값은 강도점수 미산출. 기사 제목만으로 인과관계를 확정하지 않음. 검증 가능한 '+sectors.length+'개만 등록.',marketFlow:'종목별 수급 원자료 미확인 · 섹터 수급 점수 미산출',sources,sectors};
 }
 
 export function updateIndex(original,date){
@@ -143,7 +144,12 @@ export async function main({date=reviewTargetDate(),readData=checkedFetch,readNe
  let review=null,headlines=[],reason='당일 종가 또는 기사 검증에 필요한 자료 부족';
  try{
   const dashboard=await readData(API+'?date='+date);
-  const snapshot=dashboard?.snapshots?.find(s=>s.date===date);
+  let snapshot=dashboard?.snapshots?.find(s=>s.date===date);
+  if(date>='2026-12-02'){
+   const expanded=await readData('https://market-note-ls-api.kby0991.workers.dev/api/sector-close-expanded?date='+date);
+   if(expanded?.date!==date||!['verified','partial'].includes(expanded.status))throw Error('EXPANDED_CLOSE_NOT_READY');
+   snapshot=expanded;
+  }
   if(!snapshot)throw Error('LS_SAME_DAY_SNAPSHOT_MISSING');
   const curated=JSON.parse(readFileSync(path('src/data/stock-map.json'),'utf8'));
   const reviewed=JSON.parse(readFileSync(path('src/data/stock-sector-reviews.json'),'utf8'));
@@ -153,7 +159,7 @@ export async function main({date=reviewTargetDate(),readData=checkedFetch,readNe
   const catalog=applySharedSectorEdits([...entries.values()],shared.entries);
   let google=[];
   try{google=parseNews(await readNews(reviewNewsUrl(date),'text'),date);}catch{console.log('GOOGLE_SECTOR_NEWS_UNAVAILABLE');}
-  const candidates=selectLeaders(snapshot,catalog,{coRise:true,limit:20});
+  const candidates=snapshot.catalog?expandedLeaders(snapshot,{limit:20}):selectLeaders(snapshot,catalog,{coRise:true,limit:20});
   const queries=[...candidates.map(g=>g.name),...candidates.slice(0,10).map(g=>g.stocks.slice().sort((a,b)=>b.changePct-a.changePct||b.turnoverKRW-a.turnoverKRW)[0].name)];
   const naver=await readNaver(date,queries);
   console.log('NAVER_SECTOR_NEWS status='+naver.status+' count='+naver.items.length);
