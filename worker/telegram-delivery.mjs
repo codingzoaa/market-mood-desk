@@ -62,8 +62,8 @@ export function sectorGroups(snapshot){
  return [...groups].map(([sector,map])=>{
   const stocks=[...map.values()],gainers=stocks.filter(s=>s.changePct>0);
   return {sector,stocks,gainers:gainers.length,avg:stocks.reduce((a,s)=>a+s.changePct,0)/stocks.length,turnover:stocks.reduce((a,s)=>a+s.turnoverKRW,0)};
- }).filter(x=>x.stocks.length>=2&&x.gainers>=2&&x.avg>0)
- .sort((a,b)=>b.avg-a.avg||b.turnover-a.turnover).slice(0,5);
+ }).filter(x=>x.stocks.length>=2&&x.gainers>=2&&x.avg>0&&x.gainers/x.stocks.length>=0.6)
+ .sort((a,b)=>b.avg-a.avg||b.gainers/b.stocks.length-a.gainers/a.stocks.length||b.turnover-a.turnover||a.sector.localeCompare(b.sector)).slice(0,5);
 }
 const extract=(text,key)=>{const match=text.match(new RegExp('<'+key+'(?:\\s[^>]*)?>([\\s\\S]*?)<\\/'+key+'>','i'));return match?match[1].replace(/<!\[CDATA\[|\]\]>/g,'').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').trim():'';};
 const newsSource=/^(연합뉴스|뉴시스|뉴스핌|이데일리|한국경제|매일경제|서울경제|아시아경제|머니투데이|조선비즈|전자신문|파이낸셜뉴스)$/;
@@ -78,7 +78,7 @@ export function formatSector(date,snapshot,news){
  assert(snapshot.stocks?.length>=10,'SECTOR_STOCKS_MISSING');
  assert(news.length>0,'SECTOR_NEWS_MISSING');
  const groups=sectorGroups(snapshot);
- const parts=[date+' 강세·이슈 섹터 브리핑','','1. 강세 섹터 (LS 거래대금 상위 표본 기준)'];
+ const parts=[date+' 강세·이슈 섹터 브리핑','','1. 강세 섹터 (평균 등락률 우선 · LS 표본)'];
  if(!groups.length)parts.push('동반 상승으로 확인된 섹터 없음');
  groups.forEach((g,i)=>{
   const leaders=[...g.stocks].sort((a,b)=>b.changePct-a.changePct).slice(0,3);
