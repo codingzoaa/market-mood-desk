@@ -8,8 +8,16 @@ const key=date=>'sector-close-expanded:v1:'+date;
 const validCode=s=>/^\d{6}$/.test(s||'');
 const excluded=s=>/^(?:KODEX|TIGER|ACE|RISE|PLUS|SOL|HANARO|KOSEF|ARIRANG|KBSTAR|KINDEX|TIMEFOLIO|ETF|ETN)/i.test(s||'');
 const canonical=s=>String(s||'').replace(/\s/g,'').toLowerCase();
+// Supplemental, source-linked business classifications used only for the close-sector universe.
+// Keep them separate from the general stock map and never backdate them.
+const supplemental=[
+ {symbol:'250060',name:'모비스',market:'KOSDAQ',sector:'핵융합',subSector:'핵융합',themes:['핵융합','초전도'],source:'https://samara.kr/disclosure/20261006000433'},
+ {symbol:'294630',name:'서남',market:'KOSDAQ',sector:'첨단소재',subSector:'초전도',themes:['초전도','핵융합'],source:'https://stock.vuedot.co.kr/themes/kr/superconductor'},
+ {symbol:'007610',name:'선도전기',market:'KOSPI',sector:'전력기기',subSector:'수배전반',themes:['전력망'],source:'https://samara.kr/disclosure/20260930000542'},
+ {symbol:'006340',name:'대원전선',market:'KOSPI',sector:'전력기기',subSector:'전선',themes:['전선','전력망'],source:'https://www.mt.co.kr/search/stock/news?keyword=006340'}
+].map(x=>({...x,updatedAt:'2026-12-02'}));
 export function sectorCatalog(registry,date){
- const entries=new Map([...curated,...(registry?.entries||[]).filter(x=>x.verification?.status==='verified'&&!x.reviewRequired)].filter(x=>validCode(x.symbol)&&['KOSPI','KOSDAQ'].includes(x.market)&&!excluded(x.name)&&(!x.updatedAt||x.updatedAt<=date)&&!(/분류 대기|미분류|검토/.test(x.sector||''))).map(x=>[x.symbol,x]));
+ const entries=new Map([...curated,...(registry?.entries||[]).filter(x=>x.verification?.status==='verified'&&!x.reviewRequired),...supplemental].filter(x=>validCode(x.symbol)&&['KOSPI','KOSDAQ'].includes(x.market)&&!excluded(x.name)&&(!x.updatedAt||x.updatedAt<=date)&&!(/분류 대기|미분류|검토/.test(x.sector||''))).map(x=>[x.symbol,x]));
  return [...entries.values()];
 }
 export async function collectGainers(request,wait=pause){
