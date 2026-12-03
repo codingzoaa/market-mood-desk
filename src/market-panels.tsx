@@ -1,7 +1,7 @@
 import MarketIndicators from './market-indicators';
 import InfoDisclosure from './info-disclosure';
 import FlowChart from './flow-chart';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {Snapshot} from './market';
 import {heatColor,tileLayout,type Board,type Flow,type IndexDetail} from './market-details';
 const n=(v:number|undefined,d=0)=>v===undefined?'—':v.toLocaleString('ko-KR',{maximumFractionDigits:d});
@@ -19,11 +19,11 @@ export function FlowRows({flow,financial=false,scale,compact=false}:{flow?:Flow;
  const max=scale||Math.max(1,...names.map(([k])=>Math.abs(flow?.[k]||0)));
  return <div className={'flow-rows '+(compact?'compact':'')}>{names.map(([key,label])=>{const v=flow?.[key] as number|undefined;return <div className="flow-row" key={key}><span>{label}</span><div className="flow-track" aria-hidden="true"><i className="flow-zero"/>{v!==undefined&&<b className={v>=0?'flow-buy':'flow-sell'} style={{left:(v>=0?50:50-Math.min(Math.abs(v)/max,1)*50)+'%',width:Math.min(Math.abs(v)/max,1)*50+'%'}}/>}</div><strong className={v===undefined?'muted':v>0?'flow-positive':v<0?'flow-negative':''}>{sign(v)}</strong></div>;})}</div>;
 }
-export function MarketCards({snap,onHeatmap,onFlows}:{snap?:Snapshot;onHeatmap:(board:Board)=>void;onFlows:()=>void}){
+export function MarketCards({snap,onHeatmap,onFlows,aside}:{aside?:ReactNode;snap?:Snapshot;onHeatmap:(board:Board)=>void;onFlows:()=>void}){
  const details=snap?.details,f=details?.flows,integrated=details?.flowsIntegrated?.status==='verified'?details.flowsIntegrated:null;
  const cash=integrated?.segments||f?.segments;
  const spot=cash?{foreign:cash.KOSPI.foreign+cash.KOSDAQ.foreign,institution:cash.KOSPI.institution+cash.KOSDAQ.institution,individual:cash.KOSPI.individual+cash.KOSDAQ.individual,financial:0}:undefined;
- return <section className="market-summary" aria-label="시장 지표와 현물 수급"><MarketIndicators snap={snap} onHeatmap={onHeatmap}/><div className="today-flow-card"><button className="today-card" onClick={onFlows} aria-label="오늘의 시장 투자자별 매매동향 열기"><div className="today-title"><strong><i/>오늘의 시장</strong><span>현물 수급 ↗</span></div><div className="today-subtitle">{integrated?"KRX+NXT 통합 · 잠정":"KRX 기준 · 통합 미검증"} · 코스피+코스닥 · 억원</div><FlowRows flow={spot} compact/><div className="card-timestamp">{time(integrated?.asOf||f?.asOf)}</div></button><FlowChart details={details}/></div></section>;
+ return <section className="market-summary" aria-label="시장 지표와 현물 수급"><MarketIndicators snap={snap} onHeatmap={onHeatmap}/><div className="today-flow-card"><button className="today-card" onClick={onFlows} aria-label="오늘의 시장 투자자별 매매동향 열기"><div className="today-title"><strong><i/>오늘의 시장</strong><span>현물 수급 ↗</span></div><div className="today-subtitle">{integrated?"KRX+NXT 통합 · 잠정":"KRX 기준 · 통합 미검증"} · 코스피+코스닥 · 억원</div><FlowRows flow={spot} compact/><div className="card-timestamp">{time(integrated?.asOf||f?.asOf)}</div></button><FlowChart details={details}/></div>{aside&&<div className="market-side-summary">{aside}</div>}</section>;
 }
 export function InvestorPanel({snap}:{snap?:Snapshot}){
  const f=snap?.details?.flows,integrated=snap?.details?.flowsIntegrated?.status==='verified'?snap.details.flowsIntegrated:null;

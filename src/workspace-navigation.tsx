@@ -16,10 +16,10 @@ export function workspaceRoute(path:string){
  if(key==='data')return {path:key,label:'데이터 관리',view:'data' as WorkspaceView,group:null};
  return {...workspaceGroups[0].items[0],group:'market'};
 }
-export default function WorkspaceNavigation({path,onNavigate}:{path:string;onNavigate:(path:string)=>void}){
+export default function WorkspaceNavigation({path,onNavigate,layout='mobile'}:{path:string;onNavigate:(path:string)=>void;layout?:'mobile'|'desktop'}){
  const current=workspaceRoute(path),group=workspaceGroups.find(g=>g.key===current.group)||workspaceGroups[0];
- return <>
+ return <div className={`workspace-navigation ${layout}-navigation`}>
   <nav className="workspace-nav workspace-groups" aria-label="주요 메뉴">{workspaceGroups.map(g=><a key={g.key} href={'#'+g.items[0].path} className={g.key===current.group?'active':''} aria-current={g.key===current.group?'true':undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(g.items[0].path);}}>{g.label}</a>)}</nav>
   <nav className="workspace-subnav" aria-label={group.label+' 세부 메뉴'}>{group.items.map(item=><a key={item.path} href={'#'+item.path} className={current.path===item.path?'active':''} aria-current={current.path===item.path?'page':undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(item.path);}}>{item.label}</a>)}</nav>
- </>;
+ </div>;
 }

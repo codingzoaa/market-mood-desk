@@ -1,0 +1,45 @@
+/* One set of routes and data, with navigation and density suited to each screen. */
+.app-shell.desktop-workspace{width:100%;max-width:none;margin:0;min-height:100dvh;padding-top:76px;background:#f6f8f7}
+.desktop-workspace .site-header{position:static}
+.desktop-workspace .topbar{position:fixed;inset:0 0 auto;height:76px;z-index:45;padding:0 28px;background:#fff;border-bottom:1px solid #e1e7e3;gap:24px}
+.desktop-workspace .brand{flex-shrink:0}
+.desktop-workspace .header-date{margin-left:auto}
+.desktop-workspace .workspace-navigation{position:fixed;left:0;top:76px;bottom:0;width:208px;padding:24px 14px;background:#fff;border-right:1px solid #e1e7e3;overflow-y:auto;z-index:40}
+.desktop-workspace .workspace-nav.workspace-groups{position:static;display:grid;grid-template-columns:1fr;width:100%;height:auto;padding:0;gap:6px;border:0;background:transparent;box-shadow:none}
+.desktop-workspace .workspace-groups a{display:flex;align-items:center;justify-content:flex-start;min-height:44px;padding:10px 16px;border:0;border-radius:8px;text-align:left;font-size:15px}
+.desktop-workspace .workspace-groups a.active{background:#e9f3ee;color:#14533b;font-weight:750}
+.desktop-workspace .workspace-subnav{display:grid;grid-template-columns:1fr;margin-top:24px;padding:18px 0 0;border-top:1px solid #e1e7e3;gap:6px;min-width:0;background:transparent}
+.desktop-workspace .workspace-subnav a{display:flex;align-items:center;min-height:42px;padding:10px 12px;white-space:normal;border:0;border-radius:7px;font-size:13px}
+.desktop-workspace .workspace-subnav a.active{background:#173c32;color:white}
+.desktop-workspace main{width:auto;max-width:1900px;margin:0 0 0 208px;padding:24px 28px 40px;min-width:0}
+.desktop-workspace .page-heading{margin:0 0 18px}
+.desktop-workspace .page-heading h1{font-size:24px;margin:0}
+.desktop-workspace .page-heading .eyebrow,.desktop-workspace .page-heading p{display:none}
+.desktop-workspace .panel{min-width:0;border-radius:12px;padding:20px;margin-bottom:20px}
+.desktop-workspace .indicator-heading h1{font-size:13px;font-weight:600;margin:0}
+.desktop-workspace .market-summary{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(290px,1fr);gap:20px;align-items:start;margin-bottom:20px}
+.desktop-workspace .market-indicators{grid-column:1/-1;min-width:0}
+.desktop-workspace .market-indicator-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.desktop-workspace .today-flow-card,.desktop-workspace .market-side-summary{min-width:0;margin:0}
+.desktop-workspace .market-side-summary>.panel{margin:0}
+.desktop-workspace .signal-workspace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.desktop-workspace .signal-workspace>*{min-width:0;margin:0}
+.desktop-workspace .table-scroll{max-width:100%;overflow:auto}
+.desktop-workspace table{font-size:13px}
+.desktop-workspace .turnover-row,.desktop-workspace .turnover-columns{display:grid;grid-template-columns:30px minmax(160px,1fr) 110px 90px 110px 40px;gap:14px;align-items:center}
+.desktop-workspace .turnover-metrics{display:contents}
+.desktop-workspace .turnover-mobile-label{display:none}
+.desktop-workspace .turnover-price,.desktop-workspace .turnover-change,.desktop-workspace .turnover-amount{text-align:right}
+.desktop-workspace :is(.rotation-panel,.vwma-scanner,.broker-panel){scroll-margin-top:100px}
+@media(min-width:1400px){.desktop-workspace .market-indicator-grid{grid-template-columns:repeat(8,minmax(0,1fr))}}
+/* Touch navigation and single-column reading remain available on phones/tablets. */
+.app-shell.mobile-workspace{max-width:860px!important;margin:0 auto}
+.mobile-workspace .workspace-navigation{min-width:0}
+.mobile-workspace .workspace-groups{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.mobile-workspace .workspace-subnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.mobile-workspace .workspace-subnav a{min-height:44px;display:flex;align-items:center;justify-content:center;white-space:normal;text-align:center}
+.mobile-workspace .signal-workspace{display:grid;grid-template-columns:minmax(0,1fr)}
+.mobile-workspace main,.mobile-workspace .panel{min-width:0}
+.mobile-workspace :is(button,select,input){scroll-margin-top:210px}
+@media(min-width:761px) and (max-width:1023px){.mobile-workspace .topbar{padding:12px 18px;gap:12px}.mobile-workspace main{padding:20px}.mobile-workspace .market-indicator-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.mobile-workspace .workspace-groups a{min-height:44px}}
+@media(max-width:480px){.mobile-workspace .topbar{column-gap:8px}.mobile-workspace .panel{padding:14px}.mobile-workspace main{padding-left:12px;padding-right:12px}.mobile-workspace .workspace-subnav{padding:8px 12px}.mobile-workspace .market-indicator-card{min-width:0}.mobile-workspace .day-leaders li{column-gap:8px}}
