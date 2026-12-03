@@ -1,0 +1,24 @@
+name: Refresh global market indicators
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/market-indicator-refresh.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify complementary public market quote responses
+        run: |
+          node --input-type=module <<'JS'
+          for(const symbol of ['^IXIC','^TNX','NQ=F']){
+            const r=await fetch('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?interval=5m&range=1d',{redirect:'error',signal:AbortSignal.timeout(20000)});const d=await r.json().catch(()=>null),q=d?.chart?.result?.[0];
+            console.log('GLOBAL_QUOTE_PROBE '+JSON.stringify({symbol,http:r.status,error:d?.chart?.error,meta:q?.meta,samples:q?.timestamp?.length,latest:q?.indicators?.quote?.[0]?.close?.slice(-3)}));if(!r.ok||!q?.meta)throw Error('PUBLIC_MARKET_QUOTE_'+r.status);
+          }
+          JS
