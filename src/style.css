@@ -361,3 +361,16 @@ html{scroll-padding-top:68px}body{background:#f3f6f3}.app-shell.mobile-workspace
 .vwma-stock-meta{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13px;font-variant-numeric:tabular-nums}
 .vwma-stock-meta .vwma-change{font-weight:600;white-space:nowrap}
 @media(max-width:760px){.vwma-table .vwma-pattern{grid-column:1/-1}.vwma-table .vwma-stock-meta span{padding:0!important;font-size:14px}}
+
+/* Independent leadership workspace */
+.leadership-page{display:grid;gap:16px;min-width:0}
+.leadership-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0}
+.leadership-kpis>div{border:1px solid #dce4de;border-radius:8px;padding:12px;display:grid;gap:5px}
+.leadership-kpis strong{font-size:1.35rem}.leadership-kpis small,.leadership-table small{display:block;opacity:.72}
+.leadership-controls{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.leadership-controls select,.leadership-controls input{font:inherit;padding:7px 10px;border:1px solid #bfcfc4;border-radius:6px;background:transparent;color:inherit;max-width:100%}
+.leadership-table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.86rem}
+.leadership-table td,.leadership-table th{padding:10px 8px;text-align:right;border-bottom:1px solid rgba(120,140,125,.18)}
+.leadership-table td:nth-child(-n+3),.leadership-table th:nth-child(-n+3){text-align:left}
+.leadership-reason{padding:12px 0;border-bottom:1px solid rgba(120,140,125,.22)}.leadership-reason p{margin:6px 0}.leadership-reason a{display:block;margin-top:5px;overflow-wrap:anywhere}
+@media(max-width:650px){.leadership-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
