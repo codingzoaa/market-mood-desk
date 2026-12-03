@@ -14,6 +14,7 @@ export function observationChanges(previous,current){
  const old=new Map(previous.leaders.map((s,i)=>[s.symbol,{...s,rank:i+1}]));const priorSectors=new Map(previous.sectors.map(s=>[s.name,s]));
  return {from:previous.asOf,to:current.asOf,minutes:Math.round((stamp(current.asOf)-stamp(previous.asOf))/60000),stocks:current.leaders.map((s,i)=>{const p=old.get(s.symbol);return {...s,rank:i+1,previousRank:p?.rank??null,rankChange:p?p.rank-i-1:null,turnoverDelta:p&&s.turnoverKRW>=p.turnoverKRW?s.turnoverKRW-p.turnoverKRW:null};}).filter(s=>s.previousRank===null||s.rankChange!==0||s.turnoverDelta>0),sectors:current.sectors.map(s=>({...s,previousRank:priorSectors.get(s.name)?.rank??null})).filter(s=>s.rank!==s.previousRank)};
 }
+export const marketNewsRelevant=row=>/증시|코스피|코스닥|주가|증권|상장|공시|실적|반도체|엔비디아|하이닉스|삼성전자|테슬라|알리바바|텐센트|샤오미|뉴욕|월가|금리|국채|채권|인플레이션|환율|데이터센터|전력|방산|배터리|로봇|수주.{0,15}계약|공급계약|ETF|FOMC|CPI|PPI|고용보고서|나스닥|S&P|다우|관세|원유|LNG운반선|AI주/i.test(row?.headline||'');
 const headlineText=s=>String(s||'').replace(/&(?:amp;)?quot;/g,'\"').replace(/&(?:amp;)?apos;|&#39;|&#x27;/g,"'").replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/<[^>]*>/g,'').trim();
 const tokens=s=>new Set(s.toLowerCase().replace(/\[[^\]]*\]/g,' ').replace(/[^a-z0-9가-힣]+/g,' ').split(' ').filter(t=>t.length>1));
 const similarity=(a,b)=>{const x=tokens(a),y=tokens(b);const intersection=[...x].filter(t=>y.has(t)).length;return intersection/(x.size+y.size-intersection||1);};
@@ -22,7 +23,7 @@ export function groupBriefingNews(rows,{date,cutoff,registry=[]}={}){
  const end=stamp(cutoff||date+'T23:59:59+09:00'),start=end-4*86400000,groups=[];
  for(const raw of [...rows].filter(Boolean).sort((a,b)=>stamp(b.published)-stamp(a.published))){
   const row={...raw,headline:headlineText(raw.headline)};
-  if(!row||typeof row.headline!=='string'||row.headline.length<9||row.headline.length>240||!safeLink(row.link)||!stamp(row.published)||stamp(row.published)>end||stamp(row.published)<start)continue;
+  if(!marketNewsRelevant(row)||!row||typeof row.headline!=='string'||row.headline.length<9||row.headline.length>240||!safeLink(row.link)||!stamp(row.published)||stamp(row.published)>end||stamp(row.published)<start)continue;
   const old=groups.find(g=>g.articles.some(n=>n.link===row.link||similarity(n.headline,row.headline)>=.55));if(old){if(!old.articles.some(n=>n.link===row.link))old.articles.push(row);if(stamp(row.published)<stamp(old.firstPublished))old.firstPublished=row.published;continue;}
   const text=row.headline+' '+(row.description||''),matched=registry.filter(s=>s.name?.length>=2&&text.toLowerCase().includes(s.name.toLowerCase()));
   groups.push({id:row.link,title:row.headline,theme:matched[0]?.sector||themes.find(([,re])=>re.test(text))?.[0]||'시장·기업',firstPublished:row.published,articles:[row],related:matched.slice(0,5).map(s=>({symbol:s.symbol,name:s.name,sector:s.sector})),materialStatus:'재료 구분 보류'});
