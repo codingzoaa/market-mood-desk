@@ -1,0 +1,22 @@
+import fs from 'node:fs';
+import {parseNaverNews,mergeSectorNews} from '../shared/naver-news.mjs';
+import {briefingDay,parseBlsCalendar} from '../shared/market-briefing.mjs';
+import {briefingSignature} from '../worker/market-briefing.mjs';
+const now=new Date(),date=briefingDay(now),yesterday=briefingDay(+now-86400000),seed=JSON.parse(fs.readFileSync('src/data/market-events.json','utf8'));
+const sourceStatus={news:'delayed',events:'delayed'},rows=[];let successful=0;
+const id=String(process.env.NAVER_CLIENT_ID||'').trim(),secret=String(process.env.NAVER_CLIENT_SECRET||'').trim();
+if(id&&secret){for(const query of ['특징주','수주','뉴욕증시','증시']){try{const url=new URL('https://openapi.naver.com/v1/search/news.xml');url.searchParams.set('query',query);url.searchParams.set('display','100');url.searchParams.set('sort','date');const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000),headers:{'X-Naver-Client-Id':id,'X-Naver-Client-Secret':secret}});if(!r.ok)continue;const xml=await r.text();for(let back=0;back<4;back++)rows.push(...parseNaverNews(xml,briefingDay(+now-back*86400000)));successful++;}catch{/* Preserve last verified feed; never log credentials or responses. */}}}
+if(successful)sourceStatus.news='ready';
+let events=[...seed.events];
+try{const r=await fetch('https://www.bls.gov/schedule/news_release/bls.ics',{redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('BLS_HTTP');const parsed=parseBlsCalendar(await r.text());if(!parsed.length)throw Error('BLS_EMPTY');events=[...parsed,...events.filter(e=>!e.id.startsWith('bls-'))];sourceStatus.events='ready';}catch{/* Official verified seed events remain dated and expire from the interface. */}
+const retrievedAt=new Date().toISOString(),news=mergeSectorNews(rows).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)).slice(0,80);
+// Preserve early headlines across refreshes so an afternoon update cannot erase the morning brief.
+let prior;try{const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/api/market-briefing?date='+date,{signal:AbortSignal.timeout(12000)});if(r.ok)prior=await r.json();}catch{}
+const morning=[...news,...(prior?.news||[])].filter(n=>Date.parse(n.published)<=Date.parse(date+'T09:00:00+09:00')).slice(0,35);
+const merged=mergeSectorNews(morning,news).slice(0,80);if(sourceStatus.events!=='ready'&&events.some(e=>Date.parse(e.at)>=+now))sourceStatus.events='ready';
+const body=JSON.stringify({schemaVersion:1,date,retrievedAt,news:merged,events:events.filter(e=>Date.parse(e.at)>=+now-86400000&&Date.parse(e.at)<=+now+45*86400000).slice(0,100),sourceStatus});
+const token=String(process.env.TELEGRAM_BOT_TOKEN||'').trim();if(!token)throw Error('BRIEFING_SIGNING_KEY_MISSING');let stored=false;
+for(let attempt=0;attempt<18;attempt++){const time=String(Date.now()),nonce=crypto.randomUUID(),signature=await briefingSignature(token,time,nonce,body);const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/internal/market-briefing',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','X-Market-Time':time,'X-Market-Nonce':nonce,'X-Market-Signature':signature},body});if(r.ok){console.log('MARKET_BRIEFING_STORED '+JSON.stringify(await r.json()));stored=true;break;}if(![404,405,503].includes(r.status))throw Error('BRIEFING_STORE_'+r.status);await new Promise(r=>setTimeout(r,5000));}
+if(!stored)throw Error('BRIEFING_NOT_DEPLOYED');
+const check=await fetch('https://market-note-ls-api.kby0991.workers.dev/api/market-briefing?date='+date,{signal:AbortSignal.timeout(15000)});const verified=await check.json();if(!check.ok||verified.date!==date||verified.schemaVersion!==1)throw Error('BRIEFING_READBACK');console.log('MARKET_BRIEFING_VERIFIED '+JSON.stringify({date,news:verified.news.length,events:verified.events.length,sourceStatus,telegramSent:false}));
+if(!successful)throw Error('NAVER_NEWS_UNAVAILABLE_LAST_VERIFIED_RETAINED');

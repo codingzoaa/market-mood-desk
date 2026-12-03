@@ -1,3 +1,4 @@
+import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
 import {readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
 import {deliverVwmaScheduled,handleVwmaRelay} from './vwma-relay.mjs';
@@ -82,6 +83,7 @@ export async function collect(env){
   const registry=await readStockRegistry(env).catch(()=>({entries:[]}));
   const snapshot=attachStockSectors({date:end.date,asOf,source:'LS증권 KRX · 시장별 거래대금 최대100개 수집 · 섹터맵 분류 연결',stocks,etfs,metrics,note:''},registry);
   await env.DB.batch([env.DB.prepare('INSERT INTO snapshots(date,payload,updated_at) VALUES(?,?,?) ON CONFLICT(date) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind(snapshot.date,JSON.stringify(snapshot),new Date().toISOString()),env.DB.prepare("DELETE FROM snapshots WHERE date < date('now','-365 day')")]);
+  try{await persistBriefingObservation(env,snapshot);}catch{/* Briefing failure never interrupts quote collection. */}
   await state(env,'sync',{checkedAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),error:null,message:'LS증권 KRX · 5분 수집 · 16:10까지 수집 · 시장별 최대100개'});
   // Non-destructive LS top-100 registry enrichment. Failed classification never rolls back verified quotes.
   try{await syncStockRegistry(env,snapshot,requestTR,wait);}catch{/* Retain source snapshot and retry on next collector cycle. */}
@@ -111,6 +113,7 @@ export function closingPoints(rows,now=new Date()){
 }
 export default {
  async fetch(request,env,ctx){
+  if(new URL(request.url).pathname==='/internal/market-briefing')return handleMarketBriefing(request,env);
   if(new URL(request.url).pathname==='/internal/market-indicators')return handleMarketIndicators(request,env);
   if(new URL(request.url).pathname==='/internal/vwma-delivery')return handleVwmaRelay(request,env);
   if(new URL(request.url).pathname==='/internal/vwma-bootstrap')return handleVwmaBootstrap(request,env);
@@ -126,6 +129,7 @@ export default {
   const path=new URL(request.url).pathname;
   if(path==='/api/session-recovery-status'){const date=new URL(request.url).searchParams.get('date');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{date,status:'not_attempted'});}
   if(path==='/api/intraday-backfill-status'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('previous-intraday-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{checkedOn:date,status:'NOT_ATTEMPTED'});}
+  if(path==='/api/market-briefing'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketBriefing(env,date));}catch{return reply({error:'BRIEFING_UNAVAILABLE'},503);}}
   if(path==='/api/market-indicators'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketIndicators(env,date));}catch{return reply({error:'MARKET_FEED_UNAVAILABLE'},503);}}
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
   if(path==='/api/vwma-scanner'){try{return reply({...await readVwmaScanner(env),alerts:await readVwmaAlertStatus(env)});}catch{return reply({error:'SCANNER_STORAGE_UNAVAILABLE'},503);}}
