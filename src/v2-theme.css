@@ -172,3 +172,16 @@ html[data-theme=dark] .marketnote-v2 .btn:not(.primary){background:var(--v2-pape
 html[data-theme=dark] .marketnote-v2 .provenance span{color:var(--v2-muted)}
 .marketnote-v2 .v2-extra-indicators{margin:14px 0 4px}
 .marketnote-v2 .market-indicators>.info-disclosure>summary{font-size:13px;color:var(--v2-muted);padding:10px 0}
+/* A filtered sticky ancestor traps fixed-position descendants; keep the mobile bar viewport anchored. */
+.marketnote-v2 .site-header{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+@media(max-width:1023px){
+ .marketnote-v2.mobile-workspace .workspace-subnav{flex-direction:row}
+ .marketnote-v2.mobile-workspace .briefing-news-preview{font-size:15px;font-weight:600}
+ .marketnote-v2.mobile-workspace .briefing-news-preview>b{font-size:14px;font-weight:750}
+ .marketnote-v2.mobile-workspace .briefing-headline{font-size:16px;font-weight:600}
+ .marketnote-v2.mobile-workspace .briefing-stock-link{font-size:15px;font-weight:600}
+ .marketnote-v2.mobile-workspace .briefing-events li{font-size:15px}
+ .marketnote-v2.mobile-workspace .briefing-fold>summary strong{font-size:17px}
+ .marketnote-v2.mobile-workspace .briefing-fold-description{font-size:13px}
+}
+@media(max-width:480px){.v2-header-tools select{width:70px;max-width:70px}}
