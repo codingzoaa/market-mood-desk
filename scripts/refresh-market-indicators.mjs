@@ -16,7 +16,7 @@ const body=JSON.stringify({schemaVersion:1,observationDate,retrievedAt,rows});le
 for(let attempt=0;attempt<20;attempt++){
  const time=String(Date.now()),nonce=crypto.randomUUID(),signature=await marketIndicatorSignature(secret,time,nonce,body);
  const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/internal/market-indicators',{method:'POST',headers:{'Content-Type':'application/json','X-Market-Time':time,'X-Market-Nonce':nonce,'X-Market-Signature':signature},body,redirect:'error',signal:AbortSignal.timeout(20000)});
- const d=await r.json().catch(()=>({}));if(r.ok){console.log('MARKET_INDICATOR_STORED '+JSON.stringify(d));accepted=true;break;}if(![404,503].includes(r.status))throw Error('MARKET_STORE_'+r.status+'_'+(d.error||'FAILED'));await new Promise(r=>setTimeout(r,5000));
+ const d=await r.json().catch(()=>({}));if(r.ok){console.log('MARKET_INDICATOR_STORED '+JSON.stringify(d));accepted=true;break;}if(![404,405,503].includes(r.status))throw Error('MARKET_STORE_'+r.status+'_'+(d.error||'FAILED'));await new Promise(r=>setTimeout(r,5000));
 }
 if(!accepted)throw Error('MARKET_FEED_NOT_DEPLOYED');if(!rows.length)throw Error('ALL_MARKET_SOURCES_UNAVAILABLE');
 const check=await fetch('https://market-note-ls-api.kby0991.workers.dev/api/market-indicators?date='+observationDate,{redirect:'error',signal:AbortSignal.timeout(15000)});const verified=await check.json();
