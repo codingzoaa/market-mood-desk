@@ -14,12 +14,14 @@ export function observationChanges(previous,current){
  const old=new Map(previous.leaders.map((s,i)=>[s.symbol,{...s,rank:i+1}]));const priorSectors=new Map(previous.sectors.map(s=>[s.name,s]));
  return {from:previous.asOf,to:current.asOf,minutes:Math.round((stamp(current.asOf)-stamp(previous.asOf))/60000),stocks:current.leaders.map((s,i)=>{const p=old.get(s.symbol);return {...s,rank:i+1,previousRank:p?.rank??null,rankChange:p?p.rank-i-1:null,turnoverDelta:p&&s.turnoverKRW>=p.turnoverKRW?s.turnoverKRW-p.turnoverKRW:null};}).filter(s=>s.previousRank===null||s.rankChange!==0||s.turnoverDelta>0),sectors:current.sectors.map(s=>({...s,previousRank:priorSectors.get(s.name)?.rank??null})).filter(s=>s.rank!==s.previousRank)};
 }
+const headlineText=s=>String(s||'').replace(/&(?:amp;)?quot;/g,'\"').replace(/&(?:amp;)?apos;|&#39;|&#x27;/g,"'").replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/<[^>]*>/g,'').trim();
 const tokens=s=>new Set(s.toLowerCase().replace(/\[[^\]]*\]/g,' ').replace(/[^a-z0-9가-힣]+/g,' ').split(' ').filter(t=>t.length>1));
 const similarity=(a,b)=>{const x=tokens(a),y=tokens(b);const intersection=[...x].filter(t=>y.has(t)).length;return intersection/(x.size+y.size-intersection||1);};
 const themes=[['전력·에너지',/전력|전선|원전|에너지|태양광|ESS|LNG/i],['반도체',/반도체|HBM|메모리|엔비디아|하이닉스|삼성전자|MLCC/i],['AI·데이터센터',/인공지능|데이터센터|AI\b/i],['로봇',/로봇|휴머노이드/i],['방산',/방산|방위|미사일/i],['바이오',/바이오|임상|신약|제약/i],['정책·수급',/코스피|코스닥|증시|금리|관세|정책/i]];
 export function groupBriefingNews(rows,{date,cutoff,registry=[]}={}){
  const end=stamp(cutoff||date+'T23:59:59+09:00'),start=end-4*86400000,groups=[];
- for(const row of [...rows].sort((a,b)=>stamp(b.published)-stamp(a.published))){
+ for(const raw of [...rows].filter(Boolean).sort((a,b)=>stamp(b.published)-stamp(a.published))){
+  const row={...raw,headline:headlineText(raw.headline)};
   if(!row||typeof row.headline!=='string'||row.headline.length<9||row.headline.length>240||!safeLink(row.link)||!stamp(row.published)||stamp(row.published)>end||stamp(row.published)<start)continue;
   const old=groups.find(g=>g.articles.some(n=>n.link===row.link||similarity(n.headline,row.headline)>=.55));if(old){if(!old.articles.some(n=>n.link===row.link))old.articles.push(row);if(stamp(row.published)<stamp(old.firstPublished))old.firstPublished=row.published;continue;}
   const text=row.headline+' '+(row.description||''),matched=registry.filter(s=>s.name?.length>=2&&text.toLowerCase().includes(s.name.toLowerCase()));
