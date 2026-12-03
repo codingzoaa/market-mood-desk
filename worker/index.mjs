@@ -1,3 +1,4 @@
+import {readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
 import {deliverVwmaScheduled,handleVwmaRelay} from './vwma-relay.mjs';
 import {handleVwmaBootstrap} from './vwma-bootstrap.mjs';
@@ -110,6 +111,7 @@ export function closingPoints(rows,now=new Date()){
 }
 export default {
  async fetch(request,env,ctx){
+  if(new URL(request.url).pathname==='/internal/market-indicators')return handleMarketIndicators(request,env);
   if(new URL(request.url).pathname==='/internal/vwma-delivery')return handleVwmaRelay(request,env);
   if(new URL(request.url).pathname==='/internal/vwma-bootstrap')return handleVwmaBootstrap(request,env);
   if(new URL(request.url).pathname==='/internal/session-recovery')return handleSessionRecovery(request,env,{collect,enrichDetails,collectClosingFlows,recoverIntradayFlows,collectProgramFlow,safeCollectSectorEtfs,probeVenueFlows});
@@ -124,6 +126,7 @@ export default {
   const path=new URL(request.url).pathname;
   if(path==='/api/session-recovery-status'){const date=new URL(request.url).searchParams.get('date');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{date,status:'not_attempted'});}
   if(path==='/api/intraday-backfill-status'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('previous-intraday-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{checkedOn:date,status:'NOT_ATTEMPTED'});}
+  if(path==='/api/market-indicators'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketIndicators(env,date));}catch{return reply({error:'MARKET_FEED_UNAVAILABLE'},503);}}
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
   if(path==='/api/vwma-scanner'){try{return reply({...await readVwmaScanner(env),alerts:await readVwmaAlertStatus(env)});}catch{return reply({error:'SCANNER_STORAGE_UNAVAILABLE'},503);}}
   if(path==='/health')return reply({service:'market-note-ls',status:READY(env)?'configured':'setup_required'});
