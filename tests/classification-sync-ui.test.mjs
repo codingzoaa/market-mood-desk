@@ -26,7 +26,7 @@ test('only published common classifications propagate to all views; browser draf
   await navigate('stocks');assert.doesNotMatch(document.querySelector('.turnover-list').textContent,/검증용/);
   shared=[{...fixture,sector:'검증용 식품',subSector:'검증용 라면',themes:['수출 검증'],editedAt:'2026-11-16T11:00:00Z'}];
   await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(Desk)));
-  await navigate('sectors');assert.match(document.querySelector('.sector-items').textContent,/검증용 식품/);
+  await navigate('sectors');assert.match(document.querySelector('.v2-sector-ranks').textContent,/검증용 식품/);
   await navigate('stocks');assert.match(document.querySelector('.turnover-list').textContent,/검증용 식품.*검증용 라면.*수출 검증/);
   await navigate('calendar');if(document.querySelector('[aria-label="2026-11-16 장 마감 리뷰"]').getAttribute('aria-expanded')!=='true')await click(document.querySelector('[aria-label="2026-11-16 장 마감 리뷰"]'));assert.match(document.querySelector('.close-sector-list').textContent,/검증용 식품/);assert.match(document.querySelector('.calendar-classification').textContent,/검증용 라면.*수출 검증/);assert.match(document.querySelector('.close-sector-list').textContent,/삼양식품 \+6.20%/);
   await navigate('stockmap');await click(document.querySelector('[aria-label="삼양식품 분류 수정"]'));await click([...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='초안 삭제'));

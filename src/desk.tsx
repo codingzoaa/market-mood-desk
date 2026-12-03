@@ -1,3 +1,6 @@
+import WorkspaceTools from './v2-tools';
+import {MarketHero,OverviewStocks,SectorWorkspace,WatchlistWorkspace,EventsWorkspace} from './v2-workspaces';
+import FlowChart from './flow-chart';
 import MarketBriefing from './market-briefing';
 import useWorkspaceLayout from './use-workspace-layout';
 import WorkspaceNavigation,{workspaceRoute,type WorkspaceView} from './workspace-navigation';
@@ -28,7 +31,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Layers3, Database, ArrowUpRight, ChevronLeft, ChevronRight, Search, Star, Upload, Download, X, ShieldCheck, LockKeyhole, RefreshCw, ArrowRight, Check, Clock3, WifiOff } from 'lucide-react';
 import { dayKey, shiftDay, fourWeeks, gainers, turnoverLeaders, rankSectors, rotations, demoSnapshots, kodexEtfs, rankKodex, validateImport, parseCSV, type Snapshot, type Stock } from './market';
 type View=WorkspaceView;
-const views: {key:View;name:string;short?:string}[]=[{key:'overview',name:'국장'},{key:'sectors',name:'주도 섹터'},{key:'leaders',name:'주도주 분석'},{key:'stocks',name:'거래대금'},{key:'calendar',name:'강세 섹터 캘린더',short:'섹터 캘린더'},{key:'stockmap',name:'종목 섹터맵',short:'섹터맵'},{key:'signals',name:'시장 신호'},{key:'drawdown',name:'종목 낙폭 분석',short:'낙폭 분석'},{key:'strategy',name:'전략 분석'},{key:'account',name:'계좌 분석'}];
+const views: {key:View;name:string;short?:string}[]=[{key:'briefing',name:'시장 브리핑'},{key:'flows',name:'투자자 수급'},{key:'events',name:'통합 일정'},{key:'watchlist',name:'관심종목'},{key:'overview',name:'오늘의 시장'},{key:'sectors',name:'주도 섹터'},{key:'leaders',name:'주도주 분석'},{key:'stocks',name:'거래대금'},{key:'calendar',name:'강세 섹터 캘린더',short:'섹터 캘린더'},{key:'stockmap',name:'종목 섹터맵',short:'섹터맵'},{key:'signals',name:'시장 신호'},{key:'drawdown',name:'종목 낙폭 분석',short:'낙폭 분석'},{key:'strategy',name:'전략 분석'},{key:'account',name:'계좌 분석'}];
 const number=(v:number|null|undefined,d=0)=>v===undefined||v===null?'—':v.toLocaleString('ko-KR',{maximumFractionDigits:d});
 const money=(v:number)=>number(v/1e8,1)+'억';
 const pct=(v:number|null|undefined)=>v===undefined||v===null?'—':(v>0?'+':'')+number(v,2)+'%';
@@ -82,7 +85,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
  const lastDate=dates.at(-1);
  const Empty=({title='저장된 시세를 기다립니다.',description='평일 09:00–16:10에 5분마다 자동 수집합니다. 수집이 완료되면 자동으로 표시됩니다.'}:{title?:string;description?:string})=><div className="empty-state"><Database size={30}/><h3>{title}</h3><p>{description}</p></div>;
  function dayLeadersPanel(){return <section className="panel calendar-day-detail"><div className="section-title"><div><span className="eyebrow">SELECTED DAY</span><h2>{view==='overview'?'오늘의 주도주':selected.replaceAll('-','.')+'의 주도주'}</h2></div><span className="badge">{snap?stocks.length+'개 강세':'미등록'}</span></div>{snap?<><div className="day-sector-summary">{sectors.slice(0,3).map(s=><span key={s.name}>{s.name}<b>{pct(s.changePct)}</b></span>)}</div><ol className="day-leaders">{stocks.slice(0,5).map(s=><li key={s.symbol}><button onClick={()=>setDetail(s)}><strong>{s.name}</strong><small>{s.themes.join(' · ')||s.market}</small></button><span className="positive">{pct(s.changePct)}</span><b>{money(s.turnoverKRW)}</b></li>)}</ol>{!stocks.length&&<p className="footnote">이 날짜에 +4% 조건에 맞는 종목이 없습니다.</p>}</>:<Empty/>}</section>;}
- function metricsRow(){return <MarketCards briefing={<MarketBriefing date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>} aside={layout==='desktop'?dayLeadersPanel():undefined} snap={panelSnap} onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}} onFlows={()=>setExpanded('flows')}/>;}
+ function metricsRow(){return <MarketCards aside={layout==='desktop'?sectorPanel():undefined} snap={panelSnap} onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}} onFlows={()=>setExpanded('flows')}/>;}
  function etfPanels(){
   const pool=kodexEtfs(snap?.etfs);
   return <section className="etf-leaders" aria-label="KODEX ETF 상위 5개"><div className="etf-ranking-grid">{(['turnover','change'] as const).map(by=>{
@@ -97,16 +100,18 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
  function dataPage(){return <><OperationsPanel/><InfoDisclosure title="자동 수집 연결 안내" panel><Connection/></InfoDisclosure><div className="data-grid"><section className="panel upload-panel"><div className="upload-icon"><Upload size={24}/></div><span className="eyebrow">YOUR MARKET DATA</span><h2>나의 시장 기록을 시작하세요</h2><p>CSV·JSON 파일을 가져오면 주도섹터, 강세 종목과 캘린더를 함께 확인할 수 있습니다. 데이터는 이 브라우저에 저장됩니다.</p><button className="btn primary" onClick={()=>file.current?.click()}><Upload size={16}/>CSV · JSON 가져오기</button><div className="template-buttons"><button className="text-link" onClick={()=>DownloadFile('market-note-template.csv','\uFEFFdate,asOf,symbol,name,market,themes,price,changePct,turnoverKRW\r\n','text/csv;charset=utf-8')}>CSV 양식 <Download size={14}/></button><button className="text-link" onClick={()=>DownloadFile('market-note-example.json',JSON.stringify({schemaVersion:2,snapshots:[examples.at(-1)]},null,2))}>JSON 구조 예시 <Download size={14}/></button></div><p className="footnote">구조 예시의 모든 숫자는 가상입니다. 실제 수치·날짜·출처로 바꾼 뒤 업로드하세요.</p></section><section className="panel"><div className="section-title"><h2>나의 데이터 보관함</h2><span className="badge amber">{'5분 자동 수집'}</span></div><div className="connection-card"><Database size={20}/><div><strong>이 브라우저의 개인 기록</strong><p>관심종목 · 날짜별 메모 · 업로드한 시세</p></div></div><p className="connection-description">서버에서 수집한 국내 시세를 자동 표시합니다. 관심종목과 메모는 이 브라우저에 저장됩니다.</p><div className="security-note"><ShieldCheck size={19}/><span>LS 앱키와 시크릿은 서버에만 보관합니다. 메모·관심종목은 브라우저에 보관합니다. 브라우저 데이터를 지우기 전에 백업하세요.</span></div><div className="saved-summary"><span>저장한 데이터</span><strong>{snapshots.length}일 · {snapshots.reduce((n,s)=>n+s.stocks.length,0)}개 종목 기록</strong></div><button className="btn" disabled={!snapshots.length} onClick={()=>DownloadFile('market-note-backup-'+today+'.json',JSON.stringify({schemaVersion:2,snapshots,watchlist},null,2))}><Download size={16}/>데이터 백업</button></section></div><InfoDisclosure title="파일 형식 안내" panel><section className="panel data-guide"><div className="section-title"><h2>파일 입력 기준</h2></div><div className="table-scroll"><table><thead><tr><th>필드</th><th>내용</th><th>입력 예</th></tr></thead><tbody>{[['date','한국 거래일','YYYY-MM-DD'],['asOf','같은 날짜의 시세 기준 시각','YYYY-MM-DDT15:30:00+09:00'],['symbol · name','6자리 종목코드 · 종목명','000660 · SK하이닉스'],['market','시장 구분','KOSPI / KOSDAQ'],['themes','테마 · CSV는 |로 구분','반도체|반도체 장비'],['price · changePct','현재가(원) · 등락률(%)','실제 관측값'],['turnoverKRW','누적 거래대금 · 원 단위','1억원 = 100000000'],['metrics','시장 지표 · JSON 전용','kospi · kosdaq · nasdaqFutures · usdKrw · SOX · 금리'],['etfs','ETF 별도 배열 · JSON 전용','symbol · name · price · changePct · turnoverKRW']].map(r=><tr key={r[0]}>{r.map((c,i)=><td key={i}>{c}</td>)}</tr>)}</tbody></table></div><p className="footnote">가격은 숫자, 종목코드는 문자열입니다. CSV 인코딩은 UTF-8, JSON은 schemaVersion: 2를 사용하세요. 2MB·60일 이하, 날짜당 최대 3,000종목·2,000 ETF. ETF 종목코드는 6자리 영문·숫자를 지원합니다. ETF 순위는 수집한 KODEX 안에서만 계산하며 종목용 +4% 필터와 시장 필터를 적용하지 않습니다. 이미 저장된 날짜는 명시적으로 교체를 선택해야 합니다. 예시 공간은 실제 기록과 분리됩니다. 백업은 날짜별 데이터용이며 관심종목은 이 브라우저에 별도로 유지됩니다.</p></section></InfoDisclosure><section className="panel"><div className="section-title"><h2>저장한 날짜</h2><button className="text-link" onClick={()=>reload()}>다시 읽기 <RefreshCw size={14}/></button></div>{snapshots.length?<InfoDisclosure title="저장 날짜 목록"><div className="saved-dates">{snapshots.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(s=><button className="saved-date" key={s.date} onClick={()=>{mode(false);setSelected(s.date);go('calendar');}}><span>{s.date}</span><strong>{s.stocks.length}종목</strong><small>{s.source}</small><ArrowUpRight size={15}/></button>)}</div></InfoDisclosure>:<p className="muted">아직 실제 데이터를 저장하지 않았습니다.</p>}</section></>;}
  return <>
   <a className="skip" href="#main">본문 바로가기</a>
-  <div className={`app-shell ${layout}-workspace`} data-layout={layout} inert={expanded!==null}>
+  <div className={`app-shell marketnote-v2 ${layout}-workspace`} data-layout={layout} inert={expanded!==null}>
    <header className="site-header">
     <div className="topbar">
-     <a className="brand mobile-desk-brand" href="#overview" onClick={()=>go('overview')}><span className="brand-symbol">m</span><span>market<span className="brand-light">note</span></span></a>
-     {view!=='data'&&view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&<div className="header-date"><div className="date-control"><span>기준일</span><button className="icon-btn" aria-label="이전 저장일" disabled={!dates.some(d=>d<selected)} onClick={()=>setSelected(dates.filter(d=>d<selected).at(-1)!)}><ChevronLeft size={17}/></button><input type="date" aria-label="조회 기준일" value={selected} max={today} onChange={e=>{if(e.target.value){setSelected(e.target.value);if(e.target.value>end||e.target.value<shiftDay(end,-27))setEnd(e.target.value);}}}/><button className="icon-btn" aria-label="다음 저장일" disabled={!dates.some(d=>d>selected)} onClick={()=>setSelected(dates.find(d=>d>selected)!)}><ChevronRight size={17}/></button><button className="text-link" disabled={!lastDate} onClick={()=>{setSelected(lastDate!);setEnd(today);}}>최근</button></div></div>}
+     <a className="brand mobile-desk-brand" href="#overview" onClick={()=>go('overview')}><span className="brand-symbol">m</span><span>market<span className="brand-light">note</span></span></a><span className="v2-brand-caption">투자 관제실 / MARKET INTELLIGENCE</span>
+
      <div className="top-actions"><span className={'source-dot '+(demo?'demo':'')}/><span>{view==='account'?'LS 계좌':loading?'확인 중':demo?'예시':'KRX'}</span><button className="icon-btn" aria-label="저장 데이터 다시 읽기" disabled={loading} onClick={()=>view==='account'?window.dispatchEvent(new Event('market-note-account-refresh')):reload()}><RefreshCw size={16} className={loading?'spinning':''}/></button><button className={'icon-btn '+(view==='data'?'active':'')} aria-label="데이터 관리" onClick={()=>go('data')}><Database size={17}/></button></div>
+     <WorkspaceTools stocks={snap?.stocks||[]} registry={classification.registry} onStock={setDetail} onFindStock={symbol=>{setTopN(3000);setStockMode('all');setTheme('ALL');setSearch(symbol);navigate('stocks');}} onSector={sector=>{setTopN(3000);setStockMode('all');setTheme(sector);setSearch('');navigate('stocks');}} onNavigate={navigate} feed={feed} demo={demo}/>
     </div>
     <WorkspaceNavigation layout={layout} path={navPath} onNavigate={navigate}/>
    </header>
-   <main id="main" data-workspace={view}>
+   <main id="main" data-workspace={view} tabIndex={-1}>
+    <div className="v2-workspace-heading"><div><h1>{views.find(v=>v.key===view)?.name||'데이터 관리'}</h1><p>{view==='overview'?'시장 환경과 자금 흐름을 한눈에':routeInfo.label}</p></div><div className="v2-heading-controls">{view!=='data'&&view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&<div className="header-date"><div className="date-control"><span>기준일</span><button className="icon-btn" aria-label="이전 저장일" disabled={!dates.some(d=>d<selected)} onClick={()=>setSelected(dates.filter(d=>d<selected).at(-1)!)}><ChevronLeft size={17}/></button><input type="date" aria-label="조회 기준일" value={selected} max={today} onChange={e=>{if(e.target.value){setSelected(e.target.value);if(e.target.value>end||e.target.value<shiftDay(end,-27))setEnd(e.target.value);}}}/><button className="icon-btn" aria-label="다음 저장일" disabled={!dates.some(d=>d>selected)} onClick={()=>setSelected(dates.find(d=>d>selected)!)}><ChevronRight size={17}/></button><button className="text-link" disabled={!lastDate} onClick={()=>{setSelected(lastDate!);setEnd(today);}}>최근</button></div></div>}<span className={'v2-tag '+(feed?.failed?'delayed':'')}>{demo?'가상 시세':loading?'확인 중':feed?.failed?'갱신 지연':'LS 관측 자료'}</span></div></div>
 
     {view!=='calendar'&&view!=='drawdown'&&view!=='account'&&error&&<div role="alert" className="error-banner">{error}<button className="text-link" onClick={()=>reload()}>다시 시도</button></div>}
     {view!=='overview'&&<><div className="page-heading"><div><span className="eyebrow">{view==='data'?'MY DATA':'WORKSPACE · '+String(Math.max(0,views.findIndex(v=>v.key===view))+1).padStart(2,'0')}</span><h1>{views.find(v=>v.key===view)?.name||'데이터 관리'}</h1><p>{view==='sectors'?'돈이 모이는 섹터와 강세의 확산':view==='leaders'?'시장·섹터 상대강도와 자금 집중 및 순위 변화':view==='stocks'?'거래대금으로 찾는 종목과 ETF':view==='calendar'?'장 마감 기준 강세 섹터 TOP5와 대표 종목':view==='stockmap'?'종목별 대분류·세부섹터·투자 테마':view==='drawdown'?'종목별 수정주가와 최대 낙폭을 살펴봅니다':view==='signals'?'수급과 지수 흐름으로 살펴보는 시장 신호':view==='strategy'?'저장된 시장 신호와 이후 수익률':view==='account'?'일별 손익과 누적 변화 · LS 계좌 손실 감지':'자동 시세 수집과 기록 관리'}</p></div></div></>}
@@ -116,11 +121,18 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
     </>}
     {view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&!demo&&feed?.failed&&<div className="auto-market-note negative" role="status"><span>{feed.message||'연결 오류 · 마지막 정상 기록 유지'}</span></div>}
     {view==='overview'&&<>
+     <MarketHero snap={panelSnap} demo={demo}/>
      {metricsRow()}
-     {layout==='mobile'&&dayLeadersPanel()}
+     {layout==='mobile'&&sectorPanel()}
+     <OverviewStocks snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>
+     <MarketBriefing date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>
      <SectorEtfPanels date={selected} demo={demo}/>
 
     </>}
+    {view==='briefing'&&<MarketBriefing date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}
+    {view==='flows'&&<><InvestorPanel snap={panelSnap}/><section className="panel"><FlowChart details={panelSnap?.details}/></section></>}
+    {view==='events'&&<EventsWorkspace date={selected}/>}
+    {view==='watchlist'&&<WatchlistWorkspace snapshots={active} date={selected} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>}
     {view==='account'&&<AccountWorkspace/>}
     {view==='signals'&&<div className="signal-workspace">
   <MarketBreadthPanel url="./market-breadth.json" />
@@ -131,7 +143,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
     {view==='strategy'&&<>{routeInfo.path==='strategy/performance'?<KospiPensionSignalPanel url="./kospi-pension-rsi.json"/>:<MarketBreadthPanel url="./market-breadth.json"/>}</>}
     {view==='sectors'&&<>
      <section className="sector-map-launch"><div><strong>업종 전체의 온도</strong><p>코스피·코스닥 업종 히트맵</p></div><button className="btn" onClick={()=>{setHeatBoard('KOSPI');setExpanded('heatmap');}}>코스피<ArrowUpRight size={14}/></button><button className="btn" onClick={()=>{setHeatBoard('KOSDAQ');setExpanded('heatmap');}}>코스닥<ArrowUpRight size={14}/></button></section>
-     {sectorPanel(true)}<InfoDisclosure title="섹터 비중 변화 · 최근 4주" panel>{rotationPanel()}</InfoDisclosure>
+     <SectorWorkspace snapshots={active} date={selected} onSelect={sector=>{setTheme(sector);setTopN(3000);setStockMode('all');go('stocks');}}/><InfoDisclosure title="섹터 비중 변화 · 최근 4주" panel>{rotationPanel()}</InfoDisclosure>
     </>}
     {view==='stocks'&&<>
      {!demo&&<VwmaScanner/>}
@@ -144,6 +156,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
     {view==='drawdown'&&<DrawdownPanel/>}
     {view==='data'&&dataPage()}
     {view!=='overview'&&view!=='calendar'&&<footer><span>MARKETNOTE</span><span>{view==='account'?'LS 실현손익 · 기록된 날짜 기준 · KST':view==='drawdown'?'LS 수정종가 · 선택 기간 고점 기준':`KRX · 수급·시장 신호 ${marketSession(selected).flowEnd.slice(0,2)}:${marketSession(selected).flowEnd.slice(2)} 마감 · KST`}</span></footer>}
+    <footer className="v2-footer"><strong>MARKETNOTE 2.0</strong><span>LS증권 시세 · 출처별 갱신 시각 확인 · 메모는 브라우저 저장</span></footer>
    </main>
   </div>
   {expanded&&<FullscreenPanel title={expanded==='heatmap'?'업종 히트맵':'오늘의 시장'} onClose={()=>{setExpanded(null);if(navPath==='flows'||navPath==='heatmap')navigate('overview');}}>{!demo&&marketDetail?.date===selected&&marketDetail.failed&&<p className="feature-notice" role="status">시장 상세 연결 지연 · 마지막 정상 기록을 표시합니다.</p>}{expanded==='heatmap'?<HeatmapPanel snap={panelSnap} board={heatBoard} onBoard={setHeatBoard}/>:<InvestorPanel snap={panelSnap}/>}</FullscreenPanel>}

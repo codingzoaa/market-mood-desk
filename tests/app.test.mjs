@@ -19,7 +19,7 @@ const { dayKey, demoSnapshots } = await import('../work/market.js');
 const click = async el => { assert.ok(el, 'click target exists'); await act(async () => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable:true }))); };
 const button = text => [...document.querySelectorAll('button')].find(b => b.textContent.includes(text));
 
-const routeGroup={overview:'시장',signals:'시장',sectors:'섹터',calendar:'섹터',stockmap:'섹터',leaders:'종목',stocks:'종목',drawdown:'종목',account:'계좌',strategy:'전략'};
+const routeGroup={overview:'시장',signals:'전략',sectors:'섹터',calendar:'섹터',stockmap:'섹터',leaders:'종목',stocks:'종목',drawdown:'종목',account:'계좌',strategy:'전략'};
 const navigate=async path=>{const group=routeGroup[path];await click([...document.querySelectorAll('nav[aria-label="주요 메뉴"] a.workspace-group-link')].find(a=>a.textContent===group));const link=document.querySelector('.workspace-subnav a[href="#'+path+'"]');if(link)await click(link);};
 test('automatic live data, header date and intraday flows, workspace separation and fullscreen restoration',async()=>{
  localStorage.clear();const previous=globalThis.fetch;const record={...demoSnapshots('2026-11-18').at(-1),source:'LS증권 KRX · 테스트',note:''};
@@ -31,18 +31,17 @@ test('automatic live data, header date and intraday flows, workspace separation 
   await act(async()=>root.render(React.createElement(Desk)));
   assert.equal(document.querySelector('.mode-banner'),null);
   assert.deepEqual([...document.querySelectorAll('nav[aria-label="주요 메뉴"] a.workspace-group-link')].map(a=>a.textContent),['시장','섹터','종목','전략','계좌']);assert.ok(document.querySelector('header.site-header nav.workspace-nav'));assert.equal(document.querySelectorAll('nav[aria-label="주요 메뉴"] svg').length,0);
-  assert.deepEqual([...document.querySelectorAll('.workspace-subnav a')].map(a=>a.textContent),['국장 대시보드','시장 신호','수급 분석']);assert.equal(document.querySelector('iframe'),null);
-  assert.ok(document.querySelector('.topbar [aria-label="조회 기준일"]'));
-  assert.equal(document.querySelector('.page-heading'),null);assert.equal(document.querySelector('.provenance'),null);assert.equal(document.querySelector('h1').textContent,'시장 지표');assert.equal(document.querySelectorAll('.market-indicator-card').length,16);assert.equal(document.querySelector('.breadth-labels'),null);
+  assert.deepEqual([...document.querySelectorAll('.workspace-subnav a')].map(a=>a.textContent),['오늘의 시장','시장 브리핑','투자자 수급','통합 일정']);assert.equal(document.querySelector('iframe'),null);
+  assert.ok(document.querySelector('.v2-heading-controls [aria-label="조회 기준일"]'));
+  assert.equal(document.querySelector('.page-heading'),null);assert.equal(document.querySelector('.provenance'),null);assert.equal(document.querySelector('h1').textContent,'오늘의 시장');assert.equal(document.querySelectorAll('.market-indicator-card').length,16);assert.equal(document.querySelector('.breadth-labels'),null);
   const flow=document.querySelector('details[aria-label="수급과 지수 흐름"]'),program=document.querySelector('details[aria-label="비차익 프로그램 흐름"]');assert.ok(flow&&program);assert.equal(flow.open,false);assert.equal(program.open,false);assert.equal(flow.parentElement,program.parentElement);await click(flow.querySelector('summary'));assert.equal(flow.open,true);assert.equal(program.open,false);await click(program.querySelector('summary'));assert.equal(program.open,true);await click(flow.querySelector('summary'));assert.equal(flow.open,false);assert.equal(program.open,true);await click(flow.querySelector('summary'));assert.match(document.querySelector('.flow-chart-readout').textContent,/개인.*200억/);
   await click(button('5분 변화량'));assert.match(document.querySelector('.flow-chart-readout').textContent,/개인.*100억/);
   await click([...document.querySelectorAll('.flow-chart-tabs button')].find(b=>b.textContent==='코스닥'));assert.match(document.querySelector('.flow-chart-readout').textContent,/개인.*10억/);
   assert.equal(document.querySelector('.shared-toolbar'),null);
-  assert.doesNotMatch(document.body.textContent,/접속 코드|실시간 시세 연결 없음|투자 관제실/);
+  assert.doesNotMatch(document.body.textContent,/접속 코드|실시간 시세 연결 없음/);
   assert.equal(document.querySelector('.error-banner')?.textContent,undefined);assert.notEqual(document.querySelector('.index-value').textContent,'—');
-  assert.ok(document.querySelector('.calendar-day-detail'));assert.equal(document.querySelector('.correlation-panel'),null);
-  assert.match(document.querySelector('.calendar-day-detail h2').textContent,/오늘의 주도주/);const overviewLeaders=document.querySelector('.day-leaders').textContent;
-  assert.ok(document.querySelector('.market-summary').compareDocumentPosition(document.querySelector('.calendar-day-detail')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.ok(document.querySelector('.v2-overview-stocks'));assert.equal(document.querySelector('.correlation-panel'),null);
+  assert.ok(document.querySelector('.v2-hero'));assert.ok(document.querySelector('.sector-panel'));
   const card=document.querySelector('[aria-label="코스피 섹터 히트맵 열기"]');card.focus();await click(card);
   assert.ok(document.querySelector('[role="dialog"].fullscreen-panel'));assert.equal(document.body.style.overflow,'hidden');
   const canvas=document.querySelector('.heatmap-scroll');canvas.getBoundingClientRect=()=>({width:360,height:520});await act(async()=>window.dispatchEvent(new Event('resize')));

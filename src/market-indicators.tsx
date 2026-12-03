@@ -22,7 +22,7 @@ export default function MarketIndicators({snap,onHeatmap}:{snap?:Snapshot;onHeat
  },[snap?.date,snap?.source]);
  const rows=indicatorRows(snap,supplement,now,automatic),external=rows.filter(r=>r.status==='snapshot'||r.status==='automatic'),hasLive=rows.some(r=>r.status==='automatic'),hasSnapshot=rows.some(r=>r.status==='snapshot'),old=external.length>0&&now-Date.parse(supplement.retrievedAt)>30*60000;
  return <section className="market-indicators" aria-label="시장 지표">
-  <div className="indicator-heading"><h1>시장 지표</h1><small>{snap?'국내 '+stamp(snap.details?.indices?.KOSPI?.asOf||snap.asOf):'국내 수집 대기'}{external.length>0&&(' · 해외 '+stamp(hasLive?automatic.retrievedAt:supplement.retrievedAt)+(hasLive?' 수집 · 지연 포함':' 확인값'))}{hasLive&&feedFailed?' · 갱신 지연':''}</small></div>
+  <div className="indicator-heading"><h2>시장 지표</h2><small>{snap?'국내 '+stamp(snap.details?.indices?.KOSPI?.asOf||snap.asOf):'국내 수집 대기'}{external.length>0&&(' · 해외 '+stamp(hasLive?automatic.retrievedAt:supplement.retrievedAt)+(hasLive?' 수집 · 지연 포함':' 확인값'))}{hasLive&&feedFailed?' · 갱신 지연':''}</small></div>
   <div className="market-indicator-grid">{rows.map(row=>{
    const sign=row.basisPoints?row.change:row.changePct,tone=sign>0?'rising':sign<0?'falling':'flat';
    const label=row.status==='automatic'?(row.collectionError||feedFailed?'갱신 지연':row.marketState==='closed'?'마감':now-Date.parse(row.asOf)>30*60000?'지연':''):row.status==='snapshot'?(row.providerKind==='closed'?'마감·확인':old?'이전 확인값':'확인값'):row.status==='missing'?'자료 없음':'';
