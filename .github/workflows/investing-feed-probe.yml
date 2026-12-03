@@ -17,8 +17,8 @@ jobs:
       - name: Inspect public quote responses without login or sending notifications
         run: |
           node --input-type=module <<'JS'
-          for(const path of ['/indices/major-indices','/indices/nq-100-futures']){
-            const r=await fetch('https://www.investing.com'+path,{headers:{Accept:'text/html'},redirect:'error',signal:AbortSignal.timeout(25000)});
+          for(const path of ['/indices/major-indices']){
+            const r=await fetch('https://kr.investing.com'+path,{headers:{Accept:'text/html'},redirect:'error',signal:AbortSignal.timeout(25000)});
             const html=await r.text(),m=html.match(/<script[^>]+id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
             let data;try{data=m?JSON.parse(m[1]):null;}catch{}
             const blocks=[];if(data){const walk=(x,p,d)=>{if(d>10||blocks.length>=6||!x||typeof x!=='object')return;if(!Array.isArray(x)&&('last'in x||'last_price'in x||'lastPrice'in x||'last_close'in x||'lastClose'in x))blocks.push({path:p,values:x});else for(const [k,v]of Object.entries(x))walk(v,p+'.'+k,d+1);};walk(data,'next',0);}
