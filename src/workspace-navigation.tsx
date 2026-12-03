@@ -1,0 +1,25 @@
+export type WorkspaceView='leaders'|'overview'|'sectors'|'stocks'|'calendar'|'stockmap'|'signals'|'drawdown'|'strategy'|'account'|'data';
+type Item={path:string;label:string;view:WorkspaceView;target?:string;overlay?:'flows';broker?:string};
+type Group={key:string;label:string;items:Item[]};
+export const workspaceGroups:Group[]=[
+ {key:'market',label:'시장',items:[{path:'overview',label:'국장 대시보드',view:'overview'},{path:'signals',label:'시장 신호',view:'signals'},{path:'flows',label:'수급 분석',view:'overview',overlay:'flows'}]},
+ {key:'sector',label:'섹터',items:[{path:'sectors',label:'주도 섹터',view:'sectors'},{path:'sectors/rotation',label:'섹터 순환매',view:'sectors',target:'.rotation-panel'},{path:'calendar',label:'강세 섹터 캘린더',view:'calendar'},{path:'stockmap',label:'종목 섹터맵',view:'stockmap'}]},
+ {key:'stock',label:'종목',items:[{path:'leaders',label:'주도주 분석',view:'leaders'},{path:'stocks',label:'거래대금',view:'stocks'},{path:'stocks/vwma',label:'거가중 추세 검색기',view:'stocks',target:'.vwma-scanner'},{path:'drawdown',label:'종목 낙폭 분석',view:'drawdown'}]},
+ {key:'strategy',label:'전략',items:[{path:'strategy',label:'하락비율 전략',view:'strategy'},{path:'strategy/performance',label:'RSI·연기금 성과',view:'strategy'}]},
+ {key:'account',label:'계좌',items:[{path:'account',label:'계좌 분석',view:'account'},{path:'account/lossguard',label:'손실 감지기',view:'account',broker:'LS증권 손실감지기'},{path:'account/toss',label:'토스증권 조회',view:'account',broker:'토스증권 계좌 조회'}]},
+];
+export function workspaceRoute(path:string){
+ const key=path.replace(/^#/,'');
+ for(const group of workspaceGroups){const item=group.items.find(i=>i.path===key);if(item)return {...item,group:group.key};}
+ if(key.startsWith('stockmap/'))return {...workspaceGroups[1].items[3],group:'sector'};
+ if(key==='heatmap')return {path:key,label:'업종 히트맵',view:'overview' as WorkspaceView,group:'market',overlay:'heatmap' as const};
+ if(key==='data')return {path:key,label:'데이터 관리',view:'data' as WorkspaceView,group:null};
+ return {...workspaceGroups[0].items[0],group:'market'};
+}
+export default function WorkspaceNavigation({path,onNavigate}:{path:string;onNavigate:(path:string)=>void}){
+ const current=workspaceRoute(path),group=workspaceGroups.find(g=>g.key===current.group)||workspaceGroups[0];
+ return <>
+  <nav className="workspace-nav workspace-groups" aria-label="주요 메뉴">{workspaceGroups.map(g=><a key={g.key} href={'#'+g.items[0].path} className={g.key===current.group?'active':''} aria-current={g.key===current.group?'true':undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(g.items[0].path);}}>{g.label}</a>)}</nav>
+  <nav className="workspace-subnav" aria-label={group.label+' 세부 메뉴'}>{group.items.map(item=><a key={item.path} href={'#'+item.path} className={current.path===item.path?'active':''} aria-current={current.path===item.path?'page':undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(item.path);}}>{item.label}</a>)}</nav>
+ </>;
+}

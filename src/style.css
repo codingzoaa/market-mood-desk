@@ -428,3 +428,20 @@ html{scroll-padding-top:68px}body{background:#f3f6f3}.app-shell.mobile-workspace
  .leadership-sectors td:first-child button{min-height:44px;font-size:16px;font-weight:600;text-align:left}
 }
 .flow-disclosure>summary.flow-chart-heading{flex-direction:row;align-items:center}
+
+/* Purpose-based navigation: five stable groups, then the selected group's links. */
+.mobile-workspace .workspace-nav.workspace-groups{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:6px 12px;border-bottom:1px solid var(--line);overflow:visible;white-space:normal}
+.mobile-workspace .workspace-groups>a{min-width:0;min-height:44px;padding:10px 4px;font-size:15px;font-weight:600;line-height:1.4;border:0;border-radius:8px;text-align:center;display:flex;align-items:center;justify-content:center;color:var(--sub)}
+.mobile-workspace .workspace-groups>a.active{background:var(--forest);color:white;border:0}
+.workspace-subnav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 12px;background:#fff;min-width:0;border-bottom:1px solid var(--line)}
+.workspace-subnav>a{display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;padding:9px 12px;border:1px solid transparent;border-radius:8px;background:#f3f6f2;color:#596c60;font-size:14px;line-height:1.45;text-align:center;overflow-wrap:anywhere}
+.workspace-subnav>a.active{color:var(--forest);background:#e7f0e6;border-color:#c1d6c0;font-weight:600}
+.workspace-groups>a:focus-visible,.workspace-subnav>a:focus-visible{outline:3px solid #97b970;outline-offset:-3px}
+.mobile-workspace .site-header,.mobile-workspace .site-header:has(.header-date){top:0}
+.rotation-panel,.vwma-scanner,.broker-panel{scroll-margin-top:210px}
+@media(max-width:600px){
+ .mobile-workspace .workspace-nav.workspace-groups{gap:3px;padding-inline:10px}
+ .mobile-workspace .workspace-groups>a{font-size:14px;min-height:44px}
+ .workspace-subnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px 12px 10px}
+ .workspace-subnav>a{padding:9px 6px;font-size:14px;min-height:44px;white-space:normal;word-break:keep-all}
+}
