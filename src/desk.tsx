@@ -8,6 +8,7 @@ import VwmaScanner from './vwma-scanner';
 import DrawdownPanel from './drawdown-panel';
 import PutKospiPanel from './put-kospi-panel';
 import CloseCalendar from './close-calendar';
+import LeadershipPanel from './leadership-panel';
 import StockSectorMap from './stock-sector-map';
 import {SectorEtfPanels} from './sector-etfs';
 import Correlation from './correlation';
@@ -23,8 +24,8 @@ import { localApi as api } from './storage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Layers3, Database, ArrowUpRight, ChevronLeft, ChevronRight, Search, Star, Upload, Download, X, ShieldCheck, LockKeyhole, RefreshCw, ArrowRight, Check, Clock3, WifiOff } from 'lucide-react';
 import { dayKey, shiftDay, fourWeeks, gainers, turnoverLeaders, rankSectors, rotations, demoSnapshots, kodexEtfs, rankKodex, validateImport, parseCSV, type Snapshot, type Stock } from './market';
-type View='overview'|'sectors'|'stocks'|'calendar'|'stockmap'|'signals'|'drawdown'|'account'|'data';
-const views: {key:View;name:string;short?:string}[]=[{key:'overview',name:'국장'},{key:'sectors',name:'주도 섹터'},{key:'stocks',name:'거래대금'},{key:'calendar',name:'강세 섹터 캘린더',short:'섹터 캘린더'},{key:'stockmap',name:'종목 섹터맵',short:'섹터맵'},{key:'signals',name:'시장 신호'},{key:'drawdown',name:'종목 낙폭 분석',short:'낙폭 분석'},{key:'account',name:'계좌 분석'}];
+type View='leaders'|'overview'|'sectors'|'stocks'|'calendar'|'stockmap'|'signals'|'drawdown'|'account'|'data';
+const views: {key:View;name:string;short?:string}[]=[{key:'overview',name:'국장'},{key:'sectors',name:'주도 섹터'},{key:'leaders',name:'주도주 분석'},{key:'stocks',name:'거래대금'},{key:'calendar',name:'강세 섹터 캘린더',short:'섹터 캘린더'},{key:'stockmap',name:'종목 섹터맵',short:'섹터맵'},{key:'signals',name:'시장 신호'},{key:'drawdown',name:'종목 낙폭 분석',short:'낙폭 분석'},{key:'account',name:'계좌 분석'}];
 const number=(v:number|null|undefined,d=0)=>v===undefined||v===null?'—':v.toLocaleString('ko-KR',{maximumFractionDigits:d});
 const money=(v:number)=>number(v/1e8,1)+'억';
 const pct=(v:number|null|undefined)=>v===undefined||v===null?'—':(v>0?'+':'')+number(v,2)+'%';
@@ -89,7 +90,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
    <main id="main" data-workspace={view}>
 
     {view!=='calendar'&&view!=='drawdown'&&view!=='account'&&error&&<div role="alert" className="error-banner">{error}<button className="text-link" onClick={()=>reload()}>다시 시도</button></div>}
-    <div className="page-heading"><div><span className="eyebrow">{view==='data'?'MY DATA':'WORKSPACE · '+String(Math.max(0,views.findIndex(v=>v.key===view))+1).padStart(2,'0')}</span><h1>{views.find(v=>v.key===view)?.name||'데이터 관리'}</h1><p>{view==='overview'?'국내 시장과 오늘의 핵심 흐름':view==='sectors'?'돈이 모이는 섹터와 강세의 확산':view==='stocks'?'거래대금으로 찾는 종목과 ETF':view==='calendar'?'장 마감 기준 강세 섹터 TOP5와 대표 종목':view==='stockmap'?'종목별 대분류·세부섹터·투자 테마':view==='drawdown'?'종목별 수정주가와 최대 낙폭을 살펴봅니다':view==='signals'?'수급과 지수 흐름으로 살펴보는 시장 신호':view==='account'?'일별 손익과 누적 변화 · LS 계좌 손실 감지':'자동 시세 수집과 기록 관리'}</p></div></div>
+    <div className="page-heading"><div><span className="eyebrow">{view==='data'?'MY DATA':'WORKSPACE · '+String(Math.max(0,views.findIndex(v=>v.key===view))+1).padStart(2,'0')}</span><h1>{views.find(v=>v.key===view)?.name||'데이터 관리'}</h1><p>{view==='overview'?'국내 시장과 오늘의 핵심 흐름':view==='sectors'?'돈이 모이는 섹터와 강세의 확산':view==='leaders'?'시장·섹터 상대강도와 자금 집중 및 순위 변화':view==='stocks'?'거래대금으로 찾는 종목과 ETF':view==='calendar'?'장 마감 기준 강세 섹터 TOP5와 대표 종목':view==='stockmap'?'종목별 대분류·세부섹터·투자 테마':view==='drawdown'?'종목별 수정주가와 최대 낙폭을 살펴봅니다':view==='signals'?'수급과 지수 흐름으로 살펴보는 시장 신호':view==='account'?'일별 손익과 누적 변화 · LS 계좌 손실 감지':'자동 시세 수집과 기록 관리'}</p></div></div>
     {view!=='data'&&view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&<>
      {['sectors','stocks'].includes(view)&&<div className="shared-toolbar"><div className="filters"><select aria-label="시장 선택" value={market} onChange={e=>setMarket(e.target.value)}><option value="ALL">전체 시장</option><option value="KOSPI">코스피</option><option value="KOSDAQ">코스닥</option></select><select aria-label="거래대금 상위 범위" value={topN} onChange={e=>setTopN(Number(e.target.value))}><option value="30">대금 상위 30</option><option value="50">대금 상위 50</option><option value="100">대금 상위 100</option><option value="3000">수집 범위 전체</option></select></div></div>}
      <div className="provenance"><Clock3 size={12}/><span>{snap?(demo?'가상 시세':snap.source)+' · '+asOf+' KST':'선택한 날짜는 미등록입니다.'}</span></div>
@@ -117,6 +118,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
      <div className="stock-toolbar"><div className="stock-scope-tabs" aria-label="거래대금 종목 범위"><button className={stockMode==='all'?'active':''} aria-pressed={stockMode==='all'} onClick={()=>setStockMode('all')}>전체 종목</button><button className={stockMode==='strong'?'active':''} aria-pressed={stockMode==='strong'} onClick={()=>setStockMode('strong')}>+4% 강세</button><button className={watchOnly?'active':''} aria-pressed={watchOnly} onClick={()=>setWatchOnly(!watchOnly)}><Star size={13}/>관심종목</button></div><InfoDisclosure title="테마 필터"><div className="theme-pills"><button className={theme==='ALL'?'active':''} onClick={()=>setTheme('ALL')}>전체 테마</button>{sectors.map(s=><button key={s.name} className={theme===s.name?'active':''} onClick={()=>setTheme(s.name)}>{s.name}</button>)}</div></InfoDisclosure><div className="stock-search"><div className="search"><Search size={16}/><input aria-label="종목·테마 검색" placeholder="종목·코드·테마 검색" value={search} onChange={e=>setSearch(e.target.value)}/></div><select aria-label="종목 정렬" value={sort} onChange={e=>setSort(e.target.value)}><option value="turnover">거래대금 순</option><option value="change">등락률 순</option><option value="name">종목명 순</option></select></div></div>
      {stockTable()}<InfoDisclosure title="KODEX ETF 순위" panel>{etfPanels()}</InfoDisclosure>
     </>}
+    {view==='leaders'&&<LeadershipPanel snapshots={active} date={selected} demo={demo} onStock={setDetail}/>}
     {view==='calendar'&&<CloseCalendar snapshots={active} registry={classification.registry}/>} 
     {view==='stockmap'&&<StockSectorMap classification={classification}/>}
     {view==='drawdown'&&<DrawdownPanel/>}

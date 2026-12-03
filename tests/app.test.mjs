@@ -28,11 +28,11 @@ test('automatic live data, header date and intraday flows, workspace separation 
  try{
   await act(async()=>root.render(React.createElement(Desk)));
   assert.equal(document.querySelector('.mode-banner'),null);
-  assert.deepEqual([...document.querySelectorAll('nav[aria-label="WORKSPACE"] a')].map(a=>a.textContent),['국장','주도 섹터','거래대금','섹터 캘린더','섹터맵','시장 신호','낙폭 분석','계좌 분석']);assert.ok(document.querySelector('header.site-header nav.workspace-nav'));assert.equal(document.querySelectorAll('nav[aria-label="WORKSPACE"] svg').length,0);
+  assert.deepEqual([...document.querySelectorAll('nav[aria-label="WORKSPACE"] a')].map(a=>a.textContent),['국장','주도 섹터','주도주 분석','거래대금','섹터 캘린더','섹터맵','시장 신호','낙폭 분석','계좌 분석']);assert.ok(document.querySelector('header.site-header nav.workspace-nav'));assert.equal(document.querySelectorAll('nav[aria-label="WORKSPACE"] svg').length,0);
   const accountLink=document.querySelector('a[href="#account"]');assert.equal(accountLink.getAttribute('href'),'#account');assert.equal(accountLink.querySelector('svg'),null);assert.equal(document.querySelector('iframe'),null);
   assert.ok(document.querySelector('.topbar [aria-label="조회 기준일"]'));
   assert.equal(document.querySelector('.page-heading input[type=date]'),null);
-  assert.match(document.querySelector('.flow-chart-readout').textContent,/개인.*200억/);
+  const flow=document.querySelector('details[aria-label="수급과 지수 흐름"]'),program=document.querySelector('details[aria-label="비차익 프로그램 흐름"]');assert.ok(flow&&program);assert.equal(flow.open,false);assert.equal(program.open,false);assert.equal(flow.parentElement,program.parentElement);await click(flow.querySelector('summary'));assert.equal(flow.open,true);assert.equal(program.open,false);await click(program.querySelector('summary'));assert.equal(program.open,true);await click(flow.querySelector('summary'));assert.equal(flow.open,false);assert.equal(program.open,true);await click(flow.querySelector('summary'));assert.match(document.querySelector('.flow-chart-readout').textContent,/개인.*200억/);
   await click(button('5분 변화량'));assert.match(document.querySelector('.flow-chart-readout').textContent,/개인.*100억/);
   await click([...document.querySelectorAll('.flow-chart-tabs button')].find(b=>b.textContent==='코스닥'));assert.match(document.querySelector('.flow-chart-readout').textContent,/개인.*10억/);
   assert.equal(document.querySelector('.shared-toolbar'),null);
@@ -58,6 +58,8 @@ test('automatic live data, header date and intraday flows, workspace separation 
   await click(minor);assert.equal(minor.getAttribute('aria-expanded'),'false');assert.equal(minorPanel.hidden,true);assert.equal(majorPanel.hidden,false);
   await click(major);assert.equal(majorPanel.hidden,true);await click(major);assert.equal(majorPanel.hidden,false);assert.equal(minorPanel.hidden,true);
   await click(minor);assert.equal(minorPanel.hidden,false);
+
+  await click(document.querySelector('nav a[href="#leaders"]'));assert.equal(document.querySelector('h1').textContent,'주도주 분석');assert.ok(document.querySelector('.leadership-page'));assert.ok(document.querySelectorAll('.leadership-mobile-list>li').length>0);const methodology=[...document.querySelectorAll('.leadership-page details')].find(d=>d.querySelector('summary')?.textContent==='표본·점수 계산 기준');assert.equal(methodology.open,false);const stockMetrics=document.querySelector('.leadership-stock-detail');assert.equal(stockMetrics.open,false);await click(stockMetrics.querySelector('summary'));assert.equal(stockMetrics.open,true);const leaderButton=document.querySelector('.leadership-mobile-list .text-link'),leaderName=leaderButton.textContent;await click(leaderButton);assert.match(document.querySelector('[role="dialog"] #stock-title').textContent,new RegExp(leaderName));await click(document.querySelector('[aria-label="종목 상세 닫기"]'));assert.ok(document.querySelector('.leadership-page'));
 
   await click(document.querySelector('nav a[href="#signals"]'));assert.equal(document.querySelector('h1').textContent,'시장 신호');assert.ok(document.querySelector('.correlation-panel'));assert.equal(document.querySelector('.calendar-day-detail'),null);
   await click(document.querySelector('nav a[href="#account"]'));assert.equal(document.querySelector('h1').textContent,'계좌 분석');assert.ok(document.querySelector('.account-workspace'));assert.ok(document.querySelector('.lossguard'));assert.equal(document.querySelector('iframe'),null);assert.equal(location.origin,'https://market-note.test');assert.equal(document.querySelector('nav a[href="#account"]').getAttribute('aria-current'),'page');
