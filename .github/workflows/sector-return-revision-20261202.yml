@@ -1,9 +1,9 @@
 name: Resend December 2 sector briefing by average return
 on:
-  push:
+  workflow_run:
+    workflows: ['Deploy LS Cloudflare Worker']
+    types: [completed]
     branches: [main]
-    paths:
-      - '.github/workflows/sector-return-revision-20261202.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,8 +12,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   resend:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,7 +27,15 @@ jobs:
         id: sent
         with:
           path: .sector-return-revision-sent
-          key: sector-return-revision-20261202-v1
+          key: sector-return-revision-20261202-expanded-v2
+      - name: Wait for verified expanded close, not old turnover sample
+        if: steps.sent.outputs.cache-hit != 'true'
+        run: |
+          for i in $(seq 1 24); do
+            if curl --fail --silent --max-time 20 'https://market-note-ls-api.kby0991.workers.dev/api/sector-close-expanded?date=2026-12-02' -o /tmp/expanded.json && node -e 'const d=require("/tmp/expanded.json");if(d.date!=="2026-12-02"||!["verified","partial"].includes(d.status)||!d.coverage?.gainers)process.exit(1)'; then exit 0; fi
+            sleep 30
+          done
+          echo EXPANDED_CLOSE_NOT_READY; exit 1
       - name: Send revised sector briefing only
         if: steps.sent.outputs.cache-hit != 'true'
         env:
@@ -36,6 +45,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SECTOR_REVISION_LABEL: 'true'
+          SECTOR_EXPANDED_REQUIRED: 'true'
         run: |
           node scripts/telegram-sector-briefing.mjs
           mkdir -p .sector-return-revision-sent
@@ -44,4 +54,4 @@ jobs:
         if: steps.sent.outputs.cache-hit != 'true'
         with:
           path: .sector-return-revision-sent
-          key: sector-return-revision-20261202-v1
+          key: sector-return-revision-20261202-expanded-v2

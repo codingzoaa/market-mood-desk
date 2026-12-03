@@ -30,7 +30,9 @@ test('news filter rejects stale day and untrusted source',()=>{
 });
 test('sector report avoids unverified full market return and uses dated news',()=>{
  const body=render(date,snapshot,selectLeaders(snapshot,stockMap),parseNews(xml,date));
- assert.match(body,/표본 평균 \+3\.5%/);
+ assert.match(body,/반도체: SK하이닉스 \+4%, 삼성전자 \+3%/);
+ assert.match(body,/상승 이유:/);
+ assert.doesNotMatch(body,/주요 이슈 섹터|표본 평균/);
  assert.match(body,/공식 업종지수 등락률이 아님/);
  assert.doesNotMatch(body,/미확인블로그|지난주/);
  assert.throws(()=>render(date,{...snapshot,date:'2026-11-06'},[],parseNews(xml,date)),/SECTOR_DATE_MISMATCH/);
@@ -57,7 +59,7 @@ test('real sector report uses Telegram only when same-day data validated',async(
  });
  assert.equal(result.status,'delivered');
  assert.equal(messages.length,1);
- assert.match(messages[0],/강세·이슈 섹터/);
+ assert.match(messages[0],/강세 섹터/);
 });
 test('co-rise mode filters weak breadth and ranks eligible groups by average return',()=>{
  const stock=(symbol,changePct)=>({symbol,name:symbol,changePct,turnoverKRW:100});

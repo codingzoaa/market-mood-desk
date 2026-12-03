@@ -39,7 +39,7 @@ test('sector report uses identified rising constituents and same-day trusted new
  const groups=sectorGroups(snapshot);assert.equal(groups.length,1);assert.equal(groups[0].sector,'반도체');
  const news=filterNews(xml,day);assert.equal(news.length,1);
  const s=formatSector(day,snapshot,news);
- assert.match(s,/반도체/);assert.match(s,/표본 평균/);
+ assert.match(s,/반도체/);assert.match(s,/상승 이유:/);assert.doesNotMatch(s,/오늘 주요 이슈·뉴스/);
  assert.throws(()=>formatSector(day,snapshot,[]),/SECTOR_NEWS_MISSING/);
  assert.throws(()=>formatSector(day,{...snapshot,date:'2026-11-09'},news),/SECTOR_NOT_CLOSED/);
 });

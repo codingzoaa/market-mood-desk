@@ -30,11 +30,11 @@ test('scheduled worker builds sector briefing with Naver then sends once, preser
  const DB=memoryDb(),messages=[];const fetcher=async(url,options)=>{const u=new URL(url);assert.equal(u.hostname,'api.telegram.org');messages.push(JSON.parse(options.body).text);return Response.json({ok:true,result:{message_id:7}});};
  await deliverScheduled({cron:DELIVERY_CRONS[0]},{DB,...credentials,TELEGRAM_BOT_TOKEN:'test',TELEGRAM_CHAT_ID:'123'},new Date('2026-11-10T07:30:00Z'),{fetcher});
  await deliverScheduled({cron:DELIVERY_CRONS[1]},{DB,...credentials,TELEGRAM_BOT_TOKEN:'test',TELEGRAM_CHAT_ID:'123'},new Date('2026-11-10T08:00:00Z'),{fetcher});
- assert.equal(messages.length,1);assert.match(messages[0],/네이버 뉴스/);assert.ok(!messages[0].includes('news.google.com'));assert.equal(DB.states.get('telegram:v3:'+date+':sector').status,'sent');assert.equal(DB.states.get('telegram:v3:'+date+':close').attempts,1);
+ assert.equal(messages.length,1);assert.match(messages[0],/상승 이유:/);assert.doesNotMatch(messages[0],/주요 이슈 섹터/);assert.ok(!messages[0].includes('news.google.com'));assert.equal(DB.states.get('telegram:v3:'+date+':sector').status,'sent');assert.equal(DB.states.get('telegram:v3:'+date+':close').attempts,1);
 });
 test('missing relayed news stops before Telegram and retains a retriable D1 failure',async()=>{
  const DB=memoryDb();DB.states.delete('sector-news:naver:'+date);let sends=0;await deliverScheduled({cron:DELIVERY_CRONS[0]},{DB,...credentials},new Date('2026-11-10T07:30:00Z'),{fetcher:async url=>{if(new URL(url).hostname==='api.telegram.org')sends++;return new Response('',{status:503});}});
- assert.equal(sends,0);assert.equal(DB.states.get('telegram:v3:'+date+':sector').error,'NAVER_NEWS_RELAY_NOT_READY');
+ assert.equal(sends,0);assert.equal(DB.states.get('telegram:v3:'+date+':sector').error,'SECTOR_NEWS_MISSING');
 });
 
 

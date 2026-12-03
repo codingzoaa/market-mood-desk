@@ -1,3 +1,7 @@
+import {expandedLeaders} from '../shared/sector-leaders-expanded.mjs';
+import {readExpandedSectorClose} from './sector-close-expanded.mjs';
+import {compactSectorReport} from '../shared/sector-telegram-format.mjs';
+import {fetchNaverBriefingNews} from './naver-briefing-news.mjs';
 import {marketSession,minutes} from '../shared/market-session.mjs';
 import {readSectorNews} from './sector-news-cache.mjs';
 import catalog from '../src/data/stock-map.json' with {type:'json'};
@@ -77,18 +81,10 @@ export function formatSector(date,snapshot,news){
  assert(snapshot?.date===date&&dateLocal(snapshot.asOf)===date&&slotMinutes(kst(new Date(snapshot.asOf)).time)>=minutes(marketSession(date).close),'SECTOR_NOT_CLOSED');
  assert(snapshot.stocks?.length>=10,'SECTOR_STOCKS_MISSING');
  assert(news.length>0,'SECTOR_NEWS_MISSING');
- const groups=sectorGroups(snapshot);
- const parts=[date+' 강세·이슈 섹터 브리핑','','1. 강세 섹터 (평균 등락률 우선 · LS 표본)'];
- if(!groups.length)parts.push('동반 상승으로 확인된 섹터 없음');
- groups.forEach((g,i)=>{
-  const leaders=[...g.stocks].sort((a,b)=>b.changePct-a.changePct).slice(0,3);
-  parts.push((i+1)+'. '+g.sector+' · 표본 평균 '+(g.avg>0?'+':'')+num(g.avg)+'%, '+g.gainers+'/'+g.stocks.length+'개 상승');
-  parts.push(leaders.map(s=>s.name+' '+(s.changePct>0?'+':'')+num(s.changePct)+'%').join(' · ').slice(0,220));
- });
- parts.push('','2. 오늘 주요 이슈·뉴스 (당일 기사)');
- news.forEach((n,i)=>parts.push((i+1)+'. '+n.title.slice(0,110)+' ('+n.source+')\n'+n.link));
- parts.push('','※ LS 거래대금 상위·분류 종목 표본이며 전체 업종 상승률이 아님. 기사와 주가의 인과관계는 별도 검증 필요.');
- const report=parts.join('\n');
+ const groups=snapshot.catalog?expandedLeaders(snapshot):sectorGroups(snapshot);
+ const {text,evidence}=compactSectorReport(date,groups,news);
+ const report=snapshot.catalog?text.replace('LS 거래대금 상위 표본','LS 등록 구성 종목 · 완전 확인된 테마만'):text;
+ console.log('SECTOR_CATALYST_SOURCES '+JSON.stringify(evidence));
  assert(report.length<=3800,'SECTOR_REPORT_TOO_LONG');
  return report;
 }
@@ -102,8 +98,18 @@ async function readPayload(env,kind,date,fetcher=fetch,verifiedNews=null,now=new
  const r=await env.DB.prepare('SELECT payload FROM snapshots WHERE date=?').bind(date).first();
  assert(r?.payload,'SECTOR_STORED_DATA_MISSING');
  const snapshot=JSON.parse(r.payload);
- const news=verifiedNews||await readSectorNews(env,date,now);
- return formatSector(date,snapshot,news);
+ const expanded=await readExpandedSectorClose(env,date);
+ // Require the expanded close for the new production reports; legacy fixture dates keep prior behavior.
+ if(date>='2026-12-03'&&(!expanded||!['verified','partial'].includes(expanded.status)))throw Error('EXPANDED_CLOSE_NOT_READY');
+ const selected=expanded&&['verified','partial'].includes(expanded.status)?expanded:snapshot;
+ let news=verifiedNews||[];
+ if(!verifiedNews){
+  try{news=await readSectorNews(env,date,now);}catch{}
+  const groups=selected.catalog?expandedLeaders(selected):sectorGroups(selected);
+  const queries=groups.flatMap(g=>[g.sector+' 강세',...g.stocks.slice().sort((a,b)=>b.changePct-a.changePct).slice(0,2).map(s=>s.name+' 상승 이유')]);
+  try{news=[...news,...await fetchNaverBriefingNews(date,queries.length?queries:['코스피 마감'],{env,request:fetcher,maxQueries:15,maxArticles:500})];}catch{}
+ }
+ return formatSector(date,selected,news);
 }
 async function transmit(env,message,fetcher=fetch){
  assert(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID,'TELEGRAM_SECRETS_MISSING');

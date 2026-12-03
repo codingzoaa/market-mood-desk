@@ -1,3 +1,4 @@
+import {collectExpandedSectorClose,readExpandedSectorClose} from './sector-close-expanded.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
 import {deliverVwmaScheduled,handleVwmaRelay} from './vwma-relay.mjs';
 import {handleVwmaBootstrap} from './vwma-bootstrap.mjs';
@@ -127,6 +128,7 @@ export default {
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
   if(path==='/api/vwma-scanner'){try{return reply({...await readVwmaScanner(env),alerts:await readVwmaAlertStatus(env)});}catch{return reply({error:'SCANNER_STORAGE_UNAVAILABLE'},503);}}
   if(path==='/health')return reply({service:'market-note-ls',status:READY(env)?'configured':'setup_required'});
+  if(path==='/api/sector-close-expanded'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'INVALID_DATE'},400);try{const result=await readExpandedSectorClose(env,date);return reply(result||{date,status:'pending',error:'EXPANDED_CLOSE_NOT_READY'},result?200:503);}catch{return reply({error:'EXPANDED_CLOSE_STORAGE_UNAVAILABLE'},503);}}
   if(path==='/api/sector-stock-news'){const date=new URL(request.url).searchParams.get('date'),id=new URL(request.url).searchParams.get('id');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||(id&&!/^[a-zA-Z0-9]{24}$/.test(id)))return reply({error:'INVALID_NEWS_QUERY'},400);try{return reply(await readStockNews(env,date,id));}catch{return reply({error:'NEWS_STORAGE_UNAVAILABLE'},503);}}
   if(!['/api/drawdown','/api/stock-search','/api/breadth-close','/api/put-kospi-daily','/api/stock-map','/api/dashboard','/api/sector-stock-news','/api/status','/api/market-details','/api/correlation','/api/sector-etfs','/api/etf-holdings','/api/pension-kospi-daily','/api/telegram-delivery-status','/api/investor-flow-venues'].includes(path))return reply({error:'NOT_FOUND'},404);
   if(!READY(env))return reply({error:'LS_KEYS_REQUIRED'},503);
@@ -221,6 +223,8 @@ export default {
  scheduled(event,env,ctx){
   // Scanner runs independently and still shares the app-key session coordinator.
   if(env.COLLECTOR&&vwmaCollectionWindow())ctx.waitUntil(env.COLLECTOR.get(env.COLLECTOR.idFromName('vwma-fast-v1')).fetch('https://collector.internal/vwma-fast',{method:'POST'}));
+  // Close-sector coverage is isolated from the intraday turnover snapshot and other collectors.
+  if(['00','05','10','15','20','25','30','35','40','45','50','55'].includes(kst().time.slice(2)))ctx.waitUntil(collectExpandedSectorClose(env).catch(()=>{}));
   // Reports read stored results independently of long-running LS collection.
   const reportAt=new Date(event.scheduledTime||Date.now()),reportClock=kst(reportAt).time;
   if(env.COLLECTOR&&['0900','2000'].includes(reportClock))ctx.waitUntil(env.COLLECTOR.get(env.COLLECTOR.idFromName('vwma-final-report-v1')).fetch('https://collector.internal/vwma-final-report',{method:'POST',body:reportAt.toISOString()}));
