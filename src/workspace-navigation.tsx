@@ -18,8 +18,10 @@ export function workspaceRoute(path:string){
 }
 export default function WorkspaceNavigation({path,onNavigate,layout='mobile'}:{path:string;onNavigate:(path:string)=>void;layout?:'mobile'|'desktop'}){
  const current=workspaceRoute(path),group=workspaceGroups.find(g=>g.key===current.group)||workspaceGroups[0];
+ const subnav=(selected:Group)=><nav id={'workspace-subnav-'+selected.key} className="workspace-subnav" aria-label={selected.label+' 세부 메뉴'}>{selected.items.map(item=><a key={item.path} href={'#'+item.path} className={current.path===item.path?'active':''} aria-current={current.path===item.path?'page':undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(item.path);}}>{item.label}</a>)}</nav>;
+ const groupLink=(g:Group)=><a href={'#'+g.items[0].path} className={'workspace-group-link'+(g.key===current.group?' active':'')} aria-current={g.key===current.group?'true':undefined} aria-expanded={layout==='desktop'?g.key===current.group:undefined} aria-controls={layout==='desktop'&&g.key===current.group?'workspace-subnav-'+g.key:undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(g.items[0].path);}}>{g.label}</a>;
  return <div className={`workspace-navigation ${layout}-navigation`}>
-  <nav className="workspace-nav workspace-groups" aria-label="주요 메뉴">{workspaceGroups.map(g=><a key={g.key} href={'#'+g.items[0].path} className={g.key===current.group?'active':''} aria-current={g.key===current.group?'true':undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(g.items[0].path);}}>{g.label}</a>)}</nav>
-  <nav className="workspace-subnav" aria-label={group.label+' 세부 메뉴'}>{group.items.map(item=><a key={item.path} href={'#'+item.path} className={current.path===item.path?'active':''} aria-current={current.path===item.path?'page':undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(item.path);}}>{item.label}</a>)}</nav>
+  <nav className="workspace-nav workspace-groups" aria-label="주요 메뉴">{workspaceGroups.map(g=>layout==='desktop'?<div key={g.key} className={'desktop-menu-group'+(g.key===current.group?' is-current':'')}>{groupLink(g)}{g.key===current.group&&subnav(g)}</div>:<span key={g.key} className="mobile-menu-group">{groupLink(g)}</span>)}</nav>
+  {layout==='mobile'&&subnav(group)}
  </div>;
 }

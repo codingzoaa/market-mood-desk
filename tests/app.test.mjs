@@ -20,7 +20,7 @@ const click = async el => { assert.ok(el, 'click target exists'); await act(asyn
 const button = text => [...document.querySelectorAll('button')].find(b => b.textContent.includes(text));
 
 const routeGroup={overview:'시장',signals:'시장',sectors:'섹터',calendar:'섹터',stockmap:'섹터',leaders:'종목',stocks:'종목',drawdown:'종목',account:'계좌',strategy:'전략'};
-const navigate=async path=>{const group=routeGroup[path];await click([...document.querySelectorAll('nav[aria-label="주요 메뉴"] a')].find(a=>a.textContent===group));const link=document.querySelector('.workspace-subnav a[href="#'+path+'"]');if(link)await click(link);};
+const navigate=async path=>{const group=routeGroup[path];await click([...document.querySelectorAll('nav[aria-label="주요 메뉴"] a.workspace-group-link')].find(a=>a.textContent===group));const link=document.querySelector('.workspace-subnav a[href="#'+path+'"]');if(link)await click(link);};
 test('automatic live data, header date and intraday flows, workspace separation and fullscreen restoration',async()=>{
  localStorage.clear();const previous=globalThis.fetch;const record={...demoSnapshots('2026-11-18').at(-1),source:'LS증권 KRX · 테스트',note:''};
  record.details=demoMarketDetails(record);
@@ -30,7 +30,7 @@ test('automatic live data, header date and intraday flows, workspace separation 
  try{
   await act(async()=>root.render(React.createElement(Desk)));
   assert.equal(document.querySelector('.mode-banner'),null);
-  assert.deepEqual([...document.querySelectorAll('nav[aria-label="주요 메뉴"] a')].map(a=>a.textContent),['시장','섹터','종목','전략','계좌']);assert.ok(document.querySelector('header.site-header nav.workspace-nav'));assert.equal(document.querySelectorAll('nav[aria-label="주요 메뉴"] svg').length,0);
+  assert.deepEqual([...document.querySelectorAll('nav[aria-label="주요 메뉴"] a.workspace-group-link')].map(a=>a.textContent),['시장','섹터','종목','전략','계좌']);assert.ok(document.querySelector('header.site-header nav.workspace-nav'));assert.equal(document.querySelectorAll('nav[aria-label="주요 메뉴"] svg').length,0);
   assert.deepEqual([...document.querySelectorAll('.workspace-subnav a')].map(a=>a.textContent),['국장 대시보드','시장 신호','수급 분석']);assert.equal(document.querySelector('iframe'),null);
   assert.ok(document.querySelector('.topbar [aria-label="조회 기준일"]'));
   assert.equal(document.querySelector('.page-heading'),null);assert.equal(document.querySelector('.provenance'),null);assert.equal(document.querySelector('h1').textContent,'시장 지표');assert.equal(document.querySelectorAll('.market-indicator-card').length,16);assert.equal(document.querySelector('.breadth-labels'),null);

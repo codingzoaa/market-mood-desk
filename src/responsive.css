@@ -50,3 +50,19 @@
 .desktop-workspace .workspace-navigation a:hover{background:#f0f5f2}
 .desktop-workspace .workspace-subnav a.active{color:#fff;background:#173c32}
 .desktop-workspace .workspace-groups a.active{color:#14533b;background:#e9f3ee}
+/* Desktop submenus live immediately below their own category. */
+.mobile-workspace .mobile-menu-group{display:contents}
+.desktop-workspace .workspace-navigation{padding:18px 12px}
+.desktop-workspace .workspace-nav.workspace-groups{gap:8px}
+.desktop-workspace .desktop-menu-group{min-width:0;border:1px solid transparent;border-radius:12px;overflow:hidden}
+.desktop-workspace .desktop-menu-group.is-current{background:#f6faf7;border-color:#dce8df}
+.desktop-workspace .workspace-groups .workspace-group-link{position:relative;margin:0;min-height:48px;padding:12px 34px 12px 14px;font-size:16px;font-weight:650;border-radius:10px;color:#41564a}
+.desktop-workspace .workspace-group-link::after{content:'⌄';position:absolute;right:14px;top:11px;font-size:16px;color:#85988c;transform:rotate(-90deg)}
+.desktop-workspace .workspace-group-link[aria-expanded=true]::after{transform:none;color:#286348}
+.desktop-workspace .workspace-groups .workspace-group-link.active{background:#e7f1ea;color:#16462e;font-weight:800;border-radius:10px 10px 6px 6px}
+.desktop-workspace .desktop-menu-group>.workspace-subnav{position:static;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;margin:10px 9px 13px 15px;padding:0 0 0 10px;border:0;border-left:2px solid #d5e5da;background:transparent}
+.desktop-workspace .desktop-menu-group>.workspace-subnav a{display:flex;align-items:center;justify-content:flex-start;min-height:44px;padding:10px 11px;margin:0;background:#fff;border:1px solid #e0e9e3;border-radius:8px;color:#425c4b;font-size:14px;font-weight:550;line-height:1.5;white-space:normal;box-shadow:0 1px 2px rgba(20,55,35,.025)}
+.desktop-workspace .desktop-menu-group>.workspace-subnav a:hover{background:#edf5ef;border-color:#b8d0c0;color:#184c30}
+.desktop-workspace .desktop-menu-group>.workspace-subnav a.active{background:#173c32;border-color:#173c32;color:#fff;font-weight:750;box-shadow:0 2px 5px rgba(23,60,50,.13)}
+@media(prefers-reduced-motion:no-preference){.desktop-workspace .desktop-menu-group>.workspace-subnav{animation:workspace-submenu-reveal .16s ease-out}.desktop-workspace .workspace-group-link::after{transition:transform .16s ease}}
+@keyframes workspace-submenu-reveal{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
