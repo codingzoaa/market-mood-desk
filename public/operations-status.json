@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": "2026-12-04T07:01:51.990Z",
+  "observedAt": "2026-12-04T07:23:56.132Z",
   "repository": "codingzoaa/market-mood-desk",
   "runs": [
     {
@@ -463,6 +463,40 @@
     },
     {
       "publicationStatus": null,
+      "id": 47288752724,
+      "name": "Refresh verified KOSPI breadth",
+      "event": "schedule",
+      "branch": "main",
+      "sha": "591ea3b6bb268110de8977a6fba78f13bff3bbf9",
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-12-04T07:23:03Z",
+      "startedAt": "2026-12-04T07:23:03Z",
+      "completedAt": "2026-12-04T07:23:31Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47288752724",
+      "jobs": [
+        {
+          "name": "refresh",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-12-04T07:23:06Z",
+          "completedAt": "2026-12-04T07:23:30Z",
+          "stages": [],
+          "steps": []
+        },
+        {
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "skipped",
+          "startedAt": "2026-12-04T07:23:30Z",
+          "completedAt": "2026-12-04T07:23:30Z",
+          "stages": [],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 47214170011,
       "name": "Refresh verified KOSPI breadth",
       "event": "schedule",
@@ -490,40 +524,6 @@
           "conclusion": "cancelled",
           "startedAt": "2026-12-03T22:08:50Z",
           "completedAt": "2026-12-03T22:08:56Z",
-          "stages": [],
-          "steps": []
-        }
-      ]
-    },
-    {
-      "publicationStatus": null,
-      "id": 47145066649,
-      "name": "Refresh verified KOSPI breadth",
-      "event": "schedule",
-      "branch": "main",
-      "sha": "fb1e788b2c14115533f8ba34a882dc8775b92c2e",
-      "status": "completed",
-      "conclusion": "success",
-      "createdAt": "2026-12-03T15:58:51Z",
-      "startedAt": "2026-12-03T15:58:51Z",
-      "completedAt": "2026-12-03T16:00:03Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47145066649",
-      "jobs": [
-        {
-          "name": "refresh",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-03T15:58:54Z",
-          "completedAt": "2026-12-03T15:59:20Z",
-          "stages": [],
-          "steps": []
-        },
-        {
-          "name": "deploy",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-03T15:59:27Z",
-          "completedAt": "2026-12-03T16:00:02Z",
           "stages": [],
           "steps": []
         }
@@ -615,6 +615,56 @@
     },
     {
       "publicationStatus": null,
+      "id": 47285941312,
+      "name": "Build and deploy dashboard",
+      "event": "workflow_dispatch",
+      "branch": "main",
+      "sha": "591ea3b6bb268110de8977a6fba78f13bff3bbf9",
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-12-04T07:01:55Z",
+      "startedAt": "2026-12-04T07:01:55Z",
+      "completedAt": "2026-12-04T07:02:45Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47285941312",
+      "jobs": [
+        {
+          "name": "build",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-12-04T07:01:58Z",
+          "completedAt": "2026-12-04T07:02:31Z",
+          "stages": [
+            {
+              "name": "Check TypeScript",
+              "status": "completed",
+              "conclusion": "success",
+              "startedAt": "2026-12-04T07:02:22Z",
+              "completedAt": "2026-12-04T07:02:27Z"
+            }
+          ],
+          "steps": []
+        },
+        {
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-12-04T07:02:35Z",
+          "completedAt": "2026-12-04T07:02:44Z",
+          "stages": [
+            {
+              "name": "Deploy dashboard",
+              "status": "completed",
+              "conclusion": "success",
+              "startedAt": "2026-12-04T07:02:37Z",
+              "completedAt": "2026-12-04T07:02:43Z"
+            }
+          ],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 47248200153,
       "name": "Build and deploy dashboard",
       "event": "workflow_dispatch",
@@ -657,56 +707,6 @@
               "conclusion": "success",
               "startedAt": "2026-12-04T02:01:13Z",
               "completedAt": "2026-12-04T02:01:20Z"
-            }
-          ],
-          "steps": []
-        }
-      ]
-    },
-    {
-      "publicationStatus": null,
-      "id": 47242474852,
-      "name": "Build and deploy dashboard",
-      "event": "workflow_dispatch",
-      "branch": "main",
-      "sha": "f0f7202ab21bad345d2005a0065e136d591ec8c6",
-      "status": "completed",
-      "conclusion": "success",
-      "createdAt": "2026-12-04T01:19:32Z",
-      "startedAt": "2026-12-04T01:19:32Z",
-      "completedAt": "2026-12-04T01:24:28Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47242474852",
-      "jobs": [
-        {
-          "name": "build",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-04T01:19:36Z",
-          "completedAt": "2026-12-04T01:24:10Z",
-          "stages": [
-            {
-              "name": "Check TypeScript",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2026-12-04T01:19:56Z",
-              "completedAt": "2026-12-04T01:20:01Z"
-            }
-          ],
-          "steps": []
-        },
-        {
-          "name": "deploy",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-04T01:24:15Z",
-          "completedAt": "2026-12-04T01:24:27Z",
-          "stages": [
-            {
-              "name": "Deploy dashboard",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2026-12-04T01:24:18Z",
-              "completedAt": "2026-12-04T01:24:25Z"
             }
           ],
           "steps": []
