@@ -5,7 +5,11 @@ export function leaderSession(now=new Date()){
  const k=kst(now);if(['Sat','Sun'].includes(k.weekday))return null;
  return k.time>='0800'&&k.time<'0900'?'pre':k.time>='0900'&&k.time<'1500'?'regular':k.time>='1600'&&k.time<='2000'?'after':null;
 }
-export async function readSessionLeaders(env,date){const sessions={};for(const key of ['pre','regular','after']){const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-leaders:'+date+':'+key).first();if(row)sessions[key]=JSON.parse(row.payload);}const status=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-leaders-status:'+date).first();return {date,sessions,collection:status?JSON.parse(status.payload):null};}
+export async function readSessionLeaders(env,date){const sessions={};for(const key of ['pre','regular','after']){const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-leaders:'+date+':'+key).first();if(row)sessions[key]=JSON.parse(row.payload);}const status=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-leaders-status:'+date).first();const saved=await env.DB.prepare('SELECT payload FROM state WHERE id LIKE ? ORDER BY id').bind('session-leaders-hour:'+date+':%').all();return {date,sessions,history:saved.results.map(row=>JSON.parse(row.payload)).sort((a,b)=>a.asOf.localeCompare(b.asOf)),collection:status?JSON.parse(status.payload):null};}
+export async function archiveSessionLeader(env,payload){
+ const at=kst(new Date(payload.asOf));if(at.date!==payload.date||!['pre','regular','after'].includes(payload.session))throw Error('SESSION_ARCHIVE_INVALID');
+ await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO NOTHING').bind('session-leaders-hour:'+payload.date+':'+payload.session+':'+at.time.slice(0,2),JSON.stringify(payload)).run();
+}
 export async function collectSessionLeaders(env,{now=new Date(),pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
  const key=leaderSession(now),date=kst(now).date;if(!key||!env.LS_APP_KEY||!env.LS_APP_SECRET)return;
  const status=async value=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('session-leaders-status:'+date,JSON.stringify({session:key,checkedAt:new Date().toISOString(),...value})).run();
@@ -26,6 +30,7 @@ export async function collectSessionLeaders(env,{now=new Date(),pause=ms=>new Pr
  const prior=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-leaders:'+date+':'+key).first();
  payload.previousStocks=prior?JSON.parse(prior.payload).stocks:null;
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('session-leaders:'+date+':'+key,JSON.stringify(payload)).run();
+ await archiveSessionLeader(env,payload);
  await status({status:'ready',count:payload.stocks.length});
  }catch(e){await status({status:'delayed',error:typeof e?.code==='string'?e.code:'COLLECTION_FAILED'}).catch(()=>{});if(e?.code!=='LS_SESSION_BUSY')console.warn('SESSION_LEADERS_FAILED',e?.code||'COLLECTION_FAILED');}finally{if(session)await session.close();}
 }

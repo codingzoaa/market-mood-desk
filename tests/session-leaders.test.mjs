@@ -1,11 +1,19 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {leaderSession,readSessionLeaders} from '../worker/session-leaders.mjs';
+import {leaderSession,readSessionLeaders,archiveSessionLeader} from '../worker/session-leaders.mjs';
 test('session boundaries use Korean time and preserve the 15–16 break',()=>{
  for(const [time,expected] of [['07:59',null],['08:00','pre'],['08:59','pre'],['09:00','regular'],['14:59','regular'],['15:00',null],['15:59',null],['16:00','after'],['20:00','after'],['20:01',null]])assert.equal(leaderSession(new Date('2026-12-07T'+time+':00+09:00')),expected,time);
  assert.equal(leaderSession(new Date('2026-12-06T08:30:00+09:00')),null);
 });
 test('a missing session stays absent rather than reusing another venue or day',async()=>{
- const keys=[];const env={DB:{prepare:()=>({bind:key=>({first:async()=>{keys.push(key);return key.endsWith(':pre')?{payload:JSON.stringify({date:'2026-12-07',scope:'NXT',stocks:[]})}:null;}})})}};
+ const keys=[];const env={DB:{prepare:()=>({bind:key=>({first:async()=>{keys.push(key);return key.endsWith(':pre')?{payload:JSON.stringify({date:'2026-12-07',scope:'NXT',stocks:[]})}:null;},all:async()=>({results:[]})})})}};
  const result=await readSessionLeaders(env,'2026-12-07');assert.deepEqual(Object.keys(result.sessions),['pre']);assert.deepEqual(keys,[...['pre','regular','after'].map(s=>'session-leaders:2026-12-07:'+s),'session-leaders-status:2026-12-07']);
+});
+
+test('hourly archive keeps the first actual observation and does not fabricate missing hours',async()=>{
+ const records=new Map();const env={DB:{prepare:sql=>({bind:(key,value)=>({run:async()=>{assert.match(sql,/ON CONFLICT\(id\) DO NOTHING/);if(!records.has(key))records.set(key,JSON.parse(value));}})})}};
+ const payload={date:'2026-12-07',session:'regular',asOf:'2026-12-07T09:05:00+09:00',stocks:[{symbol:'000001'}]};
+ await archiveSessionLeader(env,payload);await archiveSessionLeader(env,{...payload,asOf:'2026-12-07T09:10:00+09:00',stocks:[{symbol:'000002'}]});await archiveSessionLeader(env,{...payload,asOf:'2026-12-07T10:00:00+09:00'});
+ assert.equal(records.size,2);assert.equal(records.get('session-leaders-hour:2026-12-07:regular:09').asOf,payload.asOf);assert.equal(records.get('session-leaders-hour:2026-12-07:regular:09').stocks[0].symbol,'000001');assert.ok(records.has('session-leaders-hour:2026-12-07:regular:10'));assert.ok(!records.has('session-leaders-hour:2026-12-07:regular:08'));
+ await assert.rejects(()=>archiveSessionLeader(env,{...payload,date:'2026-12-06'}),/SESSION_ARCHIVE_INVALID/);
 });

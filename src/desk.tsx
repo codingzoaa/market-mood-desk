@@ -124,7 +124,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
      <MarketHero snap={panelSnap} demo={demo}/>
      {metricsRow()}
      {layout==='mobile'&&sectorPanel()}
-     <OverviewStocks date={selected} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>
+     <OverviewStocks date={!demo&&selected===lastDate&&today>selected&&![0,6].includes(new Date(today+'T12:00:00+09:00').getDay())?today:selected} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>
      <MarketBriefing date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>
      <SectorEtfPanels date={selected} demo={demo}/>
 
