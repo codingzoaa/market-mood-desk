@@ -23,6 +23,8 @@ export async function collectSessionLeaders(env,{now=new Date(),pause=ms=>new Pr
  }
  if(!stocks.length||leaderSession(new Date())!==key||kst().date!==date)return;
  const registry=await readStockRegistry(env),payload=attachStockSectors({date,session:key,scope:key==='pre'?'NXT':'KRX+NXT',asOf:new Date().toISOString(),source:'LS t1463 · '+(key==='pre'?'NXT':'KRX+NXT')+' · 당일 누적 거래대금',stocks:stocks.sort((a,b)=>b.turnoverKRW-a.turnoverKRW).slice(0,10),metrics:{},note:''},registry);
+ const prior=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-leaders:'+date+':'+key).first();
+ payload.previousStocks=prior?JSON.parse(prior.payload).stocks:null;
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('session-leaders:'+date+':'+key,JSON.stringify(payload)).run();
  await status({status:'ready',count:payload.stocks.length});
  }catch(e){await status({status:'delayed',error:typeof e?.code==='string'?e.code:'COLLECTION_FAILED'}).catch(()=>{});if(e?.code!=='LS_SESSION_BUSY')console.warn('SESSION_LEADERS_FAILED',e?.code||'COLLECTION_FAILED');}finally{if(session)await session.close();}

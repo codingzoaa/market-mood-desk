@@ -37,6 +37,9 @@ test('automatic live data, header date and intraday flows, workspace separation 
   const flow=document.querySelector('details[aria-label="수급과 지수 흐름"]'),program=document.querySelector('details[aria-label="비차익 프로그램 흐름"]');assert.ok(flow&&program);assert.equal(flow.open,true);assert.equal(program.open,true);assert.equal(flow.parentElement,program.parentElement);await click(flow.querySelector('summary'));assert.equal(flow.open,true);await click(program.querySelector('summary'));assert.equal(program.open,true);assert.match(document.querySelector('.flow-chart-readout').textContent,/개인.*200억/);
   await click(button('5분 변화량'));assert.match(document.querySelector('.flow-chart-readout').textContent,/개인.*100억/);
   await click([...document.querySelectorAll('.flow-chart-tabs button')].find(b=>b.textContent==='코스닥'));assert.match(document.querySelector('.flow-chart-readout').textContent,/개인.*10억/);
+  const enlarge=flow.querySelector('.chart-enlarge');enlarge.focus();await click(enlarge);
+  const chartWindow=document.querySelector('.chart-window[role="dialog"]');assert.ok(chartWindow);assert.equal(chartWindow.querySelector('.program-flow'),null);assert.equal(chartWindow.querySelector('[aria-label="수급과 지수 시장"] button[aria-pressed="true"]').textContent,'코스닥');assert.match(chartWindow.textContent,/개인.*10억/);
+  await act(async()=>document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true})));assert.equal(document.querySelector('.chart-window'),null);assert.equal(document.activeElement,enlarge);
   assert.equal(document.querySelector('.shared-toolbar'),null);
   assert.doesNotMatch(document.body.textContent,/접속 코드|실시간 시세 연결 없음/);
   assert.equal(document.querySelector('.error-banner')?.textContent,undefined);assert.notEqual(document.querySelector('.index-value').textContent,'—');

@@ -264,3 +264,16 @@ html[data-theme=dark] .marketnote-v2 .provenance span{color:var(--v2-muted)}
 }
 
 @media(min-width:1600px){.marketnote-v2.desktop-workspace .sector-news-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.marketnote-v2 .flow-always-open>summary{pointer-events:auto}
+.chart-enlarge{margin-left:auto;flex-shrink:0;border:1px solid var(--v2-line);border-radius:6px;padding:5px 7px;background:var(--v2-paper);color:var(--v2-text);font:inherit;font-size:11px;cursor:pointer}
+.chart-window.fullscreen-panel{inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(1100px,94vw);height:min(720px,88vh);border:1px solid var(--v2-line);border-radius:16px;box-shadow:0 0 0 100vmax #0007,0 24px 80px #0005;overflow:hidden;background:var(--v2-paper);color:var(--v2-text)}
+.chart-window .fullscreen-content{overflow:auto;padding:16px 24px}
+.flow-focus-flow>.program-flow,.flow-focus-program>.flow-disclosure:first-child{display:none}
+.chart-window .flow-disclosure{padding:0;border:0}
+.chart-window .flow-disclosure-body{max-height:none;padding:0 10px 12px}
+.chart-window .flow-chart-svg{width:100%;min-width:620px}
+.chart-window .flow-disclosure-hint{display:none}
+.entry-badge{display:inline-block;vertical-align:middle;margin-left:5px;border-radius:4px;padding:1px 4px;font-size:9px!important;line-height:1.4;color:#155639!important;background:#d9efcf;font-weight:850;white-space:nowrap}
+.ranking-new{background:color-mix(in srgb,var(--v2-green) 9%,transparent)}
+.rank-move{display:inline-block;margin-left:8px;font-size:10px;font-weight:750;color:var(--v2-muted)}
+.stock-current-rank{display:inline-block;width:20px;font-size:10px;color:var(--v2-muted);font-variant-numeric:tabular-nums}
