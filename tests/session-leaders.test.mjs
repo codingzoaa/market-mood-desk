@@ -7,5 +7,5 @@ test('session boundaries use Korean time and preserve the 15–16 break',()=>{
 });
 test('a missing session stays absent rather than reusing another venue or day',async()=>{
  const keys=[];const env={DB:{prepare:()=>({bind:key=>({first:async()=>{keys.push(key);return key.endsWith(':pre')?{payload:JSON.stringify({date:'2026-12-07',scope:'NXT',stocks:[]})}:null;}})})}};
- const result=await readSessionLeaders(env,'2026-12-07');assert.deepEqual(Object.keys(result.sessions),['pre']);assert.deepEqual(keys,['pre','regular','after'].map(s=>'session-leaders:2026-12-07:'+s));
+ const result=await readSessionLeaders(env,'2026-12-07');assert.deepEqual(Object.keys(result.sessions),['pre']);assert.deepEqual(keys,[...['pre','regular','after'].map(s=>'session-leaders:2026-12-07:'+s),'session-leaders-status:2026-12-07']);
 });
