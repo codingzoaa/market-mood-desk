@@ -9,7 +9,7 @@ test('Today’s Market precedes the 5-minute index and flow chart in the Korean 
  const contents=readFileSync('src/market-panels.tsx','utf8');
  const a=contents.indexOf('<div className="today-flow-card">');
  const b=contents.indexOf('<button className="today-card"',a);
- const c=contents.indexOf('<FlowChart details={details}/>',a);
+ const c=contents.indexOf('<FlowChart details={details} alwaysOpen/>',a);
  assert.ok(a>=0&&b>a&&c>b);
 });
 test('An LS snapshot cannot replace an independently verified editorial calendar review',async()=>{

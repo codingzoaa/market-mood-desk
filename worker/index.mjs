@@ -1,3 +1,4 @@
+import {collectSessionLeaders,readSessionLeaders} from './session-leaders.mjs';
 import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
 import {readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
@@ -127,6 +128,7 @@ export default {
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
   const path=new URL(request.url).pathname;
+  if(path==='/api/session-leaders'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);return reply(await readSessionLeaders(env,date));}
   if(path==='/api/session-recovery-status'){const date=new URL(request.url).searchParams.get('date');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{date,status:'not_attempted'});}
   if(path==='/api/intraday-backfill-status'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('previous-intraday-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{checkedOn:date,status:'NOT_ATTEMPTED'});}
   if(path==='/api/market-briefing'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketBriefing(env,date));}catch{return reply({error:'BRIEFING_UNAVAILABLE'},503);}}
@@ -226,6 +228,7 @@ export default {
   }catch{return reply({error:'STORAGE_UNAVAILABLE'},503);}
  },
  scheduled(event,env,ctx){
+  ctx.waitUntil(collectSessionLeaders(env));
   // Scanner runs independently and still shares the app-key session coordinator.
   if(env.COLLECTOR&&vwmaCollectionWindow())ctx.waitUntil(env.COLLECTOR.get(env.COLLECTOR.idFromName('vwma-fast-v1')).fetch('https://collector.internal/vwma-fast',{method:'POST'}));
   // Reports read stored results independently of long-running LS collection.

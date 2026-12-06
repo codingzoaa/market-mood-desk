@@ -1,0 +1,26 @@
+import {kst,accessToken,tr,normalizeStock} from './ls.mjs';
+import {createCoordinatedSession} from './ls-session.mjs';
+import {attachStockSectors,readStockRegistry} from './stock-registry.mjs';
+export function leaderSession(now=new Date()){
+ const k=kst(now);if(['Sat','Sun'].includes(k.weekday))return null;
+ return k.time>='0800'&&k.time<'0900'?'pre':k.time>='0900'&&k.time<'1500'?'regular':k.time>='1600'&&k.time<='2000'?'after':null;
+}
+export async function readSessionLeaders(env,date){const sessions={};for(const key of ['pre','regular','after']){const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-leaders:'+date+':'+key).first();if(row)sessions[key]=JSON.parse(row.payload);}return {date,sessions};}
+export async function collectSessionLeaders(env,{now=new Date(),pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+ const key=leaderSession(now),date=kst(now).date;if(!key||!env.LS_APP_KEY||!env.LS_APP_SECRET)return;
+ let session;try{
+ session=await createCoordinatedSession(env);const token=await accessToken(env,session.fetch),stocks=[];
+ for(const [gubun,market] of [['1','KOSPI'],['2','KOSDAQ']]){
+ let idx=0,continuation,accepted=0;const seen=new Set();
+ for(let page=0;page<5&&accepted<10;page++){
+ await pause(1100);const r=await tr(token,'t1463',{gubun,jnilgubun:'0',jc_num:0,sprice:0,eprice:0,volume:0,idx,jc_num2:0,exchgubun:key==='pre'?'N':'U'},continuation,session.fetch);
+ const rows=r.data.t1463OutBlock1;if(!Array.isArray(rows))throw Error('SESSION_RANK_INVALID');
+ for(const row of rows){if(!/^\d{6}$/.test(row.shcode)||seen.has(row.shcode))continue;seen.add(row.shcode);if(/^(?:1Q|KTOP|WOORI|KODEX|TIGER|ACE|KINDEX|RISE|KBSTAR|PLUS|ARIRANG|SOL|HANARO|KIWOOM|KOSEF|KOACT|TIMEFOLIO|TIME|WON|BNK|FOCUS|VITA|TREX|POWER|HK|ITF|MASTER|UNICORN|TRUSTON|마이티|에셋플러스|히어로즈|파워|마이다스)(?=\s|[0-9가-힣])/i.test(row.hname)||/(ETF|ETN|레버리지|인버스|LEVERAGE|INVERSE)/i.test(row.hname))continue;stocks.push(normalizeStock(row,market,[]));accepted++;}
+ const next=Number(r.data.t1463OutBlock?.idx);if(!rows.length||!next)break;if(next===idx)throw Error('SESSION_CURSOR_INVALID');idx=next;continuation=r.continuation;
+ }
+ }
+ if(!stocks.length||leaderSession(new Date())!==key||kst().date!==date)return;
+ const registry=await readStockRegistry(env),payload=attachStockSectors({date,session:key,scope:key==='pre'?'NXT':'KRX+NXT',asOf:new Date().toISOString(),source:'LS t1463 · '+(key==='pre'?'NXT':'KRX+NXT')+' · 당일 누적 거래대금',stocks:stocks.sort((a,b)=>b.turnoverKRW-a.turnoverKRW).slice(0,10),metrics:{},note:''},registry);
+ await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('session-leaders:'+date+':'+key,JSON.stringify(payload)).run();
+ }catch(e){if(e?.code!=='LS_SESSION_BUSY')console.warn('SESSION_LEADERS_FAILED',e?.code||'COLLECTION_FAILED');}finally{if(session)await session.close();}
+}

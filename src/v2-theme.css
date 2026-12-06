@@ -220,3 +220,45 @@ html[data-theme=dark] .marketnote-v2 .provenance span{color:var(--v2-muted)}
 .marketnote-v2 .sector-news-card footer{padding:8px 12px;font-size:11px;color:var(--v2-muted)}
 @media(min-width:1000px){.marketnote-v2.desktop-workspace .today-flow-card{align-self:start}.marketnote-v2.desktop-workspace .sector-news-grid{max-height:550px;overflow:auto;overscroll-behavior:contain;padding-right:4px}}
 @media(max-width:600px){.marketnote-v2 .today-flow-card .flow-charts{grid-template-columns:minmax(0,1fr)}.marketnote-v2 .today-flow-card .flow-disclosure+.flow-disclosure{border-left:0;border-top:1px solid var(--v2-line)}.marketnote-v2 .sector-news-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}.marketnote-v2 .sector-news-card{flex:0 0 86%;scroll-snap-align:start}.marketnote-v2 .sector-news-panel{padding:16px}}
+/* Desktop compact session view; charts stay permanently visible. */
+.marketnote-v2 .flow-always-open>summary{cursor:default;pointer-events:none}
+.marketnote-v2 .flow-always-open .flow-disclosure-hint{display:none}
+.marketnote-v2 .session-top-stocks{padding:14px 18px}
+.marketnote-v2 .session-top-heading{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.marketnote-v2 .session-top-heading h2{font-size:17px;margin:0;font-weight:850}
+.marketnote-v2 .session-top-heading>.text-link{margin-left:auto;font-size:12px}
+.marketnote-v2 .session-top-heading .v2-segment button{padding:5px 12px;min-height:30px;font-size:12px}
+.marketnote-v2 .session-top-meta{display:flex;justify-content:space-between;gap:12px;font-size:11px;color:var(--v2-muted);padding-bottom:7px}
+.marketnote-v2 .session-top-stocks table{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}
+.marketnote-v2 .session-top-stocks th,.marketnote-v2 .session-top-stocks td{padding:4px 8px;border-bottom:1px solid var(--v2-line);line-height:1.35}
+.marketnote-v2 .session-top-stocks thead{color:var(--v2-muted);font-size:10px}
+.marketnote-v2 .session-top-stocks th:first-child{width:22%;text-align:left;vertical-align:top}
+.marketnote-v2 .session-top-stocks td:nth-last-child(-n+2),.marketnote-v2 .session-top-stocks th:nth-last-child(-n+2){text-align:right;width:15%;font-variant-numeric:tabular-nums}
+.marketnote-v2 .session-top-stocks td button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:2px 0;text-align:left}
+.marketnote-v2 .session-top-stocks>small{display:block;font-size:10px;margin-top:7px;color:var(--v2-muted)}
+@media(min-width:1000px){
+.marketnote-v2.desktop-workspace .market-summary{align-items:stretch}
+.marketnote-v2.desktop-workspace .market-summary>.today-flow-card,.marketnote-v2.desktop-workspace .market-summary>.market-side-summary{height:540px;align-self:stretch;box-sizing:border-box}
+.marketnote-v2.desktop-workspace .today-flow-card{display:flex;flex-direction:column}
+.marketnote-v2.desktop-workspace .today-flow-card .today-card{flex:none}
+.marketnote-v2.desktop-workspace .today-flow-card .flow-charts{flex:1;min-height:0;align-items:stretch;overflow:hidden}
+.marketnote-v2.desktop-workspace .today-flow-card .flow-disclosure{display:flex;flex-direction:column;min-height:0}
+.marketnote-v2.desktop-workspace .today-flow-card .flow-disclosure-body{flex:1;min-height:0;max-height:none;padding:0 10px 8px}
+.marketnote-v2.desktop-workspace .today-flow-card .flow-chart-heading{padding:12px 10px}
+.marketnote-v2.desktop-workspace .today-flow-card .flow-chart-svg{min-width:0;max-width:100%}
+.marketnote-v2.desktop-workspace .today-flow-card .flow-chart-tabs button{font-size:11px;min-width:0;min-height:30px;padding:5px 8px}
+.marketnote-v2.desktop-workspace .today-flow-card .flow-chart-readout{font-size:11px;gap:5px;min-height:28px}
+.marketnote-v2.desktop-workspace .sector-news-panel{display:flex;flex-direction:column;box-sizing:border-box;padding:14px}
+.marketnote-v2.desktop-workspace .sector-news-panel>.section-title{margin-bottom:10px;flex:none}
+.marketnote-v2.desktop-workspace .sector-news-panel .section-title h2{font-size:18px}
+.marketnote-v2.desktop-workspace .sector-news-grid{flex:1;min-height:0;max-height:none;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));overflow:auto}
+.marketnote-v2.desktop-workspace .sector-news-card header{padding:7px 9px}
+.marketnote-v2.desktop-workspace .sector-news-card h3{font-size:13px;line-height:1.4}
+.marketnote-v2.desktop-workspace .sector-news-card header p{font-size:11px;line-height:1.4;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.marketnote-v2.desktop-workspace .sector-news-card header a{font-size:10px;margin-top:3px}
+.marketnote-v2.desktop-workspace .sector-news-card ul{padding:0 9px}
+.marketnote-v2.desktop-workspace .sector-news-card li button{font-size:11px;min-height:25px;padding:4px 0;gap:4px}
+.marketnote-v2.desktop-workspace .sector-news-card li strong{font-size:11px}
+.marketnote-v2.desktop-workspace .sector-news-card footer{font-size:9px;padding:4px 9px}
+.marketnote-v2.desktop-workspace .sector-news-panel>.footnote{font-size:9px;line-height:1.4;margin:7px 0 0;flex:none}
+}
