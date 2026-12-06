@@ -147,6 +147,15 @@ jobs:
           }catch{console.log('LS_VENUE_PROBE_UNAVAILABLE');}
           JS
 
+      - name: Verify deployed session TOP10 endpoint
+        run: |
+          node --input-type=module <<'JS'
+          const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+          const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/api/session-leaders?date='+date,{signal:AbortSignal.timeout(15000)});
+          const d=await r.json();if(!r.ok||d.date!==date||!d.sessions)throw Error('SESSION_TOP10_ENDPOINT_NOT_READY');
+          console.log('SESSION_TOP10_READY '+JSON.stringify({date,sessions:Object.fromEntries(Object.entries(d.sessions).map(([k,v])=>[k,{scope:v.scope,count:v.stocks.length,asOf:v.asOf}]))}));
+          JS
+
       - name: Verify Naver news and deployed configuration without sending Telegram
         env:
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
