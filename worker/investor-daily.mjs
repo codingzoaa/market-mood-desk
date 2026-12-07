@@ -20,7 +20,7 @@ export function normalizeDailyInvestor(rows,prices,references){
 export async function readDailyInvestor(env,to){
  const saved=await env.DB.prepare("SELECT payload FROM state WHERE id='investor-daily:v1'").first(),cache=saved?JSON.parse(saved.payload):{};
  const raw=await env.DB.prepare(detailSQL+' AND substr(id,9)<=? ORDER BY id DESC LIMIT 260').bind(to).all();const details=raw.results.flatMap(r=>{try{return [JSON.parse(r.payload)];}catch{return [];}});
- const markets={};for(const board of ['KOSPI','KOSDAQ']){const map=new Map((cache.markets?.[board]?.points||[]).filter(p=>p.date<=to).map(p=>[p.date,p]));for(const p of dailyReference(details,board))map.set(p.date,p);markets[board]=[...map.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-120);}
+ const markets={};for(const board of ['KOSPI','KOSDAQ']){const map=new Map((cache.markets?.[board]?.points||[]).filter(p=>p.date<=to).map(p=>[p.date,p]));for(const p of dailyReference(details,board))if(!map.has(p.date)||(p.date===kst().date&&Date.parse(p.asOf)>Date.parse(cache.updatedAt||'')))map.set(p.date,p);markets[board]=[...map.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-120);}
  return {date:to,unit:'억원',scope:'KRX',markets,status:cache.status||'collecting',errors:cache.errors||{},diagnostics:cache.diagnostics||{},history:Object.fromEntries(['KOSPI','KOSDAQ'].map(b=>[b,{count:cache.markets?.[b]?.points?.length||0,referenceDates:cache.markets?.[b]?.referenceDates||[]}])),updatedAt:cache.updatedAt||null};
 }
 export async function collectDailyInvestor(env,{now=new Date(),openSession=createCoordinatedSession}={}){
