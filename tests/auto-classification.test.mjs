@@ -31,7 +31,7 @@ test('source decoding preserves valid CP949 euro and registered-sign extensions 
  assert.match(decodeKindListing(new Uint8Array([78,75,32,0xa2,0xe7,32,0xa2,0xe6])),/NK &#174; &#8364;/);assert.equal(decodeKindListing(new TextEncoder().encode('한글 UTF-8')),'한글 UTF-8');assert.throws(()=>decodeKindListing(new Uint8Array([0xb0])));
 });
 test('server owns an all-day five-minute classification tick independent of browser and LS session availability',()=>{
- const config=JSON.parse(readFileSync('worker/wrangler.jsonc','utf8'));assert.ok(config.triggers.crons.includes('*/5 * * * *'));const source=readFileSync('worker/index.mjs','utf8');assert.ok(source.includes('ctx.waitUntil(autoClassifyPending(env))'));assert.ok(source.indexOf('ctx.waitUntil(autoClassifyPending(env))')<source.indexOf("if(event.cron==='*/5 * * * *')"));
+ const config=JSON.parse(readFileSync('worker/wrangler.jsonc','utf8'));assert.ok(config.triggers.crons.includes('*/5 * * * *'));assert.ok(config.compatibility_flags.includes('fetch_redirect_error'));const source=readFileSync('worker/index.mjs','utf8');assert.ok(source.includes('ctx.waitUntil(autoClassifyPending(env))'));assert.ok(source.indexOf('ctx.waitUntil(autoClassifyPending(env))')<source.indexOf("if(event.cron==='*/5 * * * *')"));
 });
 
 test('internal deployment check rejects browser-origin, stale and forged requests before touching classification data',async()=>{
