@@ -1,4 +1,3 @@
-import MarketIndicators from './market-indicators';
 import InfoDisclosure from './info-disclosure';
 import FlowChart from './flow-chart';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
@@ -14,6 +13,9 @@ function Spark({q}:{q?:IndexDetail}){
  const x=(t:string)=>(Number(t.slice(0,2))*60+Number(t.slice(2,4)))*60+Number(t.slice(4,6));const start=x(q.series[0].time),width=x(q.series.at(-1)!.time)-start||1;
  return <svg className="index-spark" viewBox="0 0 120 38" role="img" aria-label="당일 5분 지수 추이"><title>{q.series[0].time.slice(0,4)}–{q.series.at(-1)!.time.slice(0,4)} 지수 추이</title><line x1="0" x2="120" y1="37" y2="37" stroke="#e1e6eb"/>{q.series.slice(1).map((p,i)=><line key={p.time} x1={(x(q.series[i].time)-start)/width*120} y1={35-(q.series[i].value-min)/span*31} x2={(x(p.time)-start)/width*120} y2={35-(p.value-min)/span*31} stroke={p.value>=base?'#f22f46':'#2768ed'} strokeWidth="1.4"/>)}</svg>;
 }
+export function DomesticIndices({snap,onHeatmap}:{snap?:Snapshot;onHeatmap?:(board:Board)=>void}){
+ return <div className="v2-domestic-index-grid" aria-label="코스피·코스닥 지수">{(['KOSPI','KOSDAQ'] as const).map(board=>{const q=snap?.details?.indices?.[board],key=board==='KOSPI'?'kospi':'kosdaq',value=q?.value??snap?.metrics?.[key],changePct=q?.changePct??snap?.metrics?.[key+'ChangePct' as 'kospiChangePct'|'kosdaqChangePct'],tone=(changePct??0)>0?'rising':(changePct??0)<0?'falling':'flat';return <button type="button" key={board} className={'market-indicator-card v2-domestic-index '+tone} aria-label={(board==='KOSPI'?'코스피':'코스닥')+' 섹터 히트맵 열기'} onClick={()=>onHeatmap?.(board)}><span className="v2-index-name">{board==='KOSPI'?'코스피':'코스닥'}</span><Spark q={q}/><strong className="index-value">{n(value,2)}</strong><span className="indicator-change"><b>{pct(changePct)}</b>{q&&<span>{sign(q.change)}</span>}</span></button>;})}</div>;
+}
 export function FlowRows({flow,financial=false,scale,compact=false}:{flow?:Flow;financial?:boolean;scale?:number;compact?:boolean}){
  const names=[['foreign','외국인'],['institution','기관계'],['individual','개인'],...(financial?[['financial','금융투자']]:[])];
  const max=scale||Math.max(1,...names.map(([k])=>Math.abs(flow?.[k]||0)));
@@ -23,7 +25,7 @@ export function MarketCards({snap,onHeatmap,onFlows,aside,briefing}:{briefing?:R
  const details=snap?.details,f=details?.flows,integrated=details?.flowsIntegrated?.status==='verified'?details.flowsIntegrated:null;
  const cash=integrated?.segments||f?.segments;
  const spot=cash?{foreign:cash.KOSPI.foreign+cash.KOSDAQ.foreign,institution:cash.KOSPI.institution+cash.KOSDAQ.institution,individual:cash.KOSPI.individual+cash.KOSDAQ.individual,financial:0}:undefined;
- return <section className="market-summary" aria-label="시장 지표와 현물 수급"><MarketIndicators compact snap={snap} onHeatmap={onHeatmap}/>{briefing}<div className="today-flow-card"><button className="today-card" onClick={onFlows} aria-label="오늘의 시장 투자자별 매매동향 열기"><div className="today-title"><strong><i/>오늘의 시장</strong><span>현물 수급 ↗</span></div><div className="today-subtitle">{integrated?"KRX+NXT 통합 · 잠정":"KRX 기준 · 통합 미검증"} · 코스피+코스닥 · 억원</div><FlowRows flow={spot} compact/><div className="card-timestamp">{time(integrated?.asOf||f?.asOf)}</div></button><FlowChart details={details} alwaysOpen/></div>{aside&&<div className="market-side-summary">{aside}</div>}</section>;
+ return <section className="market-summary" aria-label="현물 수급과 주도 섹터">{briefing}<div className="today-flow-card"><button className="today-card" onClick={onFlows} aria-label="오늘의 시장 투자자별 매매동향 열기"><div className="today-title"><strong><i/>오늘의 시장</strong><span>현물 수급 ↗</span></div><div className="today-subtitle">{integrated?"KRX+NXT 통합 · 잠정":"KRX 기준 · 통합 미검증"} · 코스피+코스닥 · 억원</div><FlowRows flow={spot} compact/><div className="card-timestamp">{time(integrated?.asOf||f?.asOf)}</div></button><FlowChart details={details} alwaysOpen/></div>{aside&&<div className="market-side-summary">{aside}</div>}</section>;
 }
 export function InvestorPanel({snap}:{snap?:Snapshot}){
  const f=snap?.details?.flows,integrated=snap?.details?.flowsIntegrated?.status==='verified'?snap.details.flowsIntegrated:null;

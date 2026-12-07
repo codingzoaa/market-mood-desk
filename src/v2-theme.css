@@ -339,3 +339,23 @@ html[data-theme=dark] .marketnote-v2 .provenance span{color:var(--v2-muted)}
 @media(min-width:1700px){.marketnote-v2 .session-leader-panel .leader-sector-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1050px){.marketnote-v2 .session-leader-pair{grid-template-columns:1fr}.marketnote-v2 .session-strong-panel .leader-sector-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.marketnote-v2 .session-leader-pair .leader-sector-grid{grid-template-columns:1fr}.marketnote-v2 .session-leader-pair .section-title{flex-wrap:wrap}}
+/* Compact domestic indices replace the broad indicator list and regime placeholder. */
+.marketnote-v2 .v2-hero{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center;padding:20px}
+.marketnote-v2 .v2-index-overview{min-width:0}
+.marketnote-v2 .v2-domestic-index-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.marketnote-v2 .v2-domestic-index{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;min-width:0;min-height:125px;padding:14px 16px;text-align:left;border-radius:12px;background:var(--v2-paper);border:1px solid var(--v2-line)}
+.marketnote-v2 .v2-index-name{font-size:15px;font-weight:800;color:var(--v2-text)}
+.marketnote-v2 .v2-domestic-index .index-spark{width:95px;height:30px;grid-column:2;grid-row:1/3}
+.marketnote-v2 .v2-domestic-index .spark-empty{font-size:9px}
+.marketnote-v2 .v2-domestic-index .index-value{font-size:30px;line-height:1.25;letter-spacing:-1px;grid-column:1/-1;color:var(--v2-text);font-weight:850}
+.marketnote-v2 .v2-domestic-index .indicator-change{grid-column:1/-1;font-size:13px;display:flex;gap:7px}
+.marketnote-v2 .v2-market-brief{font-size:12px;line-height:1.6;color:var(--v2-muted);margin:10px 2px 0}
+.marketnote-v2 .v2-market-brief strong{font-size:12px;font-weight:650;color:var(--v2-text)}
+.marketnote-v2.desktop-workspace .market-summary>.today-flow-card,.marketnote-v2.desktop-workspace .market-summary>.market-side-summary{grid-row:auto}
+.marketnote-v2 main{scroll-margin-top:80px}
+@media(max-width:1000px){.marketnote-v2 .v2-hero{grid-template-columns:1fr;gap:18px}}
+@media(max-width:600px){.marketnote-v2 .v2-hero{padding:14px}.marketnote-v2 .v2-domestic-index{padding:12px;min-height:110px}.marketnote-v2 .v2-domestic-index .index-value{font-size:25px}.marketnote-v2 .v2-domestic-index .index-spark{width:70px;height:25px}}
+.marketnote-v2 .v2-domestic-index .index-spark{grid-row:1}
+.marketnote-v2 .v2-domestic-index .spark-empty{grid-column:2;grid-row:1}
+.marketnote-v2 .v2-domestic-index .index-value{grid-row:2}
+.marketnote-v2 .v2-domestic-index .indicator-change{grid-row:3}

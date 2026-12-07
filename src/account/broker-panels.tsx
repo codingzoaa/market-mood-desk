@@ -74,17 +74,18 @@ function TossAccount({apiBase}: {apiBase:string}) {
  </div>;
 }
 
-export default function BrokerPanels({apiBase=''}: {apiBase?:string}) {
+export default function BrokerPanels({apiBase='',focusBroker}: {apiBase?:string;focusBroker?:'lossguard'|'toss'}) {
  const [lossOpened,setLossOpened]=useState(false);
  const [tossOpened,setTossOpened]=useState(false);
+ useEffect(()=>{if(focusBroker==='lossguard')setLossOpened(true);if(focusBroker==='toss')setTossOpened(true);},[focusBroker]);
  return <div className="broker-panels">
-  <details className="panel broker-panel" onToggle={event=>{if(event.currentTarget.open)setLossOpened(true);}}>
+  {focusBroker!=='toss'&&<details open={focusBroker==='lossguard'?true:undefined} className="panel broker-panel" onToggle={event=>{if(event.currentTarget.open)setLossOpened(true);}}>
    <summary>LS증권 손실감지기</summary>
    {lossOpened&&<LossGuard apiBase={apiBase}/>}
-  </details>
-  <details className="panel broker-panel" onToggle={event=>setTossOpened(event.currentTarget.open)}>
+  </details>}
+  {focusBroker!=='lossguard'&&<details open={focusBroker==='toss'?true:undefined} className="panel broker-panel" onToggle={event=>setTossOpened(event.currentTarget.open)}>
    <summary>토스증권 계좌 조회</summary>
    {tossOpened&&<TossAccount apiBase={apiBase}/>}
-  </details>
+  </details>}
  </div>;
 }

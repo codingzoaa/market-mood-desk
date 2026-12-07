@@ -61,19 +61,9 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
  useEffect(()=>{setTheme('ALL');setSearch('');setDetail(null);},[selected,demo,classification.registry]);
  useEffect(()=>{if(!detail&&!preview)return;const handler=(e:KeyboardEvent)=>{if(e.key==='Escape'){setDetail(null);if(!activeImport.current)setPreview(null);}};const old=document.activeElement as HTMLElement|null;const dialog=document.querySelector<HTMLElement>('[role="dialog"]');dialog?.querySelector<HTMLElement>('button,input')?.focus();const trap=(e:KeyboardEvent)=>{if(e.key!=='Tab'||!dialog)return;const nodes=[...dialog.querySelectorAll<HTMLElement>('button:not(:disabled),a,input,select,textarea,[tabindex="0"]')];const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}};document.addEventListener('keydown',handler);document.addEventListener('keydown',trap);return()=>{document.removeEventListener('keydown',handler);document.removeEventListener('keydown',trap);old?.focus();};},[detail,preview]);
  function applyRoute(path:string){const next=workspaceRoute(path);setNavPath(path);setView(next.view);setExpanded('overlay' in next?next.overlay||null:null);}
- function navigate(path:string){applyRoute(path);location.hash=path;}
+ function navigate(path:string){applyRoute(path);location.hash=path;if(navPath===path)document.getElementById('main')?.scrollIntoView?.({block:'start'});}
  function go(key:View){navigate(key);}
- useEffect(()=>{
-  const route=workspaceRoute(navPath);let observer:MutationObserver|undefined;
-  const locate=()=>{
-   const target='target' in route&&route.target?document.querySelector<HTMLElement>(route.target):'broker' in route&&route.broker?[...document.querySelectorAll<HTMLDetailsElement>('.account-workspace .broker-panel')].find(d=>d.querySelector('summary')?.textContent===route.broker):null;
-   if(!target)return false;
-   const disclosure=target.closest('details');if(disclosure)disclosure.open=true;
-   target.scrollIntoView?.({block:'start'});return true;
-  };
-  if(!locate()&&('target' in route||'broker' in route)){observer=new window.MutationObserver(()=>{if(locate())observer?.disconnect();});const main=document.getElementById('main');if(main)observer.observe(main,{childList:true,subtree:true});}
-  return()=>observer?.disconnect();
- },[navPath,view]);
+ useEffect(()=>{document.getElementById('main')?.scrollIntoView?.({block:'start'});},[navPath]);
  function mode(isDemo:boolean){manualMode.current=true;setDemo(isDemo);const ds=(isDemo?examples:snapshots).map(s=>s.date).sort();setSelected(ds.at(-1)||today);setEnd(today);setTheme('ALL');setSearch('');setError('');}
  async function toggleStar(symbol:string){if(busy)return;const next=stars.includes(symbol)?stars.filter(s=>s!==symbol):[...stars,symbol];if(demo){setDemoWatch(next);notify('예시 공간의 관심종목을 변경했습니다.');return;}setBusy(true);try{await api('/api/watchlist',{symbols:next});setWatchlist(next);notify('관심종목을 저장했습니다.');}catch(e){notify((e as Error).message);}finally{setBusy(false);}}
  async function readFile(f:File){if(f.size>2e6){notify('파일은 2MB 이하로 업로드하세요.');return;}try{const content=await f.text();const list=f.name.toLowerCase().endsWith('.csv')?parseCSV(content,f.name):validateImport(JSON.parse(content));setPreview(list);setOverwrite(false);}catch(e){notify((e as Error).message);}finally{if(file.current)file.current.value='';}}
@@ -112,16 +102,16 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
     <WorkspaceNavigation layout={layout} path={navPath} onNavigate={navigate}/>
    </header>
    <main id="main" data-workspace={view} tabIndex={-1}>
-    <div className="v2-workspace-heading"><div><h1>{views.find(v=>v.key===view)?.name||'데이터 관리'}</h1><p>{view==='overview'?'시장 환경과 자금 흐름을 한눈에':routeInfo.label}</p></div><div className="v2-heading-controls">{view!=='data'&&view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&<div className="header-date"><div className="date-control"><span>기준일</span><button className="icon-btn" aria-label="이전 저장일" disabled={!dates.some(d=>d<selected)} onClick={()=>setSelected(dates.filter(d=>d<selected).at(-1)!)}><ChevronLeft size={17}/></button><input type="date" aria-label="조회 기준일" value={selected} max={today} onChange={e=>{if(e.target.value){setSelected(e.target.value);if(e.target.value>end||e.target.value<shiftDay(end,-27))setEnd(e.target.value);}}}/><button className="icon-btn" aria-label="다음 저장일" disabled={!dates.some(d=>d>selected)} onClick={()=>setSelected(dates.find(d=>d>selected)!)}><ChevronRight size={17}/></button><button className="text-link" disabled={!lastDate} onClick={()=>{setSelected(lastDate!);setEnd(today);}}>최근</button></div></div>}<span className={'v2-tag '+(feed?.failed?'delayed':'')}>{demo?'가상 시세':view==='events'?'공식 확인 일정':view==='watchlist'?'브라우저 저장':loading?'확인 중':feed?.failed?'갱신 지연':snap?'LS 관측 자료':'자료 없음'}</span></div></div>
+    <div className="v2-workspace-heading"><div><h1>{routeInfo.label}</h1><p>{view==='overview'?'시장 환경과 자금 흐름을 한눈에':routeInfo.label}</p></div><div className="v2-heading-controls">{view!=='data'&&view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&<div className="header-date"><div className="date-control"><span>기준일</span><button className="icon-btn" aria-label="이전 저장일" disabled={!dates.some(d=>d<selected)} onClick={()=>setSelected(dates.filter(d=>d<selected).at(-1)!)}><ChevronLeft size={17}/></button><input type="date" aria-label="조회 기준일" value={selected} max={today} onChange={e=>{if(e.target.value){setSelected(e.target.value);if(e.target.value>end||e.target.value<shiftDay(end,-27))setEnd(e.target.value);}}}/><button className="icon-btn" aria-label="다음 저장일" disabled={!dates.some(d=>d>selected)} onClick={()=>setSelected(dates.find(d=>d>selected)!)}><ChevronRight size={17}/></button><button className="text-link" disabled={!lastDate} onClick={()=>{setSelected(lastDate!);setEnd(today);}}>최근</button></div></div>}<span className={'v2-tag '+(feed?.failed?'delayed':'')}>{demo?'가상 시세':view==='events'?'공식 확인 일정':view==='watchlist'?'브라우저 저장':loading?'확인 중':feed?.failed?'갱신 지연':snap?'LS 관측 자료':'자료 없음'}</span></div></div>
 
     {view!=='calendar'&&view!=='drawdown'&&view!=='account'&&error&&<div role="alert" className="error-banner">{error}<button className="text-link" onClick={()=>reload()}>다시 시도</button></div>}
     {view!=='data'&&view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&<>
-     {['sectors','stocks'].includes(view)&&<div className="shared-toolbar"><div className="filters"><select aria-label="시장 선택" value={market} onChange={e=>setMarket(e.target.value)}><option value="ALL">전체 시장</option><option value="KOSPI">코스피</option><option value="KOSDAQ">코스닥</option></select><select aria-label="거래대금 상위 범위" value={topN} onChange={e=>setTopN(Number(e.target.value))}><option value="30">대금 상위 30</option><option value="50">대금 상위 50</option><option value="100">대금 상위 100</option><option value="3000">수집 범위 전체</option></select></div></div>}
+     {['sectors','stocks'].includes(view)&&routeInfo.path!=='stocks/vwma'&&<div className="shared-toolbar"><div className="filters"><select aria-label="시장 선택" value={market} onChange={e=>setMarket(e.target.value)}><option value="ALL">전체 시장</option><option value="KOSPI">코스피</option><option value="KOSDAQ">코스닥</option></select><select aria-label="거래대금 상위 범위" value={topN} onChange={e=>setTopN(Number(e.target.value))}><option value="30">대금 상위 30</option><option value="50">대금 상위 50</option><option value="100">대금 상위 100</option><option value="3000">수집 범위 전체</option></select></div></div>}
      {!['overview','briefing','events'].includes(view)&&<div className="provenance"><Clock3 size={12}/><span>{snap?(demo?'가상 시세':'LS증권 KRX')+' · '+asOf+' KST':'선택한 날짜는 미등록입니다.'}</span></div>}
     </>}
     {view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&!demo&&feed?.failed&&<div className="auto-market-note negative" role="status"><span>{feed.message||'연결 오류 · 마지막 정상 기록 유지'}</span></div>}
     {view==='overview'&&<>
-     <MarketHero snap={panelSnap} demo={demo}/>
+     <MarketHero snap={panelSnap} demo={demo} onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}}/>
      {metricsRow()}
      {layout==='mobile'&&sectorPanel()}
      <OverviewStocks snapshots={active} registry={classification.registry} date={!demo&&selected===lastDate&&today>selected&&![0,6].includes(new Date(today+'T12:00:00+09:00').getDay())?today:selected} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>
@@ -133,7 +123,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
     {view==='flows'&&<><InvestorPanel snap={panelSnap}/><section className="panel"><FlowChart details={panelSnap?.details}/></section></>}
     {view==='events'&&<EventsWorkspace date={selected}/>}
     {view==='watchlist'&&<WatchlistWorkspace snapshots={active} date={selected} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>}
-    {view==='account'&&<AccountWorkspace/>}
+    {view==='account'&&<AccountWorkspace broker={routeInfo.path==='account/lossguard'?'lossguard':routeInfo.path==='account/toss'?'toss':undefined}/>}
     {view==='signals'&&<div className="signal-workspace">
   <MarketBreadthPanel url="./market-breadth.json" />
   <KospiPensionSignalPanel url="./kospi-pension-rsi.json" />
@@ -141,15 +131,14 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
   <Correlation/>
 </div>}
     {view==='strategy'&&<>{routeInfo.path==='strategy/performance'?<KospiPensionSignalPanel url="./kospi-pension-rsi.json"/>:<MarketBreadthPanel url="./market-breadth.json"/>}</>}
-    {view==='sectors'&&<>
+    {view==='sectors'&&<>{routeInfo.path==='sectors/rotation'?rotationPanel():<>
      <section className="sector-map-launch"><div><strong>업종 전체의 온도</strong><p>코스피·코스닥 업종 히트맵</p></div><button className="btn" onClick={()=>{setHeatBoard('KOSPI');setExpanded('heatmap');}}>코스피<ArrowUpRight size={14}/></button><button className="btn" onClick={()=>{setHeatBoard('KOSDAQ');setExpanded('heatmap');}}>코스닥<ArrowUpRight size={14}/></button></section>
      <SectorWorkspace snapshots={active.map(s=>({...s,stocks:turnoverLeaders(s.stocks,topN,market,s.etfs)}))} date={selected} onSelect={sector=>{setTheme(sector);setTopN(3000);setStockMode('all');go('stocks');}}/><InfoDisclosure title="섹터 비중 변화 · 최근 4주" panel>{rotationPanel()}</InfoDisclosure>
-    </>}
-    {view==='stocks'&&<>
-     {!demo&&<VwmaScanner/>}
+    </>}</>}
+    {view==='stocks'&&<>{routeInfo.path==='stocks/vwma'?<VwmaScanner/>:<>
      <div className="stock-toolbar"><div className="stock-scope-tabs" aria-label="거래대금 종목 범위"><button className={stockMode==='all'?'active':''} aria-pressed={stockMode==='all'} onClick={()=>setStockMode('all')}>전체 종목</button><button className={stockMode==='strong'?'active':''} aria-pressed={stockMode==='strong'} onClick={()=>setStockMode('strong')}>+4% 강세</button><button className={watchOnly?'active':''} aria-pressed={watchOnly} onClick={()=>setWatchOnly(!watchOnly)}><Star size={13}/>관심종목</button></div><InfoDisclosure title="테마 필터"><div className="theme-pills"><button className={theme==='ALL'?'active':''} onClick={()=>setTheme('ALL')}>전체 테마</button>{sectors.map(s=><button key={s.name} className={theme===s.name?'active':''} onClick={()=>setTheme(s.name)}>{s.name}</button>)}</div></InfoDisclosure><div className="stock-search"><div className="search"><Search size={16}/><input aria-label="종목·테마 검색" placeholder="종목·코드·테마 검색" value={search} onChange={e=>setSearch(e.target.value)}/></div><select aria-label="종목 정렬" value={sort} onChange={e=>setSort(e.target.value)}><option value="turnover">거래대금 순</option><option value="change">등락률 순</option><option value="name">종목명 순</option></select></div></div>
      {stockTable()}<InfoDisclosure title="KODEX ETF 순위" panel>{etfPanels()}</InfoDisclosure>
-    </>}
+    </>}</>}
     {view==='leaders'&&<LeadershipPanel snapshots={active} date={selected} demo={demo} onStock={setDetail}/>}
     {view==='calendar'&&<CloseCalendar snapshots={active} registry={classification.registry}/>} 
     {view==='stockmap'&&<StockSectorMap classification={classification}/>}
