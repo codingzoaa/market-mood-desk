@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/refresh-market-briefing.mjs','.github/workflows/market-briefing-refresh.yml','src/data/market-events.json','shared/briefing-selection.mjs']
+    paths: ['scripts/refresh-market-briefing.mjs','.github/workflows/market-briefing-refresh.yml','src/data/market-events.json','shared/briefing-selection.mjs','scripts/event-sources.mjs','shared/event-calendar.mjs']
   workflow_run:
     workflows: ['Deploy LS Cloudflare Worker']
     types: [completed]
@@ -25,7 +25,7 @@ jobs:
   refresh:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,6 +34,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - run: npm ci
       - name: Collect verified headlines and official calendar without sending messages
         env:
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
