@@ -192,6 +192,12 @@ jobs:
           JS
 
 
+      - name: Initialize and verify integrated daily investor history
+        timeout-minutes: 3
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: node scripts/verify-integrated-investor.mjs
+
       - name: Initialize and verify VWMA scanner from last closed session
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

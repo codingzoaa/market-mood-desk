@@ -1,4 +1,4 @@
-import {readDailyInvestor,collectDailyInvestor} from './investor-daily.mjs';
+import {readDailyInvestor,collectDailyInvestor,handleCollectDailyInvestor} from './investor-daily.mjs';
 import {autoClassifyPending,readAutoClassificationStatus,handleAutoClassification} from './auto-classification.mjs';
 import {collectSessionLeaders,readSessionLeaders} from './session-leaders.mjs';
 import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
@@ -117,6 +117,7 @@ export function closingPoints(rows,now=new Date()){
 export default {
  async fetch(request,env,ctx){
   if(new URL(request.url).pathname==='/internal/auto-classification')return handleAutoClassification(request,env);
+  if(new URL(request.url).pathname==='/internal/investor-daily')return handleCollectDailyInvestor(request,env);
   if(new URL(request.url).pathname==='/internal/market-briefing'){const result=await handleMarketBriefing(request,env);if(result.ok)ctx.waitUntil(collectDailyInvestor(env));return result;}
   if(new URL(request.url).pathname==='/internal/market-indicators')return handleMarketIndicators(request,env);
   if(new URL(request.url).pathname==='/internal/vwma-delivery')return handleVwmaRelay(request,env);
