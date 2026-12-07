@@ -9,3 +9,14 @@ export function stockNewsPriority(headline){
  return catalyst&&(move||link)?4:catalyst?3:move&&link?2:1;
 }
 export function sortStockNews(items){return [...items].sort((a,b)=>stockNewsPriority(b.headline)-stockNewsPriority(a.headline)||(Date.parse(b.published)||0)-(Date.parse(a.published)||0));}
+const DISCLOSURE=/공시|잠정\s*실적|결정\s*공시|주요사항보고서|사업보고서|분기보고서|반기보고서|단일판매|공급계약\s*체결|자기주식|유상증자|무상증자|현금.*배당|조회공시/;
+export function stockNewsRelevance(article,{symbol,name}){
+ const title=String(article.headline||'');if(ROUNDUP.test(title))return 0;
+ const named=!!name&&title.toLocaleLowerCase().includes(name.toLocaleLowerCase());
+ const codes=Array.isArray(article.symbols)?[...new Set(article.symbols)]:[];
+ const single=codes.length===1&&codes[0]===symbol;
+ if(!named&&!single)return 0;
+ return (named?100:50)+(DISCLOSURE.test(title)?20:0)+stockNewsPriority(title);
+}
+export function stockNewsKind(article){return DISCLOSURE.test(article.headline)?'공시 관련':stockNewsPriority(article.headline)>=2?'주요 이슈':'관련 기사';}
+export function relevantStockNews(items,stock){return items.filter(n=>stockNewsRelevance(n,stock)>0).sort((a,b)=>stockNewsRelevance(b,stock)-stockNewsRelevance(a,stock)||(Date.parse(b.published)||0)-(Date.parse(a.published)||0));}
