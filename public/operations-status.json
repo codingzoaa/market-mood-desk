@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": "2026-12-07T09:52:56.926Z",
+  "observedAt": "2026-12-07T10:53:43.060Z",
   "repository": "codingzoaa/market-mood-desk",
   "runs": [
     {
@@ -362,6 +362,31 @@
     },
     {
       "publicationStatus": null,
+      "id": 47804610338,
+      "name": "Relay Naver sector news to Cloudflare",
+      "event": "workflow_run",
+      "branch": "main",
+      "sha": "24ddea05e507208f4599a02bbbb47a10ad9b1c28",
+      "status": "in_progress",
+      "conclusion": null,
+      "createdAt": "2026-12-07T10:53:32Z",
+      "startedAt": "2026-12-07T10:53:32Z",
+      "completedAt": null,
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47804610338",
+      "jobs": [
+        {
+          "name": "relay",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-12-07T10:53:34Z",
+          "completedAt": "2026-12-07T10:53:40Z",
+          "stages": [],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 47791611819,
       "name": "Relay Naver sector news to Cloudflare",
       "event": "workflow_run",
@@ -387,24 +412,24 @@
     },
     {
       "publicationStatus": null,
-      "id": 47782965070,
-      "name": "Relay Naver sector news to Cloudflare",
-      "event": "workflow_run",
+      "id": 47804503702,
+      "name": "Deploy LS Cloudflare Worker",
+      "event": "push",
       "branch": "main",
-      "sha": "670e35f59dbd38d4cac8f2328d083df4c0467002",
+      "sha": "24ddea05e507208f4599a02bbbb47a10ad9b1c28",
       "status": "completed",
       "conclusion": "success",
-      "createdAt": "2026-12-07T08:43:11Z",
-      "startedAt": "2026-12-07T08:43:11Z",
-      "completedAt": "2026-12-07T08:43:21Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47782965070",
+      "createdAt": "2026-12-07T10:52:51Z",
+      "startedAt": "2026-12-07T10:52:51Z",
+      "completedAt": "2026-12-07T10:53:27Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47804503702",
       "jobs": [
         {
-          "name": "relay",
+          "name": "deploy",
           "status": "completed",
           "conclusion": "success",
-          "startedAt": "2026-12-07T08:43:14Z",
-          "completedAt": "2026-12-07T08:43:21Z",
+          "startedAt": "2026-12-07T10:52:54Z",
+          "completedAt": "2026-12-07T10:53:27Z",
           "stages": [],
           "steps": []
         }
@@ -437,56 +462,31 @@
     },
     {
       "publicationStatus": null,
-      "id": 47782878649,
-      "name": "Deploy LS Cloudflare Worker",
+      "id": 47804503640,
+      "name": "Build and deploy dashboard",
       "event": "push",
       "branch": "main",
-      "sha": "b6415d9704706d840e7f5856ea2423a4f7373b54",
+      "sha": "24ddea05e507208f4599a02bbbb47a10ad9b1c28",
       "status": "completed",
       "conclusion": "success",
-      "createdAt": "2026-12-07T08:42:37Z",
-      "startedAt": "2026-12-07T08:42:37Z",
-      "completedAt": "2026-12-07T08:43:09Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47782878649",
-      "jobs": [
-        {
-          "name": "deploy",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-07T08:42:40Z",
-          "completedAt": "2026-12-07T08:43:08Z",
-          "stages": [],
-          "steps": []
-        }
-      ]
-    },
-    {
-      "publicationStatus": null,
-      "id": 47792177087,
-      "name": "Build and deploy dashboard",
-      "event": "workflow_dispatch",
-      "branch": "main",
-      "sha": "a29c61afa017533c839a403d2e8a08f10f9f379b",
-      "status": "completed",
-      "conclusion": "success",
-      "createdAt": "2026-12-07T09:39:24Z",
-      "startedAt": "2026-12-07T09:39:24Z",
-      "completedAt": "2026-12-07T09:40:37Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47792177087",
+      "createdAt": "2026-12-07T10:52:51Z",
+      "startedAt": "2026-12-07T10:52:51Z",
+      "completedAt": "2026-12-07T10:53:34Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47804503640",
       "jobs": [
         {
           "name": "build",
           "status": "completed",
           "conclusion": "success",
-          "startedAt": "2026-12-07T09:39:57Z",
-          "completedAt": "2026-12-07T09:40:23Z",
+          "startedAt": "2026-12-07T10:52:54Z",
+          "completedAt": "2026-12-07T10:53:22Z",
           "stages": [
             {
               "name": "Check TypeScript",
               "status": "completed",
               "conclusion": "success",
-              "startedAt": "2026-12-07T09:40:16Z",
-              "completedAt": "2026-12-07T09:40:20Z"
+              "startedAt": "2026-12-07T10:53:14Z",
+              "completedAt": "2026-12-07T10:53:17Z"
             }
           ],
           "steps": []
@@ -495,15 +495,15 @@
           "name": "deploy",
           "status": "completed",
           "conclusion": "success",
-          "startedAt": "2026-12-07T09:40:26Z",
-          "completedAt": "2026-12-07T09:40:36Z",
+          "startedAt": "2026-12-07T10:53:25Z",
+          "completedAt": "2026-12-07T10:53:34Z",
           "stages": [
             {
               "name": "Deploy dashboard",
               "status": "completed",
               "conclusion": "success",
-              "startedAt": "2026-12-07T09:40:29Z",
-              "completedAt": "2026-12-07T09:40:35Z"
+              "startedAt": "2026-12-07T10:53:26Z",
+              "completedAt": "2026-12-07T10:53:32Z"
             }
           ],
           "steps": []
@@ -512,31 +512,31 @@
     },
     {
       "publicationStatus": null,
-      "id": 47792133103,
+      "id": 47801813503,
       "name": "Build and deploy dashboard",
-      "event": "workflow_dispatch",
+      "event": "push",
       "branch": "main",
-      "sha": "310f22a39d95d4767f3a050762c3c7c6cfa38ec3",
+      "sha": "d06b42431b18e8b22ae2645b8c5fd1aa26b373ac",
       "status": "completed",
       "conclusion": "success",
-      "createdAt": "2026-12-07T09:39:08Z",
-      "startedAt": "2026-12-07T09:39:08Z",
-      "completedAt": "2026-12-07T09:39:55Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47792133103",
+      "createdAt": "2026-12-07T10:36:21Z",
+      "startedAt": "2026-12-07T10:36:21Z",
+      "completedAt": "2026-12-07T10:37:08Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/47801813503",
       "jobs": [
         {
           "name": "build",
           "status": "completed",
           "conclusion": "success",
-          "startedAt": "2026-12-07T09:39:11Z",
-          "completedAt": "2026-12-07T09:39:39Z",
+          "startedAt": "2026-12-07T10:36:23Z",
+          "completedAt": "2026-12-07T10:36:52Z",
           "stages": [
             {
               "name": "Check TypeScript",
               "status": "completed",
               "conclusion": "success",
-              "startedAt": "2026-12-07T09:39:32Z",
-              "completedAt": "2026-12-07T09:39:36Z"
+              "startedAt": "2026-12-07T10:36:43Z",
+              "completedAt": "2026-12-07T10:36:47Z"
             }
           ],
           "steps": []
@@ -545,15 +545,15 @@
           "name": "deploy",
           "status": "completed",
           "conclusion": "success",
-          "startedAt": "2026-12-07T09:39:43Z",
-          "completedAt": "2026-12-07T09:39:55Z",
+          "startedAt": "2026-12-07T10:36:56Z",
+          "completedAt": "2026-12-07T10:37:07Z",
           "stages": [
             {
               "name": "Deploy dashboard",
               "status": "completed",
               "conclusion": "success",
-              "startedAt": "2026-12-07T09:39:46Z",
-              "completedAt": "2026-12-07T09:39:53Z"
+              "startedAt": "2026-12-07T10:36:59Z",
+              "completedAt": "2026-12-07T10:37:06Z"
             }
           ],
           "steps": []
