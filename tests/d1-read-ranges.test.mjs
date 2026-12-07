@@ -24,7 +24,7 @@ test('daily investor date range excludes future days and unrelated keys',async()
   db.sqlite.exec('CREATE TABLE state(id TEXT PRIMARY KEY,payload TEXT NOT NULL)');
   const insert=db.sqlite.prepare('INSERT INTO state VALUES(?,?)');
   for(const date of ['2026-12-01','2026-12-02','2026-12-07']){
-   insert.run('details:'+date,JSON.stringify({date,indices:{KOSPI:{value:5000}},flows:{asOf:date+'T06:30:00Z',segments:{KOSPI:{individual:100,foreign:-80,institution:-20}}}}));
+   insert.run('details:'+date,JSON.stringify({date,indices:{KOSPI:{value:5000}},flowsIntegrated:{date,status:'verified',scope:'KRX+NXT',unit:'억원',asOf:date+'T06:30:00Z',segments:{KOSPI:{individual:100,foreign:-80,institution:-20}}}}));
   }
   insert.run('unrelated:2026-12-01','{}');
   const result=await readDailyInvestor({DB:db},'2026-12-02');
