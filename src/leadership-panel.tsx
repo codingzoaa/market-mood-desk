@@ -7,7 +7,7 @@ const pct=(n:number|null|undefined,suffix='%')=>n==null||!Number.isFinite(n)?'�
 const num=(n:number|null|undefined)=>n==null||!Number.isFinite(n)?'—':n.toFixed(1);
 const money=(n:number)=>Math.round(n/1e8).toLocaleString('ko-KR')+'억';
 const tone=(n:number|null)=>n==null?'':n>0?'positive':n<0?'negative':'';
-export default function LeadershipPanel({snapshots,date,demo,onStock}:{snapshots:Snapshot[];date:string;demo:boolean;onStock:(s:Stock)=>void}){
+export default function LeadershipPanel({snapshots,date,demo,onStock,hideHeading=false}:{hideHeading?:boolean;snapshots:Snapshot[];date:string;demo:boolean;onStock:(s:Stock)=>void}){
  const [board,setBoard]=useState('ALL'),[group,setGroup]=useState('ALL'),[sort,setSort]=useState('score'),[query,setQuery]=useState('');
  const clean=useMemo(()=>snapshots.map(s=>({...s,stocks:eligibleStocks(s.stocks,s.etfs).filter(x=>!(/스팩|SPAC/i.test(x.name)||/(?:우|우B|우C|우선주)$/.test(x.name)))})),[snapshots]);
  const data=useMemo(()=>buildLeadership(clean,date),[clean,date]);
@@ -15,7 +15,7 @@ export default function LeadershipPanel({snapshots,date,demo,onStock}:{snapshots
  const review=demo?undefined:closeReviews.find(r=>r.date===date);
  const shown=data.rows.filter(s=>(board==='ALL'||s.market===board)&&(group==='ALL'||s.sector===group)&&(!query||[s.name,s.symbol,s.sector||''].some(x=>x.toLowerCase().includes(query.toLowerCase())))).sort((a,b)=>(b[sort]??-Infinity)-(a[sort]??-Infinity)||b.turnoverKRW-a.turnoverKRW);
  return <div className="leadership-page">
- <section className="panel"><div className="section-title"><div><span className="eyebrow">MARKET LEADERSHIP</span><h2>주도주 분석 · {date}</h2></div><span className="badge">{demo?'가상 예시':data.count+'종목 표본'}</span></div>
+ <section className="panel"><div className="section-title">{!hideHeading&&<div><span className="eyebrow">MARKET LEADERSHIP</span><h2>주도주 분석 · {date}</h2></div>}<span className="badge">{demo?'가상 예시':data.count+'종목 표본'}</span></div>
  <p className="footnote">{demo?'가상 예시 · ':''}{data.source||'선택일 시세 없음'} · {data.asOf?new Date(data.asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'미등록'} KST</p>
  <div className="leadership-kpis"><div><small>수집 종목</small><strong>{data.count}</strong></div><div><small>점수 산출</small><strong>{data.rows.filter(s=>s.score!=null).length}</strong></div><div><small>분류 섹터</small><strong>{data.sectors.length}</strong></div><div><small>저장 관측일</small><strong>{data.history}</strong></div></div>
  <InfoDisclosure title="표본·점수 계산 기준"><p className="footnote">시장 전체가 아닌 수집 종목 표본 기준입니다. 5·20일 RS는 저장된 관측일의 일간 등락률을 누적하며 모든 해당 관측일에 종목·지수가 있어야 계산합니다. 휴장·수집 누락 및 종가 확정 여부에 따라 실제 거래일 수익률과 다를 수 있습니다.</p><p className="footnote">가격·거래대금 잠정 점수: 당일 시장 RS 30%, 시장 내 표본 대금 비중 25%, 자기 제외 섹터 RS 20%, 섹터 대금 비중 15%, 자기 제외 동반 상승 비율 10%. 각 지표는 표본 내 백분위. 결측 시 점수 미산출. 뉴스·실적·분봉 선행성은 점수에 포함하지 않음.</p></InfoDisclosure></section>

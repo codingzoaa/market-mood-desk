@@ -7,7 +7,7 @@ const labels=['15분','60분','240분','일봉'];
 const colors=['#c64b50','#e6b454','#91c9a5','#25865e'];
 const patterns=['전체','초기 반등','단기 전환','중기 전환','상승 정렬','눌림목 회복','눌림목 관찰','하락 정렬','혼합','데이터 부족','조회 대기'];
 const format=(t?:string)=>t?new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'—';
-export default function VwmaScanner(){
+export default function VwmaScanner({hideHeading=false}:{hideHeading?:boolean}){
  const [data,setData]=useState<any>(null),[capacity,setCapacity]=useState<any>(null),[error,setError]=useState(''),[mode,setMode]=useState('전체'),[minimum,setMinimum]=useState(0),[fresh,setFresh]=useState(false),[recentMinutes,setRecentMinutes]=useState(30),[tick,setTick]=useState(Date.now());
  useEffect(()=>{let active=true;let controller:AbortController|undefined;
   async function load(){setTick(Date.now());controller?.abort();controller=new AbortController();try{const r=await fetch(API_URL+'/api/vwma-scanner',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)]),credentials:'omit',redirect:'error',cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();if(!Array.isArray(d.rows)||d.rows.length>50||!Array.isArray(d.frames)||d.frames.join(',')!==frames.join(','))throw Error('형식 오류');if(active){setData(d);setError('');setTick(Date.now());}}catch(e){if(active)setError('검색기 연결 실패 · 마지막 저장값은 실시간 신호가 아닙니다.');}}
@@ -18,7 +18,7 @@ export default function VwmaScanner(){
  const recent=(row:any)=>{const t=Date.parse(row.frames?.['15']?.crossAt||'');return row.fresh!==false&&!error&&data?.date===today&&Number.isFinite(t)&&tick>=t&&tick-t<recentMinutes*60000;};
  const rows=(data?.rows||[]).filter((r:any)=>r.turnoverKRW>=minimum*1e8&&(mode==='전체'||r.pattern===mode)&&(!fresh||recent(r)));
  return <section className="panel vwma-scanner" aria-label="거가중 100선 검색기">
-  <div className="section-title"><div><span className="eyebrow">MTF VWMA 100</span><h2>거가중 추세 전환 검색기</h2></div><span className="muted">{format(data?.asOf)} KST</span></div>
+  <div className="section-title"><div>{!hideHeading&&<><span className="eyebrow">MTF VWMA 100</span><h2>거가중 추세 전환 검색기</h2></>}</div><span className="muted">{format(data?.asOf)} KST</span></div>
   <p className="footnote">거래대금 상위 50종목 · 5~10분 갱신 목표 · 오류 발생 시 마지막 정상 결과 표시</p>
   <div className="filters" style={{display:'flex',flexWrap:'wrap',gap:8}}>
    <select aria-label="추세 유형" value={mode} onChange={e=>setMode(e.target.value)}>{patterns.map(x=><option key={x}>{x}</option>)}</select>
