@@ -409,3 +409,17 @@ html[data-theme=dark] .marketnote-v2 .provenance span{color:var(--v2-muted)}
 .marketnote-v2 .leader-day-segment{margin-bottom:7px}
 .marketnote-v2 .session-strong-panel .session-leader-criterion{margin:7px 0;padding:6px 8px}
 @media(max-width:600px){.marketnote-v2 .session-strong-panel .leader-sector-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* One column system aligns the overview's upper and lower card pairs. */
+@media(min-width:1051px){
+ .marketnote-v2.desktop-workspace{--overview-columns:minmax(0,1.35fr) minmax(0,1fr);--overview-gap:16px}
+ .marketnote-v2.desktop-workspace .market-summary,
+ .marketnote-v2.desktop-workspace .session-leader-pair{grid-template-columns:var(--overview-columns);gap:var(--overview-gap);align-items:stretch;margin-bottom:var(--overview-gap)}
+ .marketnote-v2.desktop-workspace .market-summary>.today-flow-card,
+ .marketnote-v2.desktop-workspace .market-summary>.market-side-summary{height:540px;align-self:stretch;min-width:0}
+ .marketnote-v2.desktop-workspace .session-leader-pair>.panel{align-self:stretch;box-sizing:border-box;margin:0;min-width:0}
+ .marketnote-v2.desktop-workspace .session-leader-pair .leader-sector-grid{align-items:stretch;grid-auto-rows:1fr}
+ .marketnote-v2.desktop-workspace .session-leader-pair .leader-sector-card{height:100%;box-sizing:border-box}
+ .marketnote-v2.desktop-workspace .session-leader-pair .leader-sector-card ul{flex:1}
+ .marketnote-v2.desktop-workspace .session-leader-pair .leader-sector-card>footer{margin-top:auto;flex:none}
+}
