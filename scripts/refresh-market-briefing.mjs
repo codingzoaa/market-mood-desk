@@ -1,3 +1,4 @@
+import {collectStockHighlights} from './stock-highlights.mjs';
 import {collectOfficialEvents} from './event-sources.mjs';
 import {mergeCalendarEvents} from '../shared/event-calendar.mjs';
 import {selectMorningHeadlines} from '../shared/briefing-selection.mjs';
@@ -20,7 +21,8 @@ if(prior?.events)events=mergeCalendarEvents(events,prior.events.filter(e=>keepFa
 const morning=selectMorningHeadlines([...news,...(prior?.news||[])],date);
 const morningLinks=new Set(morning.map(n=>n.link));
 const merged=[...morning,...news.filter(n=>!morningLinks.has(n.link))].slice(0,80);if(sourceStatus.events!=='ready'&&events.some(e=>Date.parse(e.at)>=+now))sourceStatus.events='ready';
-const body=JSON.stringify({schemaVersion:1,date,retrievedAt,news:merged,events:events.filter(e=>Date.parse(e.at)>=+now-86400000&&Date.parse(e.at)<=+now+45*86400000).slice(0,100),sourceStatus});
+const stockHighlights=await collectStockHighlights(date);
+const body=JSON.stringify({schemaVersion:1,date,retrievedAt:new Date().toISOString(),stockHighlights,news:merged,events:events.filter(e=>Date.parse(e.at)>=+now-86400000&&Date.parse(e.at)<=+now+45*86400000).slice(0,100),sourceStatus});
 const token=String(process.env.TELEGRAM_BOT_TOKEN||'').trim();if(!token)throw Error('BRIEFING_SIGNING_KEY_MISSING');let stored=false;
 for(let attempt=0;attempt<18;attempt++){const time=String(Date.now()),nonce=crypto.randomUUID(),signature=await briefingSignature(token,time,nonce,body);const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/internal/market-briefing',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','X-Market-Time':time,'X-Market-Nonce':nonce,'X-Market-Signature':signature},body});if(r.ok){console.log('MARKET_BRIEFING_STORED '+JSON.stringify(await r.json()));stored=true;break;}if(![404,405,503].includes(r.status))throw Error('BRIEFING_STORE_'+r.status);await new Promise(r=>setTimeout(r,5000));}
 if(!stored)throw Error('BRIEFING_NOT_DEPLOYED');
