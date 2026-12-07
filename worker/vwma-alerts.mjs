@@ -45,7 +45,7 @@ export async function deliverVwmaAlerts(env,{now=new Date(),fetcher=fetch,record
   await save(env,id,{date:k.date,checkedAt:row.checkedAt,frameSet:FRAMES,seriesPolicy:SERIES_POLICY,valid,pattern,configured});baselines++;
  }
  if(configured&&!recordOnly){
-  const pending=await env.DB.prepare("SELECT id,payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.status')='queued' ORDER BY id LIMIT 20").bind(PREFIX+'event:%').all();
+  const pending=await env.DB.prepare("SELECT id,payload FROM state WHERE id >= ? AND id < ? AND json_extract(payload,'$.status')='queued' ORDER BY id LIMIT 20").bind(PREFIX+'event:',PREFIX+'event;').all();
   for(const record of pending.results||[]){
    const event=JSON.parse(record.payload),age=+now-Date.parse(event.checkedAt);
    if(!matchesVwmaFrames(event.frameSet)||event.seriesPolicy!==SERIES_POLICY||event.date!==k.date||age<0||age>EVENT_AGE){await save(env,record.id,{...event,status:'expired'});continue;}

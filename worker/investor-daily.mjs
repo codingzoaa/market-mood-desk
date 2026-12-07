@@ -1,7 +1,7 @@
 import {rawFlows} from './details.mjs';
 import {createCoordinatedSession} from './ls-session.mjs';
 import {accessToken,tr,kst} from './ls.mjs';
-const detailSQL="SELECT json_object('date',substr(id,9),'flows',json_extract(payload,'$.flows'),'indices',json_object('KOSPI',json_object('value',json_extract(payload,'$.indices.KOSPI.value')),'KOSDAQ',json_object('value',json_extract(payload,'$.indices.KOSDAQ.value'))),'errors',json_extract(payload,'$.errors')) AS payload FROM state WHERE id LIKE 'details:%'";
+const detailSQL="SELECT json_object('date',substr(id,9),'flows',json_extract(payload,'$.flows'),'indices',json_object('KOSPI',json_object('value',json_extract(payload,'$.indices.KOSPI.value')),'KOSDAQ',json_object('value',json_extract(payload,'$.indices.KOSDAQ.value'))),'errors',json_extract(payload,'$.errors')) AS payload FROM state WHERE id >= 'details:' AND id < 'details;'";
 const day=v=>/^\d{8}$/.test(String(v))?String(v).replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'):null;
 const val=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null;
 const put=(env,id,v)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(v)).run();
@@ -19,7 +19,7 @@ export function normalizeDailyInvestor(rows,prices,references){
 }
 export async function readDailyInvestor(env,to){
  const saved=await env.DB.prepare("SELECT payload FROM state WHERE id='investor-daily:v1'").first(),cache=saved?JSON.parse(saved.payload):{};
- const raw=await env.DB.prepare(detailSQL+' AND substr(id,9)<=? ORDER BY id DESC LIMIT 260').bind(to).all();const details=raw.results.flatMap(r=>{try{return [JSON.parse(r.payload)];}catch{return [];}});
+ const raw=await env.DB.prepare(detailSQL+' AND id<=? ORDER BY id DESC LIMIT 260').bind('details:'+to).all();const details=raw.results.flatMap(r=>{try{return [JSON.parse(r.payload)];}catch{return [];}});
  const markets={};for(const board of ['KOSPI','KOSDAQ']){const map=new Map((cache.markets?.[board]?.points||[]).filter(p=>p.date<=to).map(p=>[p.date,p]));for(const p of dailyReference(details,board))if(!map.has(p.date)||(p.date===kst().date&&Date.parse(p.asOf)>Date.parse(cache.updatedAt||'')))map.set(p.date,p);markets[board]=[...map.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-120);}
  return {date:to,unit:'억원',scope:'KRX',markets,status:cache.status||'collecting',errors:cache.errors||{},diagnostics:cache.diagnostics||{},history:Object.fromEntries(['KOSPI','KOSDAQ'].map(b=>[b,{count:cache.markets?.[b]?.points?.length||0,referenceDates:cache.markets?.[b]?.referenceDates||[]}])),updatedAt:cache.updatedAt||null};
 }

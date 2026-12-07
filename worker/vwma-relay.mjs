@@ -58,7 +58,7 @@ export async function handleVwmaRelay(request,env,now=new Date()){
  if(input.action==='flush'){if(typeof input.id!=='string'||!input.id.startsWith(PREFIX))return reply({error:'RELAY_INPUT'},400);return reply(await sendVwmaSocket(env,{onlyId:input.id,clock:()=>new Date()}));}
  if(input.action==='claim'){
   const date=kst(now).date;
-  const list=await env.DB.prepare("SELECT id,payload FROM state WHERE id LIKE ? AND json_extract(payload,'$.date')=? AND json_extract(payload,'$.status') IN ('queued','sending') ORDER BY json_extract(payload,'$.preparedAt') LIMIT 20").bind(PREFIX+'%',date).all();
+  const list=await env.DB.prepare("SELECT id,payload FROM state WHERE ((id >= ? AND id < ?) OR (id >= ? AND id < ?)) AND json_extract(payload,'$.date')=? AND json_extract(payload,'$.status') IN ('queued','sending') ORDER BY json_extract(payload,'$.preparedAt') LIMIT 20").bind(PREFIX+date+':',PREFIX+date+';',PREFIX+'recovery:',PREFIX+'recovery;',date).all();
   for(const row of list.results||[]){
    if(input.onlyId&&row.id!==input.onlyId)continue;
    let r=JSON.parse(row.payload);if(!matchesVwmaFrames(r.frameSet)||r.seriesPolicy!==SERIES_POLICY||!r.recovery&&!/^\d{2}00$/.test(r.time||'')){r.status='cancelled';await save(env,row.id,r);continue;}if(Date.parse(r.expiresAt)<+now){r.status=r.parts.some(p=>p.status==='sending')?'uncertain':'expired';await save(env,row.id,r);await persistStatus(env,r);continue;}
