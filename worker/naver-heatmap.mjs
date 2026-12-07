@@ -90,16 +90,17 @@ export async function collectNaverHeatmap(env,date,{fetcher=naverJson,now=new Da
  await env.DB.prepare('DELETE FROM state WHERE id=?').bind(key).run();
  return {complete:true,heatmap,requests};
 }
-// The scheduled GitHub collector validates the source and publishes the complete
-// compressed snapshot through the existing Worker deploy permission. This
-// coordinator persists it via its existing D1 binding; no broader token needed.
+// Refresh directly from the original Naver industry API. A verified bundled
+// snapshot is only a fallback; it must never disable live collection.
 export async function safeCollectNaverHeatmap(env,now=new Date()){
  if(!naverHeatmapWindow(now))return false;
- const date=kst(now).date,baseline=await bundledHeatmap(date);if(!baseline)return false;
+ const date=kst(now).date,baseline=await bundledHeatmap(date);
  const session=await env.DB.prepare('SELECT date FROM snapshots WHERE date=?').bind(date).first();if(session?.date!==date)return false;
  const saved=await read(env,'naver-heatmap:'+date);
- if(!saved?.asOf||Date.parse(saved.asOf)<Date.parse(baseline.asOf))await write(env,'naver-heatmap:'+date,baseline);
- const status=await read(env,'naver-heatmap-status');
- if(!status?.asOf||Date.parse(status.asOf)<=Date.parse(baseline.asOf)||status.error)await write(env,'naver-heatmap-status',{date,asOf:now.toISOString(),error:null,pipeline:'github-verified-v1'});
- return false;
+ if(baseline&&(!saved?.asOf||Date.parse(saved.asOf)<Date.parse(baseline.asOf)))await write(env,'naver-heatmap:'+date,baseline);
+ try{
+  const result=await collectNaverHeatmap(env,date,{now});
+  await write(env,'naver-heatmap-status',{date,asOf:now.toISOString(),error:null,pipeline:'naver-live-v1',complete:result.complete,...(result.loaded===undefined?{}:{loaded:result.loaded})});
+  return !result.complete;
+ }catch(e){await write(env,'naver-heatmap-status',{date,asOf:now.toISOString(),error:/^NAVER_[A-Z0-9_]+$/.test(e?.message)?e.message:'NAVER_COLLECTION_FAILED',pipeline:'naver-live-v1'});return false;}
 }

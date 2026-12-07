@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {collectNaverHeatmap,naverHeatStock,naverHeatmapWindow,naverJson,readNaverHeatmap} from '../worker/naver-heatmap.mjs';
 const date='2026-11-09',at=new Date(date+'T10:00:00+09:00');
 const row=(symbol='005930',market='KOSPI')=>({itemCode:symbol,itemName:symbol==='005930'?'삼성전자':'테스트',marketType:market,stockEndType:'stock',krx:{marketCap:'100000000000',changeRate:'-2.1'},nxt:{marketCap:'999999',changeRate:'8.8'}});
-function database(){const values=new Map();return {values,DB:{prepare(sql){let args;return {bind(...v){args=v;return this},async first(){if(sql.startsWith('SELECT date FROM snapshots'))return {date};return values.has(args?.[0])?{payload:values.get(args?.[0])}:null},async run(){if(sql.startsWith('DELETE'))values.delete(args[0]);else values.set(args[0],args[1]);return {success:true}}}}}};}
+function database(){const values=new Map();return {values,DB:{prepare(sql){let args;return {bind(...v){args=v;return this},async first(){if(sql.startsWith('SELECT date FROM snapshots'))return {date:args[0]};return values.has(args?.[0])?{payload:values.get(args?.[0])}:null},async run(){if(sql.startsWith('DELETE'))values.delete(args[0]);else values.set(args[0],args[1]);return {success:true}}}}}};}
 const listing=()=>({hasNext:false,items:Array.from({length:50},(_,i)=>({code:String(i+1),name:'업종'+i,updatedAt:at.toISOString()}))});
 const source=async path=>path.includes('rankings')?listing():{hasNext:false,items:path.includes('/upjong/1/')?[row(),row('247540','KOSDAQ')]:[]};
 test('new Naver schema uses KRX prices and market-cap won values, excluding NXT, funds and KONEX',()=>{
@@ -64,4 +64,12 @@ test('retired collector errors do not mislabel a verified replacement snapshot a
  env.values.set('naver-heatmap-status',JSON.stringify({date:header.date,asOf:new Date(Date.now()-1000).toISOString(),error:'NAVER_COLLECTION_FAILED'}));
  const {default:worker}=await import('../worker/index.mjs');const response=await worker.fetch(new Request('https://market-note.test/api/market-details?date='+header.date),env,{});
  assert.equal(response.status,200);const value=(await response.json()).details;assert.ok(value.heatmap.stocks.length>=2000);assert.equal(value.errors.heatmap,undefined);
+});
+
+test('live Naver collection publishes a complete current-day map even without a matching bundled baseline',async t=>{
+ const now=new Date('2020-06-01T12:00:00+09:00'),day='2020-06-01';t.mock.timers.enable({apis:['Date'],now:+now});const env=database(),original=globalThis.fetch;
+ globalThis.fetch=async url=>{const u=new URL(url);if(u.pathname.includes('rankings'))return Response.json({hasNext:false,items:Array.from({length:50},(_,i)=>({code:String(i+1),name:'업종'+i,updatedAt:now.toISOString()}))});const sector=Number(u.pathname.split('/')[5]);return Response.json({hasNext:false,items:Array.from({length:50},(_,i)=>row(String(100000+sector*50+i),sector<=25?'KOSPI':'KOSDAQ'))});};
+ try{const {safeCollectNaverHeatmap}=await import('../worker/naver-heatmap.mjs');let pending=true;for(let i=0;i<4&&pending;i++)pending=await safeCollectNaverHeatmap(env,now);assert.equal(pending,false);const map=await readNaverHeatmap(env,day);assert.equal(map.stocks.length,2500);assert.equal(JSON.parse(env.values.get('naver-heatmap-status')).pipeline,'naver-live-v1');
+ const old=env.values.get('naver-heatmap:'+day);t.mock.timers.tick(300000);globalThis.fetch=async()=>new Response('',{status:503});await safeCollectNaverHeatmap(env,new Date());assert.equal(env.values.get('naver-heatmap:'+day),old);assert.equal(JSON.parse(env.values.get('naver-heatmap-status')).error,'NAVER_HTTP_503');
+ }finally{globalThis.fetch=original;}
 });

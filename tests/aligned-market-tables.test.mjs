@@ -25,6 +25,12 @@ test('TOP10 groups stocks in cards without manual automation or time controls an
  try{await act(async()=>root.render(React.createElement(Top10,{date:raw.date,stars:[],onStar:()=>{},onStock:()=>{},onNavigate:()=>{}})));
   const active=()=>document.querySelector('[aria-label="거래 시간대"] [aria-pressed="true"]').textContent;
   assert.equal(active(),'프리장');assert.equal(document.querySelectorAll('.session-leader-panel .leader-sector-card').length,2);assert.equal(document.querySelectorAll('.session-leader-panel .leader-sector-card li').length,3);assert.equal(document.querySelector('table'),null);assert.equal(document.querySelector('.session-auto-toggle'),null);assert.equal(document.querySelector('.hourly-leader-picker'),null);assert.ok(document.querySelector('.session-strong-panel'));
+  const past={date:'2026-12-04',asOf:'2026-12-04T16:00:00+09:00',stocks:[{...stock('799997','전일섹터'),name:'전일주도',turnoverKRW:3000e8,changePct:5}],metrics:{},note:'',source:'LS test'};
+  let current={...past,date:raw.date,asOf:'2026-12-07T08:55:00+09:00',stocks:[{...stock('799998','당일섹터'),name:'당일주도',turnoverKRW:2000e8,changePct:4}]};
+  const props=()=>({date:raw.date,snap:current,snapshots:[past,current],stars:[],onStar:()=>{},onStock:()=>{},onNavigate:()=>{}});
+  await act(async()=>root.render(React.createElement(Top10,props())));assert.match(document.querySelector('.session-strong-panel').textContent,/전일주도/);assert.doesNotMatch(document.querySelector('.session-strong-panel').textContent,/당일주도/);
+  const today=document.querySelector('[aria-label="주도주 기준일"] button:last-child');await act(async()=>today.dispatchEvent(new MouseEvent('click',{bubbles:true})));assert.match(document.querySelector('.session-strong-panel').textContent,/当日|당일주도/);assert.match(document.querySelector('.close-strong-criteria').textContent,/현재 등락률/);
+  current={...current,asOf:'2026-12-07T09:00:00+09:00',stocks:[{...current.stocks[0],changePct:3.99}]};await act(async()=>root.render(React.createElement(Top10,props())));assert.match(document.querySelector('.session-strong-panel').textContent,/조건에 맞는 종목이 없습니다/);
   now='2026-12-07T09:00:00+09:00';await act(async()=>document.dispatchEvent(new window.Event('visibilitychange')));assert.equal(active(),'장중');
   now='2026-12-07T16:00:00+09:00';await act(async()=>window.dispatchEvent(new window.Event('focus')));assert.equal(active(),'애프터장');
  }finally{await act(async()=>root.unmount());globalThis.Date=oldDate;globalThis.fetch=oldFetch;dom.window.close();}

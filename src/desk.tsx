@@ -46,6 +46,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
  useEffect(()=>{if(demo)return;const abort=new AbortController();liveMarketDetails(selected,abort.signal).then(details=>{if(!abort.signal.aborted)setMarketDetail({date:selected,details,failed:false});}).catch(()=>{if(!abort.signal.aborted)setMarketDetail(old=>old?.date===selected?{...old,failed:true}:{date:selected,details:null,failed:true});});return()=>abort.abort();},[demo,selected,clock]);
 
  const [expanded,setExpanded]=useState<'heatmap'|'flows'|null>(null),[stockMode,setStockMode]=useState<'all'|'strong'>('all');
+ useEffect(()=>{if(expanded!=='heatmap'||demo)return;const abort=new AbortController();liveMarketDetails(selected,abort.signal).then(details=>{if(!abort.signal.aborted)setMarketDetail({date:selected,details,failed:false});}).catch(()=>{});return()=>abort.abort();},[expanded,demo,selected]);
  const [navPath,setNavPath]=useState<string>(initialView);
  const routeInfo=workspaceRoute(navPath);
  const [heatBoard,setHeatBoard]=useState<Board>('KOSPI');
