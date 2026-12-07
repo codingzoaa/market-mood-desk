@@ -13,7 +13,7 @@ test('uneven sector samples reserve five identical row slots per card',async()=>
  const html=renderToStaticMarkup(React.createElement(Cards,{snap:{date:'2026-12-07',asOf:'2026-12-07T09:00:00+09:00',stocks},topN:50,market:'ALL',onStock:()=>{},onAll:()=>{}}));
  const doc=new JSDOM(html).window.document;for(const card of doc.querySelectorAll('.sector-news-card')){assert.equal(card.querySelectorAll('ul>li').length,5);assert.ok(card.querySelector('footer'));}assert.equal(doc.querySelectorAll('li button').length,3);
 });
-test('TOP10 uses four cells in every row and resumes automatic phase selection on visibility change',async()=>{
+test('TOP10 groups stocks in cards without manual automation or time controls and resumes automatic phases',async()=>{
  await build({entryPoints:['src/session-top-stocks.tsx'],outfile:'work/aligned-top10-test.mjs',bundle:true,platform:'node',format:'esm',packages:'external',jsx:'automatic'});
  const dom=new JSDOM('<main id="root"></main>',{url:'https://example.com'}),oldDate=globalThis.Date,oldFetch=globalThis.fetch;let now='2026-12-07T08:59:00+09:00';
  globalThis.Date=class extends oldDate{constructor(...args){super(...(args.length?args:[now]));}static now(){return +new oldDate(now);}};
@@ -24,7 +24,7 @@ test('TOP10 uses four cells in every row and resumes automatic phase selection o
  globalThis.fetch=async()=>Response.json({date:raw.date,sessions:{pre:raw},history:[]});const root=createRoot(document.getElementById('root'));
  try{await act(async()=>root.render(React.createElement(Top10,{date:raw.date,stars:[],onStar:()=>{},onStock:()=>{},onNavigate:()=>{}})));
   const active=()=>document.querySelector('[aria-label="거래 시간대"] [aria-pressed="true"]').textContent;
-  assert.equal(active(),'프리장');for(const row of document.querySelectorAll('tbody tr'))assert.equal(row.children.length,4);assert.equal(document.querySelectorAll('[rowspan]').length,0);
+  assert.equal(active(),'프리장');assert.equal(document.querySelectorAll('.session-leader-panel .leader-sector-card').length,2);assert.equal(document.querySelectorAll('.session-leader-panel .leader-sector-card li').length,3);assert.equal(document.querySelector('table'),null);assert.equal(document.querySelector('.session-auto-toggle'),null);assert.equal(document.querySelector('.hourly-leader-picker'),null);assert.ok(document.querySelector('.session-strong-panel'));
   now='2026-12-07T09:00:00+09:00';await act(async()=>document.dispatchEvent(new window.Event('visibilitychange')));assert.equal(active(),'장중');
   now='2026-12-07T16:00:00+09:00';await act(async()=>window.dispatchEvent(new window.Event('focus')));assert.equal(active(),'애프터장');
  }finally{await act(async()=>root.unmount());globalThis.Date=oldDate;globalThis.fetch=oldFetch;dom.window.close();}

@@ -309,3 +309,33 @@ html[data-theme=dark] .marketnote-v2 .provenance span{color:var(--v2-muted)}
 .session-auto-toggle{border:1px solid var(--v2-line);background:var(--v2-paper);color:var(--v2-muted);border-radius:6px;padding:5px 8px;font:inherit;font-size:11px;white-space:nowrap;cursor:pointer}
 .session-auto-toggle[aria-pressed=true]{color:var(--v2-green);background:var(--v2-subtle);font-weight:750}
 .aligned-top10 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.marketnote-v2 .session-leader-pair{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;margin-bottom:16px;align-items:stretch}
+.marketnote-v2 .session-leader-pair>.panel{margin:0;padding:18px;min-width:0}
+.marketnote-v2 .session-leader-pair .section-title{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.marketnote-v2 .session-leader-pair .section-title h2{font-size:18px;margin:0;white-space:nowrap}
+.marketnote-v2 .session-leader-pair .section-title>.text-link{margin-left:auto;font-size:11px;white-space:nowrap}
+.marketnote-v2 .session-leader-pair .v2-segment button{font-size:11px;min-height:28px;padding:4px 8px}
+.marketnote-v2 .leader-sector-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
+.marketnote-v2 .leader-sector-card{min-width:0;border:1px solid var(--v2-line);border-radius:11px;overflow:hidden;display:flex;flex-direction:column;background:var(--v2-paper)}
+.marketnote-v2 .leader-sector-card>header{display:flex;align-items:center;justify-content:space-between;gap:8px;height:36px;box-sizing:border-box;padding:8px 10px;background:var(--v2-subtle);border-bottom:1px solid var(--v2-line)}
+.marketnote-v2 .leader-sector-card h3{font-size:13px;font-weight:800;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.marketnote-v2 .leader-sector-card header small{font-size:10px;white-space:nowrap;color:var(--v2-muted)}
+.marketnote-v2 .leader-card-columns,.marketnote-v2 .leader-sector-card li{display:grid;grid-template-columns:minmax(0,1fr) 56px 65px;gap:6px;align-items:center;padding:0 9px;box-sizing:border-box}
+.marketnote-v2 .leader-card-columns{height:26px;font-size:9px;color:var(--v2-muted);border-bottom:1px solid var(--v2-line)}
+.marketnote-v2 .leader-card-columns span:nth-child(n+2){text-align:right}
+.marketnote-v2 .leader-sector-card ul{list-style:none;margin:0;padding:0;flex:1}
+.marketnote-v2 .leader-sector-card li{height:34px;border-bottom:1px dashed var(--v2-line);font-size:11px}
+.marketnote-v2 .leader-card-stock{display:flex;align-items:center;gap:4px;min-width:0;padding:0;border:0;background:none;color:var(--v2-text);font:inherit;font-weight:650;cursor:pointer;text-align:left}
+.marketnote-v2 .leader-card-stock>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.marketnote-v2 .leader-card-stock>small{font-size:9px;font-weight:500;width:13px;flex:none;color:var(--v2-muted)}
+.marketnote-v2 .leader-card-stock .entry-badge{font-size:8px!important;margin:0;padding:1px 3px;flex:none}
+.marketnote-v2 .leader-card-move{font-size:9px;flex:none;color:var(--v2-muted)}
+.marketnote-v2 .leader-sector-card li>strong,.marketnote-v2 .leader-card-amount{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:11px}
+.marketnote-v2 .leader-sector-card>footer{margin:0;height:28px;padding:7px 10px;box-sizing:border-box;border-top:1px solid var(--v2-line);font-size:10px;color:var(--v2-muted);text-align:right}
+.marketnote-v2 .session-strong-panel .leader-sector-grid{grid-template-columns:1fr}
+.marketnote-v2 .session-strong-panel time{margin-left:auto;white-space:nowrap;font-size:11px;color:var(--v2-muted)}
+.marketnote-v2 .close-strong-criteria{font-size:11px;line-height:1.6;padding:8px 10px;background:#f4f5d9;color:#374527;border-radius:7px;margin:0 0 12px}
+.marketnote-v2 .leader-cards-empty{font-size:13px;color:var(--v2-muted);padding:30px 10px;text-align:center;line-height:1.8}
+@media(min-width:1700px){.marketnote-v2 .session-leader-panel .leader-sector-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1050px){.marketnote-v2 .session-leader-pair{grid-template-columns:1fr}.marketnote-v2 .session-strong-panel .leader-sector-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.marketnote-v2 .session-leader-pair .leader-sector-grid{grid-template-columns:1fr}.marketnote-v2 .session-leader-pair .section-title{flex-wrap:wrap}}
