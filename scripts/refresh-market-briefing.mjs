@@ -1,3 +1,4 @@
+import {collectCalendarSpec} from './calendar-spec.mjs';
 import {collectStockHighlights} from './stock-highlights.mjs';
 import {collectOfficialEvents} from './event-sources.mjs';
 import {mergeCalendarEvents} from '../shared/event-calendar.mjs';
@@ -13,16 +14,17 @@ if(id&&secret){for(const query of ['뉴욕증시 마감','미국 증시 반도�
 if(successful)sourceStatus.news='ready';
 let events=[...seed.events];
 try{const r=await fetch('https://www.bls.gov/schedule/news_release/bls.ics',{redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('BLS_HTTP');const parsed=parseBlsCalendar(await r.text());if(!parsed.length)throw Error('BLS_EMPTY');events=[...parsed,...events.filter(e=>!e.id.startsWith('bls-'))];sourceStatus.events='ready';}catch{/* Official verified seed events remain dated and expire from the interface. */}
-const official=await collectOfficialEvents({now});const keepFallback=e=>!((e.id.startsWith('bok-')&&official.status.bok==='ready')||(e.id.startsWith('bea-')&&official.status.bea==='ready')||(e.id.startsWith('kind-ipo-')&&official.status.ipo==='ready')||(e.id.startsWith('kind-ir-')&&official.status.ir==='ready'));events=mergeCalendarEvents(official.events,events.filter(keepFallback));if(official.events.length)sourceStatus.events='ready';console.log('OFFICIAL_EVENT_SOURCES '+JSON.stringify(official.status));
+const official=await collectOfficialEvents({now});const keepFallback=e=>!((e.id.startsWith('bok-')&&official.status.bok==='ready')||(e.id.startsWith('bea-')&&official.status.bea==='ready')||(e.id.startsWith('kind-ipo-')&&official.status.ipo==='ready')||(e.id.startsWith('kind-ir-')&&official.status.ir==='ready'));events=mergeCalendarEvents(official.events.filter(e=>['경제지표','실적'].includes(e.category)),events.filter(keepFallback).filter(e=>e.category!=='종목'&&(e.category!=='공모'||e.id.startsWith('kind-listing-'))));
+const spec=await collectCalendarSpec({now});events=mergeCalendarEvents(spec.events,events.filter(e=>!(e.id.startsWith('wise-earnings-')&&spec.status['wise-'+e.at.slice(0,7).replace('-','')]==='ready')&&!(e.category==='공모'&&spec.status.ipo==='ready')));console.log('CALENDAR_SPEC '+JSON.stringify(spec.status));if(official.events.length)sourceStatus.events='ready';console.log('OFFICIAL_EVENT_SOURCES '+JSON.stringify(official.status));
 const retrievedAt=new Date().toISOString(),news=mergeSectorNews(rows).filter(marketNewsRelevant).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published));
 // Preserve early headlines across refreshes so an afternoon update cannot erase the morning brief.
 let prior;try{const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/api/market-briefing?date='+date,{signal:AbortSignal.timeout(12000)});if(r.ok)prior=await r.json();}catch{}
-if(prior?.events)events=mergeCalendarEvents(events,prior.events.filter(e=>keepFallback(e)&&!official.events.some(n=>n.id===e.id)));
+if(prior?.events)events=mergeCalendarEvents(events,prior.events.filter(e=>e.category!=='종목'&&!(e.category==='공모'&&spec.status.ipo==='ready')&&!(e.id.startsWith('wise-earnings-')&&spec.status['wise-'+e.at.slice(0,7).replace('-','')]==='ready')&&keepFallback(e)&&!spec.events.some(n=>n.id===e.id)&&!official.events.some(n=>n.id===e.id)));
 const morning=selectMorningHeadlines([...news,...(prior?.news||[])],date);
 const morningLinks=new Set(morning.map(n=>n.link));
 const merged=[...morning,...news.filter(n=>!morningLinks.has(n.link))].slice(0,80);if(sourceStatus.events!=='ready'&&events.some(e=>Date.parse(e.at)>=+now))sourceStatus.events='ready';
 const stockHighlights=await collectStockHighlights(date);
-const body=JSON.stringify({schemaVersion:1,date,retrievedAt:new Date().toISOString(),stockHighlights,news:merged,events:events.filter(e=>Date.parse(e.at)>=+now-86400000&&Date.parse(e.at)<=+now+45*86400000).slice(0,100),sourceStatus});
+const body=JSON.stringify({schemaVersion:1,date,retrievedAt:new Date().toISOString(),stockHighlights,news:merged,events:events.filter(e=>Date.parse(e.at)>=Date.parse(new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-1,1)).toISOString())&&Date.parse(e.at)<=+now+60*86400000).slice(0,300),sourceStatus});
 const token=String(process.env.TELEGRAM_BOT_TOKEN||'').trim();if(!token)throw Error('BRIEFING_SIGNING_KEY_MISSING');let stored=false;
 for(let attempt=0;attempt<18;attempt++){const time=String(Date.now()),nonce=crypto.randomUUID(),signature=await briefingSignature(token,time,nonce,body);const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/internal/market-briefing',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','X-Market-Time':time,'X-Market-Nonce':nonce,'X-Market-Signature':signature},body});if(r.ok){console.log('MARKET_BRIEFING_STORED '+JSON.stringify(await r.json()));stored=true;break;}if(![404,405,503].includes(r.status))throw Error('BRIEFING_STORE_'+r.status);await new Promise(r=>setTimeout(r,5000));}
 if(!stored)throw Error('BRIEFING_NOT_DEPLOYED');
