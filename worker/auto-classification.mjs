@@ -14,20 +14,34 @@ export function decodeKindListing(bytes){
 }
 export async function readAutoClassificationStatus(env){return await get(env,STATUS)||{status:'waiting',intervalSeconds:300};}
 async function currentQuotes(env){const latest=await env.DB.prepare('SELECT payload FROM snapshots ORDER BY date DESC LIMIT 1').first();const sessions=await env.DB.prepare('SELECT payload FROM state WHERE id LIKE ?').bind('session-leaders:'+new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+':%').all();return [...(latest?JSON.parse(latest.payload).stocks:[]),...sessions.results.flatMap(row=>JSON.parse(row.payload).stocks||[])];}
-export async function autoClassifyPending(env,{now=new Date(),fetcher=fetch,readRegistry=readStockRegistry,quotes=currentQuotes,minRows=2000}={}){
+export async function autoClassifyPending(env,{now=new Date(),fetcher=fetch,readRegistry=readStockRegistry,quotes=currentQuotes,minRows=2000,force=false}={}){
  const stamp=now.getTime(),slot=Math.floor(stamp/CLASSIFICATION_INTERVAL),checkedAt=now.toISOString();
  const acquired=await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload WHERE CAST(state.payload AS INTEGER) < ? RETURNING id').bind(LEASE,String(stamp+120000),stamp).first();if(!acquired)return {status:'busy'};
+ let stage='LOAD';
  try{
- const last=await get(env,STATUS);if(last?.slot===slot)return {status:'already_checked'};
+ const last=await get(env,STATUS);if(!force&&last?.slot===slot)return {status:'already_checked'};
  const saved=await get(env,DATA)||{entries:[]},registry=await readRegistry(env),queue=classificationQueue(registry.entries,await quotes(env),saved.entries,catalog.map(row=>row.symbol));
  const base={slot,checkedAt,intervalSeconds:300,nextCheckAt:new Date((slot+1)*CLASSIFICATION_INTERVAL).toISOString(),pending:queue.length,sourceUrl:KIND_SOURCE};
  if(!queue.length){await put(env,STATUS,{...base,status:'idle',examined:0,classified:0});return {status:'idle'};}
  await put(env,STATUS,{...base,status:'checking',examined:0,classified:0});
+ stage='FETCH_LISTING';
  const response=await fetcher(KIND_SOURCE,{redirect:'error',signal:AbortSignal.timeout(20000),headers:{Accept:'text/html'}});if(!response.ok)throw Error('OFFICIAL_LISTING_HTTP_'+response.status);
- if(Number(response.headers.get('content-length'))>6000000)throw Error('OFFICIAL_LISTING_TOO_LARGE');const bytes=await response.arrayBuffer();if(bytes.byteLength>6000000)throw Error('OFFICIAL_LISTING_TOO_LARGE');const html=decodeKindListing(bytes);
+ if(Number(response.headers.get('content-length'))>6000000)throw Error('OFFICIAL_LISTING_TOO_LARGE');const bytes=await response.arrayBuffer();if(bytes.byteLength>6000000)throw Error('OFFICIAL_LISTING_TOO_LARGE');stage='DECODE_LISTING';const html=decodeKindListing(bytes);
+ stage='VERIFY_LISTING';
  const issuers=parseKindCompanies(html,{minRows}),byCode=new Map(issuers.map(row=>[row.symbol,row])),batch=queue.slice(0,100),entries=new Map(saved.entries.map(row=>[row.symbol,row]));let classified=0;
  for(const stock of batch){const result=verifyKindIdentity(stock,resolveListedIssuer(stock,byCode),checkedAt);if(result.verification.status==='verified')classified++;entries.set(stock.symbol,{...result,lastAttemptAt:checkedAt,nextRetryAt:new Date(stamp+CLASSIFICATION_INTERVAL).toISOString()});}
+ stage='STORE_CLASSIFICATIONS';
  await put(env,DATA,{version:1,checkedAt,entries:[...entries.values()].slice(-5000)});await put(env,STATUS,{...base,status:'ready',examined:batch.length,classified,pending:queue.length-classified,listingCount:issuers.length});return {status:'ready',examined:batch.length,classified};
- }catch(e){await put(env,STATUS,{slot,checkedAt,status:'delayed',intervalSeconds:300,nextCheckAt:new Date((slot+1)*CLASSIFICATION_INTERVAL).toISOString(),error:/^[A-Z0-9_]+$/.test(String(e?.message))?e.message:'OFFICIAL_CLASSIFICATION_FAILED'});return {status:'delayed'};
+ }catch(e){await put(env,STATUS,{slot,checkedAt,status:'delayed',stage,errorType:['TypeError','RangeError','Error','AbortError','TimeoutError'].includes(e?.name)?e.name:'Error',intervalSeconds:300,nextCheckAt:new Date((slot+1)*CLASSIFICATION_INTERVAL).toISOString(),error:/^[A-Z0-9_]+$/.test(String(e?.message))?e.message:'OFFICIAL_CLASSIFICATION_FAILED'});return {status:'delayed'};
  }finally{await env.DB.prepare('UPDATE state SET payload=? WHERE id=? AND payload=?').bind('0',LEASE,String(stamp+120000)).run();}
+}
+const authInput=time=>new TextEncoder().encode('market-note/auto-classification/v1|POST|'+time);
+export async function handleAutoClassification(request,env,now=new Date()){
+ const reply=(body,status)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
+ if(request.method!=='POST'||request.headers.has('origin'))return reply({error:'NOT_ALLOWED'},403);
+ const time=request.headers.get('X-Classification-Time'),signature=request.headers.get('X-Classification-Signature');
+ if(!env.TELEGRAM_BOT_TOKEN||!/^\d{13}$/.test(time||'')||Math.abs(now.getTime()-Number(time))>300000||!/^[a-f0-9]{64}$/.test(signature||''))return reply({error:'AUTH_REQUIRED'},401);
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.TELEGRAM_BOT_TOKEN),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+ if(!await crypto.subtle.verify('HMAC',key,Uint8Array.from(signature.match(/../g).map(pair=>parseInt(pair,16))),authInput(time)))return reply({error:'AUTH_REQUIRED'},401);
+ const result=await autoClassifyPending(env,{now,force:true});return reply({...result,state:await readAutoClassificationStatus(env)},result.status==='delayed'?503:200);
 }

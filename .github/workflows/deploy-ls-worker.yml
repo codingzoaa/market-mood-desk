@@ -156,6 +156,17 @@ jobs:
           console.log('SESSION_TOP10_READY '+JSON.stringify({date,sessions:Object.fromEntries(Object.entries(d.sessions).map(([k,v])=>[k,{scope:v.scope,count:v.stocks.length,asOf:v.asOf}]))}));
           JS
 
+      - name: Verify five-minute automatic classification without Telegram delivery
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import {createHmac} from 'node:crypto';
+          const time=String(Date.now()),signature=createHmac('sha256',process.env.TELEGRAM_BOT_TOKEN).update('market-note/auto-classification/v1|POST|'+time).digest('hex');
+          const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/internal/auto-classification',{method:'POST',headers:{'X-Classification-Time':time,'X-Classification-Signature':signature},signal:AbortSignal.timeout(30000)});
+          const d=await r.json();console.log('AUTO_CLASSIFICATION_VERIFY '+JSON.stringify(d));if(!r.ok||!['ready','idle','already_checked'].includes(d.status))throw Error('AUTO_CLASSIFICATION_NOT_READY');
+          JS
+
       - name: Verify Naver news and deployed configuration without sending Telegram
         env:
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}

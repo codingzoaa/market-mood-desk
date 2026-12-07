@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {autoClassifyPending,decodeKindListing} from '../worker/auto-classification.mjs';
+import {autoClassifyPending,decodeKindListing,handleAutoClassification} from '../worker/auto-classification.mjs';
 import {classificationQueue,mergeAutoClassifications} from '../worker/auto-classification-model.mjs';
 import {readStockRegistry} from '../worker/stock-registry.mjs';
 const DATA='stock-map:auto-classified',STATUS='stock-map:auto-classification-status',LEASE='stock-map:auto-classification-lease';
@@ -32,4 +32,11 @@ test('source decoding preserves valid CP949 euro and registered-sign extensions 
 });
 test('server owns an all-day five-minute classification tick independent of browser and LS session availability',()=>{
  const config=JSON.parse(readFileSync('worker/wrangler.jsonc','utf8'));assert.ok(config.triggers.crons.includes('*/5 * * * *'));const source=readFileSync('worker/index.mjs','utf8');assert.ok(source.includes('ctx.waitUntil(autoClassifyPending(env))'));assert.ok(source.indexOf('ctx.waitUntil(autoClassifyPending(env))')<source.indexOf("if(event.cron==='*/5 * * * *')"));
+});
+
+test('internal deployment check rejects browser-origin, stale and forged requests before touching classification data',async()=>{
+ const now=new Date('2026-12-07T01:00:00Z'),env={TELEGRAM_BOT_TOKEN:'test-only-secret'};
+ assert.equal((await handleAutoClassification(new Request('https://example.test/internal/auto-classification',{method:'POST',headers:{Origin:'https://example.test'}}),env,now)).status,403);
+ assert.equal((await handleAutoClassification(new Request('https://example.test/internal/auto-classification',{method:'POST',headers:{'X-Classification-Time':'1','X-Classification-Signature':'0'.repeat(64)}}),env,now)).status,401);
+ assert.equal((await handleAutoClassification(new Request('https://example.test/internal/auto-classification',{method:'POST',headers:{'X-Classification-Time':String(+now),'X-Classification-Signature':'0'.repeat(64)}}),env,now)).status,401);
 });
