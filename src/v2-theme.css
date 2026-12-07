@@ -395,3 +395,17 @@ html[data-theme=dark] .marketnote-v2 .provenance span{color:var(--v2-muted)}
 .marketnote-v2 .today-card .flow-row>strong.individual-negative{color:#248052!important}
 .marketnote-v2 .today-card .flow-track>b.individual-sell{background:#248052}
 @media(max-width:760px){.marketnote-v2 .v2-domestic-index .index-quote-line .index-value{font-size:28px}.marketnote-v2 .v2-domestic-index .index-inline-change{font-size:12px}.marketnote-v2 .today-card .compact .flow-row{grid-template-columns:105px minmax(0,1fr) 68px}.marketnote-v2 .individual-signal{font-size:9px;padding:2px 4px}}
+/* Compact category comparison on desktop. */
+@media(min-width:1051px){.marketnote-v2 .session-leader-pair{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.marketnote-v2 .session-leader-pair>.panel{padding:12px}
+.marketnote-v2 .session-leader-pair .section-title{gap:8px;margin-bottom:8px}
+.marketnote-v2 .session-strong-panel .leader-sector-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}
+.marketnote-v2 .session-leader-pair .leader-sector-card>header{height:29px;padding:5px 8px}
+.marketnote-v2 .session-leader-pair .leader-card-columns{height:21px;padding:0 7px;font-size:9px}
+.marketnote-v2 .session-leader-pair .leader-sector-card li{height:28px;padding:0 7px;gap:4px;grid-template-columns:minmax(0,1fr) 53px 57px}
+.marketnote-v2 .session-leader-pair .leader-card-columns{grid-template-columns:minmax(0,1fr) 53px 57px;gap:4px}
+.marketnote-v2 .session-leader-pair .leader-sector-card>footer{height:23px;padding:4px 8px}
+.marketnote-v2 .session-leader-pair .leader-sector-card ul{flex:0 0 auto}
+.marketnote-v2 .leader-day-segment{margin-bottom:7px}
+.marketnote-v2 .session-strong-panel .session-leader-criterion{margin:7px 0;padding:6px 8px}
+@media(max-width:600px){.marketnote-v2 .session-strong-panel .leader-sector-grid{grid-template-columns:minmax(0,1fr)}}
