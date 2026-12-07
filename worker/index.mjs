@@ -172,7 +172,7 @@ export default {
    if(path==='/api/put-kospi-daily')return reply(await putDailyFeed(env));
    if(path==='/api/stock-map')return reply(await readStockRegistry(env));
    if(path==='/api/pension-kospi-daily'){
-    const stored=await env.DB.prepare("SELECT payload FROM state WHERE id LIKE 'details:%' ORDER BY id DESC LIMIT 1").first();
+    const stored=await env.DB.prepare("SELECT payload FROM state WHERE id >= 'details:' AND id < 'details;' ORDER BY id DESC LIMIT 1").first();
     const detail=stored?.payload?JSON.parse(stored.payload):null;
     const direct=pensionDailyFeed(detail);
     if(direct)return reply(direct);
@@ -196,11 +196,11 @@ export default {
      json_extract(payload,'$.closingRecovery.method') AS recoveryMethod,
      json_extract(payload,'$.closingRecovery.tradeDate') AS recoveryDate,
      json_extract(payload,'$.closingRecovery.observedAt') AS recoveryAt
-     FROM state WHERE id LIKE 'details:%' AND substr(id,9)>=date('now','-365 day') ORDER BY id DESC LIMIT 365`).all();
-    const history=await env.DB.prepare("SELECT payload FROM state WHERE id LIKE 'correlation-history:%:KOSPI:%' ORDER BY id DESC LIMIT 365").all();
+     FROM state WHERE id >= ('details:' || date('now','-365 day')) AND id < 'details;' ORDER BY id DESC LIMIT 365`).all();
+    const history=await env.DB.prepare("SELECT payload FROM state WHERE id >= 'correlation-history:' AND id < 'correlation-history;' AND id LIKE 'correlation-history:%:KOSPI:%' ORDER BY id DESC LIMIT 365").all();
     const records=history.results.flatMap(row=>{try{return [JSON.parse(row.payload)];}catch{return [];}});
     let candles=[];
-    try{const archives=await env.DB.prepare("SELECT payload FROM state WHERE id LIKE 'correlation-backfill-probe:LS:%' ORDER BY id DESC LIMIT 12").all();
+    try{const archives=await env.DB.prepare("SELECT payload FROM state WHERE id >= 'correlation-backfill-probe:LS:' AND id < 'correlation-backfill-probe:LS;' ORDER BY id DESC LIMIT 12").all();
      candles=archives.results.flatMap(r=>{try{return archivedIndexCandles(JSON.parse(r.payload));}catch{return [];}});
     }catch{/* Archive enrichment is optional; existing close/flow points remain available. */}
     const observed=rows.results.map(r=>{try{return {...r,ohlc:JSON.parse(r.ohlcJSON||'null')};}catch{return r;}});

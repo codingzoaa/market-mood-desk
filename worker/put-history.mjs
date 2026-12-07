@@ -44,7 +44,7 @@ export async function recoverPutHistory(env){
  const locked=await env.DB.prepare("UPDATE state SET payload=? WHERE id='put-history-lease' AND CAST(payload AS INTEGER)<? RETURNING id").bind(lease,Date.now()).first();if(!locked)return;
  let session,stage='REFERENCE';
  try{
-  const stored=await env.DB.prepare("SELECT payload FROM state WHERE id LIKE 'details:%' ORDER BY id DESC LIMIT 365").all(),references=putDailyPoints(stored.results.flatMap(r=>{try{return [JSON.parse(r.payload)];}catch{return [];}}));
+  const stored=await env.DB.prepare("SELECT payload FROM state WHERE id >= 'details:' AND id < 'details;' ORDER BY id DESC LIMIT 365").all(),references=putDailyPoints(stored.results.flatMap(r=>{try{return [JSON.parse(r.payload)];}catch{return [];}}));
   if(references.length<3)throw Error('PUT_HISTORY_REFERENCE_REQUIRED');const to=saved?.to||references.at(-1).date,from=saved?.from||String(Number(to.slice(0,4))-5)+to.slice(4),parts=historyQuarters(from,to);
   saved={...saved,revision:5,from,to,status:'RUNNING',checkedAt:new Date().toISOString(),points:saved?.points||[],completed:saved?.completed||[],source:'LS증권 t1665 풋옵션 금액 + t8429 코스피 종가',method:'LS_PUT_DAILY_V1'};await put(env,'put-history:v1',saved);
   session=await createSession(env);const token=await accessToken(env,session.fetch,Date.now(),false),request=async(code,input,continuation)=>{await pause();return tr(token,code,input,continuation,session.fetch);};

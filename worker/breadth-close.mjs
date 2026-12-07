@@ -41,6 +41,6 @@ export async function collectBreadthClose(env){
 }
 export async function breadthCloseFeed(env){
  const p=await get(env,key),last=await get(env,'breadth-close:last');const progress=p?{date:p.date,status:p.status,mode:p.mode,received:p.next||0,total:p.total||0,checkedAt:p.checkedAt,stage:p.stage,code:p.code}:{status:'PENDING'};
- if(!last)return {progress,record:null};const rows=await env.DB.prepare("SELECT payload FROM state WHERE id LIKE 'breadth-prices:%' ORDER BY id").all(),allowed=new Set(last.symbols),records=rows.results.flatMap(r=>{try{const x=JSON.parse(r.payload);return allowed.has(x.symbol)&&x.collectedFor===last.date?[x]:[];}catch{return [];}});
+ if(!last)return {progress,record:null};const rows=await env.DB.prepare("SELECT payload FROM state WHERE id >= 'breadth-prices:' AND id < 'breadth-prices;' ORDER BY id").all(),allowed=new Set(last.symbols),records=rows.results.flatMap(r=>{try{const x=JSON.parse(r.payload);return allowed.has(x.symbol)&&x.collectedFor===last.date?[x]:[];}catch{return [];}});
  if(records.length!==last.total)return {progress,record:null};return {progress,record:{date:last.date,status:'COMPLETE',method:last.method,mode:last.mode,unit:'KRW',source:'LS증권 KRX · t8436 시장 전체 · t8410 무수정 일봉 / t8407 마감 시세 · t8429 코스피',observedAt:last.completedAt,expected:last.total,indexVerification:last.indexVerification,indices:last.indices,stocks:records}};
 }
