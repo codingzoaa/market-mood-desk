@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {briefingClock,briefingSession,briefingOrder,smallMarketCap} from '../shared/briefing-layout.mjs';
+test('Korean market session boundaries prioritize exactly one section',()=>{for(const [clock,expected] of [['00:00','premarket'],['08:59','premarket'],['09:00','intraday'],['15:29','intraday'],['15:30','close'],['23:59','close']]){assert.equal(briefingSession(clock),expected);const order=briefingOrder(clock);assert.equal(order[0],expected);assert.equal(new Set(order).size,3);}});
+test('time simulation is explicit and reset returns to the actual KST clock',()=>{const now=Date.parse('2026-12-07T23:40:00Z');assert.equal(briefingClock(now),'08:40');assert.equal(briefingClock(now,'16:10'),'16:10');assert.equal(briefingClock(now,''),'08:40');assert.equal(briefingClock(now,'25:10'),'08:40');});
+test('small cap threshold uses actual cap and never guesses from missing cap or turnover',()=>{assert.equal(smallMarketCap(1999e8),true);for(const n of [2000e8,3000e8,undefined,null,NaN,0,-1])assert.equal(smallMarketCap(n),false);});
