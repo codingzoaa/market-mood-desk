@@ -1,3 +1,4 @@
+import {mergeAutoClassifications} from './auto-classification-model.mjs';
 import shared from '../src/data/stock-sector-overrides.json' with {type:'json'};
 import {applySharedSectorEdits} from '../src/shared-sector-edits.mjs';
 import businessReviews from '../src/data/stock-sector-reviews.json' with {type:'json'};
@@ -58,9 +59,12 @@ export async function readStockRegistry(env){
  // The audited exchange-source manifest overrides old pending/inferred rows,
  // while the curated map remains authoritative in both consumers.
  for(const entry of official.entries||[])if(sectorCandidate(entry)&&!CURATED.has(entry.symbol)){const prior=merged.get(entry.symbol);merged.set(entry.symbol,{...entry,...(entry.reviewRequired&&prior?.nextRetryAt?{nextRetryAt:prior.nextRetryAt,lastAttemptAt:prior.lastAttemptAt}: {})});}
+ const automatic=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('stock-map:auto-classified').first();
+ const autoDocument=automatic?JSON.parse(automatic.payload):null;
+ if(autoDocument){for(const entry of mergeAutoClassifications([...merged.values()],Array.isArray(autoDocument.entries)?autoDocument.entries:[]))if(!CURATED.has(entry.symbol))merged.set(entry.symbol,entry);}
  for(const entry of businessReviews){const prior=merged.get(entry.symbol);if(!CURATED.has(entry.symbol)&&(!prior||prior.market===entry.market&&identityName(prior.name)===identityName(entry.name)))merged.set(entry.symbol,{...prior,...entry});}
  const entries=applySharedSectorEdits([...merged.values()].filter(x=>!CURATED.has(x.symbol)),shared.entries).slice(0,5000);
- return {version:1,entries,sharedEdits:shared.entries,sharedHistory:shared.history||[],sharedRevisions:shared.revisions||{},updatedAt:[stored?.updatedAt,official.checkedAt,...businessReviews.map(e=>e.verification.checkedAt),...shared.entries.map(e=>e.editedAt)].filter(Boolean).sort().at(-1)||null,verification:{method:official.method,checkedAt:official.checkedAt,checkedDate:official.checkedDate,sourceSha256:official.sourceSha256,sourceUrl:official.sourceUrl,...official.summary}};
+ return {version:1,entries,sharedEdits:shared.entries,sharedHistory:shared.history||[],sharedRevisions:shared.revisions||{},updatedAt:[stored?.updatedAt,autoDocument?.checkedAt,official.checkedAt,...businessReviews.map(e=>e.verification.checkedAt),...shared.entries.map(e=>e.editedAt)].filter(Boolean).sort().at(-1)||null,verification:{method:official.method,checkedAt:official.checkedAt,checkedDate:official.checkedDate,sourceSha256:official.sourceSha256,sourceUrl:official.sourceUrl,...official.summary}};
 }
 export async function syncStockRegistry(env,snapshot,request,wait){
  const registry=await readStockRegistry(env);
@@ -75,7 +79,7 @@ export async function syncStockRegistry(env,snapshot,request,wait){
    if(!Array.isArray(data?.t1532OutBlock))throw Error('LS_THEME_RESPONSE_INVALID');
    const tags=data.t1532OutBlock.map(x=>x.tmname).filter(x=>typeof x==='string'&&x.trim()&&x.length<=60);
    const classification=inferCuratedSector(tags),pending=pendingSector(classification.sector)||pendingSector(classification.subSector);
-   const entry={symbol:stock.symbol,name:stock.name,market:stock.market,...classification,breadth:false,updatedAt:snapshot.date,source:'LS t1532 · 섹터맵 규칙',reviewRequired:pending,lastAttemptAt:new Date(now).toISOString(),...(pending?{nextRetryAt:new Date(now+86400000).toISOString()}: {})};
+   const entry={symbol:stock.symbol,name:stock.name,market:stock.market,...classification,breadth:false,updatedAt:snapshot.date,source:'LS t1532 · 섹터맵 규칙',reviewRequired:pending,lastAttemptAt:new Date(now).toISOString(),...(pending?{nextRetryAt:new Date(now+300000).toISOString()}: {})};
    const index=registry.entries.findIndex(x=>x.symbol===stock.symbol);if(index<0){registry.entries.push(entry);added++;}else{registry.entries[index]=entry;updated++;}
   }catch{if(++failures>=3)break;}
  }
