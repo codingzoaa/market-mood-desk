@@ -1,6 +1,6 @@
 import {collectCalendarSpec} from './calendar-spec.mjs';
 import {collectStockHighlights} from './stock-highlights.mjs';
-import {collectOfficialEvents} from './event-sources.mjs';
+import {collectBlsMonths,collectOfficialEvents} from './event-sources.mjs';
 import {mergeCalendarEvents} from '../shared/event-calendar.mjs';
 import {selectMorningHeadlines} from '../shared/briefing-selection.mjs';
 import fs from 'node:fs';
@@ -14,8 +14,9 @@ if(id&&secret){for(const query of ['뉴욕증시 마감','미국 증시 반도�
 if(successful)sourceStatus.news='ready';
 let events=[...seed.events];
 try{const r=await fetch('https://www.bls.gov/schedule/news_release/bls.ics',{redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('BLS_HTTP');const parsed=parseBlsCalendar(await r.text());if(!parsed.length)throw Error('BLS_EMPTY');events=[...parsed,...events.filter(e=>!e.id.startsWith('bls-'))];sourceStatus.events='ready';}catch{/* Official verified seed events remain dated and expire from the interface. */}
+const blsMonths=await collectBlsMonths({now});events=mergeCalendarEvents(blsMonths.events,events.filter(e=>!(e.source==='미국 BLS'&&blsMonths.status[e.at.slice(0,7)]==='ready')));console.log('BLS_MONTH_SOURCES '+JSON.stringify(blsMonths.status));
 const official=await collectOfficialEvents({now});const keepFallback=e=>!((e.id.startsWith('bok-')&&official.status.bok==='ready')||(e.id.startsWith('bea-')&&official.status.bea==='ready')||(e.id.startsWith('kind-ipo-')&&official.status.ipo==='ready')||(e.id.startsWith('kind-ir-')&&official.status.ir==='ready'));events=mergeCalendarEvents(official.events.filter(e=>['경제지표','실적'].includes(e.category)),events.filter(keepFallback).filter(e=>e.category!=='종목'&&(e.category!=='공모'||e.id.startsWith('kind-listing-'))));
-const spec=await collectCalendarSpec({now});events=mergeCalendarEvents(spec.events,events.filter(e=>!(e.id.startsWith('wise-earnings-')&&spec.status['wise-'+e.at.slice(0,7).replace('-','')]==='ready')&&!(e.category==='공모'&&spec.status.ipo==='ready')));console.log('CALENDAR_SPEC '+JSON.stringify(spec.status));if(official.events.length)sourceStatus.events='ready';console.log('OFFICIAL_EVENT_SOURCES '+JSON.stringify(official.status));
+const spec=await collectCalendarSpec({now});for(const e of spec.events){const cached=events.find(x=>x.id===e.id&&x.at===e.at);if(e.ipo&&cached?.ipo&&e.ipo.floatRatio==null&&Number.isFinite(cached.ipo.floatRatio)){for(const k of ['floatRatio','listedShares','floatShares','floatBasis'])if(cached.ipo[k]!==undefined)e.ipo[k]=cached.ipo[k];}}events=mergeCalendarEvents(spec.events,events.filter(e=>!(e.id.startsWith('wise-earnings-')&&spec.status['wise-'+e.at.slice(0,7).replace('-','')]==='ready')&&!(e.category==='공모'&&spec.status.ipo==='ready')));console.log('CALENDAR_SPEC '+JSON.stringify(spec.status));if(official.events.length)sourceStatus.events='ready';console.log('OFFICIAL_EVENT_SOURCES '+JSON.stringify(official.status));
 const retrievedAt=new Date().toISOString(),news=mergeSectorNews(rows).filter(marketNewsRelevant).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published));
 // Preserve early headlines across refreshes so an afternoon update cannot erase the morning brief.
 let prior;try{const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/api/market-briefing?date='+date,{signal:AbortSignal.timeout(12000)});if(r.ok)prior=await r.json();}catch{}

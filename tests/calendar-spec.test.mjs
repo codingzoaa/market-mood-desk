@@ -9,3 +9,7 @@ const row=(name,date)=>`<tr onclick="fnDetailView('202612070001')"><td>${name}</
 const events=parseListingIpos('<table><tbody>'+row('예정','2026-12-09')+row('과거','2026-12-01')+row('미정','-')+'</tbody></table>','2026-12-07');assert.equal(events.length,1);assert.equal(events[0].ipo.finalPrice,16500);assert.equal(events[0].ipo.floatRatio,null);
 const detail=parseIpoDetail('<table><tr><th>희망공모가격</th><td>13,000원 ~ 16,500원</td></tr><tr><th>유통가능비율</th><td>23.12%</td></tr></table>',events[0].ipo);assert.deepEqual([detail.priceLow,detail.priceHigh,detail.floatRatio],[13000,16500,23.12]);assert.equal(parseIpoDetail('빈 페이지',events[0].ipo).floatRatio,null);
 });
+test('KIND float ratio uses the share-count column and excludes lockups',()=>{
+const html='<table><tbody>'+[['상장주식수','10,598,414'],['의무보유','6,112,639'],['유통가능주식수','3,111,664']].map(([label,n])=>`<tr><th>${label}</th><td>보통주</td><td>${n}&nbsp;</td><td>2026-12-11</td></tr>`).join('')+'</tbody></table>';
+const ipo=parseIpoDetail(html,{});assert.equal(ipo.listedShares,10598414);assert.equal(ipo.floatShares,3111664);assert.equal(ipo.floatRatio.toFixed(2),'29.36');assert.equal(parseIpoDetail(html.replace('10,598,414','0'),{}).floatRatio,undefined);assert.equal(parseIpoDetail(html.replace('3,111,664','0'),{}).floatRatio,0);
+});
