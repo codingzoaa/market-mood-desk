@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {pensionDailyFeed} from '../worker/pension-signal.mjs';
 import {rawFlows} from '../worker/details.mjs';
 import worker from '../worker/index.mjs';
+import {SQLiteD1} from './helpers/sqlite-d1.mjs';
 
 const asOf='2026-11-02T07:02:00.000Z'; // 16:02 KST
 function fixture(amount=8930){
@@ -35,16 +36,17 @@ test('missing, intraday, mismatched, or non-LS pension feeds are withheld',()=>{
 });
 
 test('read-only public endpoint returns LS day without LS secrets',async()=>{
- const env={LS_APP_KEY:'secret-key',LS_APP_SECRET:'secret-value',DB:{prepare(sql){
-  return {async first(){
-   if(sql.includes("id='sync'"))return null;
-   if(sql.includes("id LIKE 'details:%'"))return {payload:JSON.stringify(fixture())};
-   throw Error('unexpected storage statement');
-  }};
- }}};
- const response=await worker.fetch(new Request('https://worker.test/api/pension-kospi-daily'),env,{});
- assert.equal(response.status,200);
- const json=await response.json();
- assert.equal(json.pensionNetBuyBillion,893);
- assert.doesNotMatch(JSON.stringify(json),/secret-key|secret-value/);
+ const db=new SQLiteD1();
+ try {
+  db.sqlite.exec('CREATE TABLE state(id TEXT PRIMARY KEY,payload TEXT NOT NULL)');
+  const insert=db.sqlite.prepare('INSERT INTO state VALUES(?,?)');
+  insert.run('details:2026-11-02',JSON.stringify(fixture()));
+  insert.run('unrelated:2026-12-07','{}');
+  const env={LS_APP_KEY:'secret-key',LS_APP_SECRET:'secret-value',DB:db};
+  const response=await worker.fetch(new Request('https://worker.test/api/pension-kospi-daily'),env,{});
+  assert.equal(response.status,200);
+  const json=await response.json();
+  assert.equal(json.pensionNetBuyBillion,893);
+  assert.doesNotMatch(JSON.stringify(json),/secret-key|secret-value/);
+ } finally {db.close();}
 });
