@@ -423,3 +423,29 @@ html[data-theme=dark] .marketnote-v2 .provenance span{color:var(--v2-muted)}
  .marketnote-v2.desktop-workspace .session-leader-pair .leader-sector-card ul{flex:1}
  .marketnote-v2.desktop-workspace .session-leader-pair .leader-sector-card>footer{margin-top:auto;flex:none}
 }
+/* Calendar categories share colors and icons across filters, dates, and details. */
+.marketnote-v2 .event-kind-all{--event-color:#647987;--event-tint:#edf2f5;--event-line:#d5e0e6}
+.marketnote-v2 .event-kind-stock{--event-color:#c34852;--event-tint:#fff0f1;--event-line:#efc8cd}
+.marketnote-v2 .event-kind-ipo{--event-color:#24865b;--event-tint:#eaf8ef;--event-line:#bee3cd}
+.marketnote-v2 .event-kind-macro{--event-color:#306fc8;--event-tint:#edf4ff;--event-line:#cadcf7}
+.marketnote-v2 .event-kind-earnings{--event-color:#8056b5;--event-tint:#f4eeff;--event-line:#ddcef3}
+.marketnote-v2 .calendar-controls .v2-segment{gap:7px;background:transparent;padding:0}
+.marketnote-v2 .calendar-controls .v2-segment button{display:flex;align-items:center;gap:7px;border:1px solid var(--event-line);border-radius:8px;padding:9px 12px;background:var(--event-tint);color:var(--event-color);font-size:13px;font-weight:700}
+.marketnote-v2 .calendar-controls .v2-segment button[aria-pressed=true]{border:2px solid var(--event-color);padding:8px 11px;box-shadow:0 0 0 2px var(--event-tint)}
+.marketnote-v2 .calendar-controls .v2-segment button small{font-weight:500;opacity:.8}
+.marketnote-v2 .calendar-controls svg,.marketnote-v2 .event-category-tag svg{flex-shrink:0}
+.marketnote-v2 .v2-event-day{min-height:126px;gap:5px;padding:7px;justify-content:flex-start}
+.marketnote-v2 .v2-event-day>.calendar-day-events{display:flex;flex-direction:column;gap:3px;width:100%;font-weight:500;color:inherit;min-width:0}
+.marketnote-v2 .calendar-event-chip{display:flex;gap:4px;align-items:center;min-width:0;width:100%;border:1px solid var(--event-line);background:var(--event-tint);color:var(--event-color);border-radius:4px;padding:3px 4px;box-sizing:border-box;font-size:10px;line-height:1.3;text-align:left}
+.marketnote-v2 .calendar-event-chip>svg{width:11px;height:11px;flex-shrink:0}
+.marketnote-v2 .calendar-event-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.marketnote-v2 .calendar-extra-count{font-size:10px;color:var(--v2-muted);padding-left:2px}
+.marketnote-v2 .event-category-tag{display:inline-flex;align-items:center;gap:5px;padding:4px 7px;border:1px solid var(--event-line);background:var(--event-tint);color:var(--event-color);border-radius:5px;font-size:11px;font-weight:700}
+.marketnote-v2 .v2-event-row[class*=event-kind-]{border-left:3px solid var(--event-color);padding-left:10px;margin:10px 0}
+.marketnote-v2 .v2-weekday.sunday{color:#cf4852}.marketnote-v2 .v2-weekday.saturday{color:#3671c7}
+html[data-theme=dark] .marketnote-v2 .event-kind-stock{--event-color:#ff9ea7;--event-tint:#442c33;--event-line:#6f414a}
+html[data-theme=dark] .marketnote-v2 .event-kind-ipo{--event-color:#83ddb0;--event-tint:#203c31;--event-line:#355e4b}
+html[data-theme=dark] .marketnote-v2 .event-kind-macro{--event-color:#9ac3ff;--event-tint:#24364e;--event-line:#3c5676}
+html[data-theme=dark] .marketnote-v2 .event-kind-earnings{--event-color:#ceadfa;--event-tint:#372c4c;--event-line:#594370}
+html[data-theme=dark] .marketnote-v2 .event-kind-all{--event-color:#becdd7;--event-tint:#2b363d;--event-line:#4a5a65}
+@media(max-width:760px){.marketnote-v2 .calendar-controls .v2-segment button{padding:7px 8px;font-size:11px;gap:4px}.marketnote-v2 .calendar-controls .v2-segment button[aria-pressed=true]{padding:6px 7px}.marketnote-v2 .v2-event-day{min-height:104px;padding:5px 3px}.marketnote-v2 .calendar-event-chip{font-size:9px;padding:2px;gap:2px}.marketnote-v2 .calendar-event-chip>svg{width:9px;height:9px}}
