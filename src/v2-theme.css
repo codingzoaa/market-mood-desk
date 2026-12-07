@@ -380,3 +380,18 @@ html[data-theme=dark] .marketnote-v2 .provenance span{color:var(--v2-muted)}
 .marketnote-v2 .important-events>.text-link{display:inline-block;margin-top:14px}
 .marketnote-v2 .unified-calendar details>summary{cursor:pointer;font-weight:700;margin:18px 0}
 @media(max-width:760px){.marketnote-v2 .calendar-controls input{width:100%}.marketnote-v2 .calendar-controls button{padding:8px;font-size:12px}}
+.marketnote-v2 .v2-domestic-index{min-height:102px;align-content:center;row-gap:10px}
+.marketnote-v2 .v2-domestic-index .index-quote-line{grid-column:1/-1;grid-row:2;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+.marketnote-v2 .v2-domestic-index .index-quote-line .index-value{font-size:36px;line-height:1.15;letter-spacing:-1px;font-weight:850;white-space:nowrap;color:var(--v2-text)}
+.marketnote-v2 .v2-domestic-index .index-inline-change{display:inline-flex;align-items:baseline;gap:2px;font-size:15px;font-weight:700;white-space:nowrap;letter-spacing:-.4px}
+.marketnote-v2 .v2-domestic-index.rising .index-inline-change{color:#d02b43}
+.marketnote-v2 .v2-domestic-index.falling .index-inline-change{color:#2475d8}
+.marketnote-v2 .v2-domestic-index.flat .index-inline-change{color:var(--v2-muted,#6d7b74)}
+.marketnote-v2 .today-card .compact .flow-row{grid-template-columns:125px minmax(0,1fr) 80px}
+.marketnote-v2 .today-card .flow-row>span{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.marketnote-v2 .individual-signal{font-size:10px;line-height:1.2;padding:3px 5px;border-radius:4px;font-weight:750;white-space:nowrap}
+.marketnote-v2 .individual-signal.caution{color:#d02b43;background:#fff0f2}
+.marketnote-v2 .individual-signal.okay{color:#248052;background:#e9f6ed}
+.marketnote-v2 .today-card .flow-row>strong.individual-negative{color:#248052!important}
+.marketnote-v2 .today-card .flow-track>b.individual-sell{background:#248052}
+@media(max-width:760px){.marketnote-v2 .v2-domestic-index .index-quote-line .index-value{font-size:28px}.marketnote-v2 .v2-domestic-index .index-inline-change{font-size:12px}.marketnote-v2 .today-card .compact .flow-row{grid-template-columns:105px minmax(0,1fr) 68px}.marketnote-v2 .individual-signal{font-size:9px;padding:2px 4px}}
