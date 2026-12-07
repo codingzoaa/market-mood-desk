@@ -1,14 +1,17 @@
 name: Refresh market briefing news and events
 on:
   schedule:
-    # 08:40 KST, then every 30 minutes until 20:10 KST on weekdays.
+    # 07:00, 08:40, 08:55 KST premarket; 15:35 close refresh; half-hour supplements.
+    - cron: '0 22 * * 0-4'
+    - cron: '55 23 * * 0-4'
+    - cron: '35 6 * * 1-5'
     - cron: '40 23 * * 0-4'
     - cron: '10,40 0-10 * * 1-5'
     - cron: '10 11 * * 1-5'
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/refresh-market-briefing.mjs','.github/workflows/market-briefing-refresh.yml','src/data/market-events.json']
+    paths: ['scripts/refresh-market-briefing.mjs','.github/workflows/market-briefing-refresh.yml','src/data/market-events.json','shared/briefing-selection.mjs']
   workflow_run:
     workflows: ['Deploy LS Cloudflare Worker']
     types: [completed]
