@@ -12,8 +12,8 @@ export const review20261207:CloseReview={
       "url": "https://market-note-ls-api.kby0991.workers.dev/api/sector-stock-news?date=2026-12-07&id=202612071053382141832655"
     },
     {
-      "title": "파이낸셜뉴스 · 네이버 뉴스 · 2026-12-07 · 코스피, 급등락 끝 0.34% 하락…반도체 약세 속 지주사 강세 [fn마감시황...",
-      "url": "https://www.fnnews.com/news/202612071559243831"
+      "title": "파이낸셜뉴스 · 네이버 뉴스 · 2026-12-07 · HD현대·GS 등 지주사 주가 일제히 강세",
+      "url": "https://www.fnnews.com/news/202612071825179676"
     },
     {
       "title": "뉴스핌 · 네이버 뉴스 · 2026-12-07 · [특징주] 파이버프로, UAE 55억 공급계약에 5% 강세",
@@ -24,8 +24,8 @@ export const review20261207:CloseReview={
       "url": "https://market-note-ls-api.kby0991.workers.dev/api/sector-stock-news?date=2026-12-07&id=202612071000002404000546"
     },
     {
-      "title": "한국경제 · 네이버 뉴스 · 2026-12-07 · GS건설, 이틀간 정비사업 1.6조 수주…11년 만에 최대 실적",
-      "url": "https://www.hankyung.com/article/202612073740i"
+      "title": "한국경제 · 네이버 뉴스 · 2026-12-07 · GS건설, 실적개선 기대감…&quot;AIDC가 새 성장동력&quot;",
+      "url": "https://www.hankyung.com/article/2026120749631"
     }
   ],
   "sectors": [
@@ -50,7 +50,7 @@ export const review20261207:CloseReview={
       "leaderSymbol": "003380",
       "leader": "하림지주 +13.69%",
       "companions": "HD현대 +12.94% · GS +12.62% · LG +7.58% · LS +7.03%",
-      "reason": "관련 보도: 코스피, 급등락 끝 0.34% 하락…반도체 약세 속 지주사 강세 [fn마감시황…",
+      "reason": "보도 요약: 지주사 강세는 최근 출범한 자본시장대전환위가 기업 지배구조 개선과 일반주주 보호를 주요 과제로 제시하면서 주주환원 확대와 저평가 해소 기대가 커진 영향으로 풀이된다.",
       "outlook": "LS 거래대금 상위 표본에서 6/8개 종목 상승. 섹터 전체 종목 전수·기관/외국인 수급·신고가와 재료 지속성은 추가 확인이 필요합니다.",
       "change": "직전 거래일 동일 구성종목·거래대금 비교 미확인. NEW는 당일 편집 선정의 잠정 분류이며 신규 추세 확정을 뜻하지 않습니다.",
       "sourceIds": [
@@ -92,7 +92,7 @@ export const review20261207:CloseReview={
       "leaderSymbol": "006360",
       "leader": "GS건설 +4.18%",
       "companions": "삼성물산 +3.29% · 삼성E&A +1.81%",
-      "reason": "보도 요약: GS건설이 서울 여의도 삼익·은하아파트 재건축사업과 사가정역 인근 도심복합사업을 잇달아 수주하며 올해 도시정비사업 누적 수주액 9조원에 육박했다",
+      "reason": "보도 요약: GS건설이 내년 실적 개선 기대에 주가 강세를 보이고 있다",
       "outlook": "LS 거래대금 상위 표본에서 3/3개 종목 상승. 섹터 전체 종목 전수·기관/외국인 수급·신고가와 재료 지속성은 추가 확인이 필요합니다.",
       "change": "직전 거래일 동일 구성종목·거래대금 비교 미확인. NEW는 당일 편집 선정의 잠정 분류이며 신규 추세 확정을 뜻하지 않습니다.",
       "sourceIds": [
