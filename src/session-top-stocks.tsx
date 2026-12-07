@@ -1,3 +1,4 @@
+import ObservationTime from './observation-time';
 import LeaderSectorCards from './leader-sector-cards';
 import {latestClosingSnapshot,closeStrongStocks} from './leader-card-model.mjs';
 import {classifyStocks} from './classification-sync.mjs';
@@ -21,8 +22,8 @@ export default function SessionTopStocks({snap,date=snap?.date||dayKey(),onStock
  const leaderTime=leaderSnapshot?.stockAsOf||leaderSnapshot?.asOf;
  const leaderLabel=leaderDay==='previous'?'전일 주도주':'당일 주도주';
  return <section className="session-leader-pair" aria-label="거래대금과 전일 주도주"><section className="panel v2-overview-stocks session-leader-panel"><div className="section-title"><h2>거래대금 TOP10</h2><div className="v2-segment" aria-label="거래 시간대">{(['pre','regular','after'] as Key[]).map(key=><button key={key} aria-pressed={selected===key} onClick={()=>setSelected(key)}>{labels[key]}</button>)}</div><button className="text-link" onClick={()=>onNavigate('stocks')}>전체 보기 →</button></div>
- <LeaderSectorCards rows={rows} changes={changes} onStock={onStock} empty={delayed?'시세 갱신이 지연되고 있습니다.':date===dayKey()?'현재 시간대 종목을 수집하고 있습니다.':'저장된 시간대 자료가 없습니다.'}/></section>
- <section className="panel session-strong-panel" aria-label="주도주"><div className="section-title"><h2>{leaderLabel}</h2>{leaderSnapshot&&<time>{leaderDay==='previous'?leaderSnapshot.date.slice(5).replace('-','/')+' 마감':new Date(leaderTime!).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false})+' 기준'}</time>}</div>
+ <ObservationTime at={observation?.asOf}/><LeaderSectorCards rows={rows} changes={changes} onStock={onStock} empty={delayed?'시세 갱신이 지연되고 있습니다.':date===dayKey()?'현재 시간대 종목을 수집하고 있습니다.':'저장된 시간대 자료가 없습니다.'}/></section>
+ <section className="panel session-strong-panel" aria-label="주도주"><div className="section-title"><h2>{leaderLabel}</h2><ObservationTime at={leaderTime}/></div>
  <div className="v2-segment leader-day-segment" aria-label="주도주 기준일">{(['previous','today'] as const).map(day=><button type="button" key={day} aria-pressed={leaderDay===day} onClick={()=>setLeaderDay(day)}>{day==='previous'?'전일 주도주':'당일 주도주'}</button>)}</div>
  <p className="close-strong-criteria">거래대금 2,000억 이상 · {leaderDay==='previous'?'종가':'현재'} 등락률 +4% 이상</p><LeaderSectorCards rows={strong} onStock={stock=>onStock({...stock,quoteDate:leaderSnapshot?.date,quoteAsOf:leaderTime} as Stock)} empty={leaderSnapshot?'조건에 맞는 종목이 없습니다.':leaderDay==='previous'?'이전 거래일 마감 자료를 기다리고 있습니다.':'당일 종목 시세를 수집하고 있습니다.'}/></section></section>;
 }

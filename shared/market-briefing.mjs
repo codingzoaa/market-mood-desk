@@ -41,3 +41,11 @@ export function parseBlsCalendar(text){
   events.push({id:'bls-'+topic[1]+'-'+date[2],title:topic[1],at:new Date(utc).toISOString(),category:'경제지표',sectors:topic[2],importance:'높음',source:'미국 BLS',sourceUrl:'https://www.bls.gov/schedule/news_release/bls.ics'});
  }return events;
 }
+
+// Retain the sampling cadence, but compare against an hour-old observation.
+export function hourlyBriefingChanges(history,current){
+ if(!current)return null;
+ const at=stamp(current.asOf),target=at-60*60000;
+ const previous=history.filter(p=>p?.date===current.date&&stamp(p.asOf)>0&&stamp(p.asOf)<=target&&at-stamp(p.asOf)<=65*60000).sort((a,b)=>stamp(b.asOf)-stamp(a.asOf))[0];
+ return previous?observationChanges(previous,current):null;
+}

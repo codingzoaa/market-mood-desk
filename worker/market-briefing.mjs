@@ -1,4 +1,4 @@
-import {briefingObservation,observationChanges,briefingDay,safeLink} from '../shared/market-briefing.mjs';
+import {briefingObservation,hourlyBriefingChanges,briefingDay,safeLink} from '../shared/market-briefing.mjs';
 const PREFIX='market-briefing:v1:',encoder=new TextEncoder();
 const read=async(env,key)=>{const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(key).first();return row?JSON.parse(row.payload):null;};
 const save=(env,key,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload WHERE COALESCE(json_extract(state.payload,\'$.updatedAt\'),\'\')<json_extract(excluded.payload,\'$.updatedAt\')').bind(key,JSON.stringify(value)).run();
@@ -8,11 +8,13 @@ export async function briefingSignature(secret,time,nonce,body){return [...new U
 export async function persistBriefingObservation(env,snapshot){
  const observation=briefingObservation(snapshot);if(!observation||briefingDay(observation.asOf)!==snapshot.date)return;
  const id=PREFIX+'observation:'+snapshot.date,old=await read(env,id);if(old&&Date.parse(old.current.asOf)>=Date.parse(observation.asOf))return;
- const current=observation,previous=old?.current||null;await save(env,id,{updatedAt:current.asOf,current,previous,changes:observationChanges(previous,current)});
+ const current=observation,previous=old?.current||null;
+ const history=[...new Map([...(old?.history||[]),old?.previous,previous,current].filter(p=>p?.date===current.date&&Number.isFinite(Date.parse(p.asOf))&&Date.parse(p.asOf)<=Date.parse(current.asOf)&&Date.parse(current.asOf)-Date.parse(p.asOf)<=90*60000).map(p=>[p.asOf,p])).values()].sort((a,b)=>Date.parse(a.asOf)-Date.parse(b.asOf)).slice(-100);
+ await save(env,id,{updatedAt:current.asOf,current,previous,history,comparisonMinutes:60,changes:hourlyBriefingChanges(history,current)});
 }
 export async function readMarketBriefing(env,date){
  const [news,observation]=await Promise.all([read(env,PREFIX+'news:'+date),read(env,PREFIX+'observation:'+date)]);
- return {schemaVersion:1,date,news:news?.news||[],stockHighlights:news?.stockHighlights||[],events:news?.events||[],newsUpdatedAt:news?.newsUpdatedAt||null,eventsUpdatedAt:news?.eventsUpdatedAt||null,sourceStatus:news?.sourceStatus||{news:'waiting',events:'waiting'},observation:observation?.current||null,changes:observation?.changes||null};
+ return {schemaVersion:1,date,news:news?.news||[],stockHighlights:news?.stockHighlights||[],events:news?.events||[],newsUpdatedAt:news?.newsUpdatedAt||null,eventsUpdatedAt:news?.eventsUpdatedAt||null,sourceStatus:news?.sourceStatus||{news:'waiting',events:'waiting'},observation:observation?.current||null,comparisonMinutes:60,changes:hourlyBriefingChanges(observation?.history||[],observation?.current)};
 }
 export async function handleMarketBriefing(request,env,now=new Date()){
  const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
