@@ -1,3 +1,4 @@
+import DailyInvestorPanel from './investor-daily';
 import StockNews from './stock-news';
 import SectorNewsCards from './sector-news-cards';
 import WorkspaceTools from './v2-tools';
@@ -120,7 +121,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
 
     </>}
     {view==='briefing'&&<MarketBriefing date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}
-    {view==='flows'&&<><InvestorPanel snap={panelSnap}/><section className="panel"><FlowChart details={panelSnap?.details}/></section></>}
+    {view==='flows'&&<DailyInvestorPanel date={selected}/>}
     {view==='events'&&<EventsWorkspace date={selected}/>}
     {view==='watchlist'&&<WatchlistWorkspace snapshots={active} date={selected} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>}
     {view==='account'&&<AccountWorkspace broker={routeInfo.path==='account/lossguard'?'lossguard':routeInfo.path==='account/toss'?'toss':undefined}/>}

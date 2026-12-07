@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/refresh-market-briefing.mjs','.github/workflows/market-briefing-refresh.yml','src/data/market-events.json','shared/briefing-selection.mjs','scripts/event-sources.mjs','scripts/calendar-spec.mjs','scripts/stock-highlights.mjs','shared/event-calendar.mjs']
+    paths: ['scripts/refresh-market-briefing.mjs','.github/workflows/market-briefing-refresh.yml','src/data/market-events.json','shared/briefing-selection.mjs','scripts/event-sources.mjs','scripts/calendar-spec.mjs','scripts/macro-values.mjs','scripts/stock-highlights.mjs','shared/event-calendar.mjs']
   workflow_run:
     workflows: ['Deploy LS Cloudflare Worker']
     types: [completed]

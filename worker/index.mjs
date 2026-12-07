@@ -1,3 +1,4 @@
+import {readDailyInvestor,collectDailyInvestor} from './investor-daily.mjs';
 import {autoClassifyPending,readAutoClassificationStatus,handleAutoClassification} from './auto-classification.mjs';
 import {collectSessionLeaders,readSessionLeaders} from './session-leaders.mjs';
 import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
@@ -116,7 +117,7 @@ export function closingPoints(rows,now=new Date()){
 export default {
  async fetch(request,env,ctx){
   if(new URL(request.url).pathname==='/internal/auto-classification')return handleAutoClassification(request,env);
-  if(new URL(request.url).pathname==='/internal/market-briefing')return handleMarketBriefing(request,env);
+  if(new URL(request.url).pathname==='/internal/market-briefing'){const result=await handleMarketBriefing(request,env);if(result.ok)ctx.waitUntil(collectDailyInvestor(env));return result;}
   if(new URL(request.url).pathname==='/internal/market-indicators')return handleMarketIndicators(request,env);
   if(new URL(request.url).pathname==='/internal/vwma-delivery')return handleVwmaRelay(request,env);
   if(new URL(request.url).pathname==='/internal/vwma-bootstrap')return handleVwmaBootstrap(request,env);
@@ -134,6 +135,7 @@ export default {
   if(path==='/api/session-leaders'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);return reply(await readSessionLeaders(env,date));}
   if(path==='/api/session-recovery-status'){const date=new URL(request.url).searchParams.get('date');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{date,status:'not_attempted'});}
   if(path==='/api/intraday-backfill-status'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('previous-intraday-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{checkedOn:date,status:'NOT_ATTEMPTED'});}
+  if(path==='/api/investor-daily'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readDailyInvestor(env,date));}catch{return reply({error:'DAILY_FLOW_UNAVAILABLE'},503);}}
   if(path==='/api/market-briefing'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketBriefing(env,date));}catch{return reply({error:'BRIEFING_UNAVAILABLE'},503);}}
   if(path==='/api/market-indicators'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketIndicators(env,date));}catch{return reply({error:'MARKET_FEED_UNAVAILABLE'},503);}}
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
@@ -232,6 +234,7 @@ export default {
  },
  scheduled(event,env,ctx){
   ctx.waitUntil(autoClassifyPending(env));
+  ctx.waitUntil(collectDailyInvestor(env));
   // The all-day classification tick only reuses the former 08–15 quote slots.
   // Existing briefing cron strings and market collectors retain their schedule.
   if(event.cron==='*/5 * * * *'){const clock=kst(new Date(event.scheduledTime||Date.now()));if(['Sat','Sun'].includes(clock.weekday)||clock.time<'0800'||clock.time>='1600')return;}

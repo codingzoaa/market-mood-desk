@@ -1,3 +1,4 @@
+import {collectMacroValues} from './macro-values.mjs';
 import {collectCalendarSpec} from './calendar-spec.mjs';
 import {collectStockHighlights} from './stock-highlights.mjs';
 import {collectBlsMonths,collectOfficialEvents} from './event-sources.mjs';
@@ -20,7 +21,8 @@ const spec=await collectCalendarSpec({now});for(const e of spec.events){const ca
 const retrievedAt=new Date().toISOString(),news=mergeSectorNews(rows).filter(marketNewsRelevant).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published));
 // Preserve early headlines across refreshes so an afternoon update cannot erase the morning brief.
 let prior;try{const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/api/market-briefing?date='+date,{signal:AbortSignal.timeout(12000)});if(r.ok)prior=await r.json();}catch{}
-if(prior?.events)events=mergeCalendarEvents(events,prior.events.filter(e=>e.category!=='종목'&&!(e.category==='공모'&&spec.status.ipo==='ready')&&!(e.id.startsWith('wise-earnings-')&&spec.status['wise-'+e.at.slice(0,7).replace('-','')]==='ready')&&keepFallback(e)&&!spec.events.some(n=>n.id===e.id)&&!official.events.some(n=>n.id===e.id)));
+if(prior?.events)events=mergeCalendarEvents(events,prior.events.filter(e=>!(e.source==='미국 BLS'&&blsMonths.status[e.at.slice(0,7)]==='ready')&&e.category!=='종목'&&!(e.category==='공모'&&spec.status.ipo==='ready')&&!(e.id.startsWith('wise-earnings-')&&spec.status['wise-'+e.at.slice(0,7).replace('-','')]==='ready')&&keepFallback(e)&&!spec.events.some(n=>n.id===e.id)&&!official.events.some(n=>n.id===e.id)));
+const macroValues=await collectMacroValues(events,{now:new Date()});events=macroValues.events;console.log('MACRO_VALUES '+macroValues.status);
 const morning=selectMorningHeadlines([...news,...(prior?.news||[])],date);
 const morningLinks=new Set(morning.map(n=>n.link));
 const merged=[...morning,...news.filter(n=>!morningLinks.has(n.link))].slice(0,80);if(sourceStatus.events!=='ready'&&events.some(e=>Date.parse(e.at)>=+now))sourceStatus.events='ready';
