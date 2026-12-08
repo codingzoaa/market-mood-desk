@@ -14,7 +14,7 @@ export async function persistBriefingObservation(env,snapshot){
 }
 export async function readMarketBriefing(env,date){
  const [news,observation]=await Promise.all([read(env,PREFIX+'news:'+date),read(env,PREFIX+'observation:'+date)]);
- return {schemaVersion:1,date,news:news?.news||[],stockHighlights:news?.stockHighlights||[],stockHighlightsUpdatedAt:news?.stockHighlightsUpdatedAt||null,events:news?.events||[],newsUpdatedAt:news?.newsUpdatedAt||null,eventsUpdatedAt:news?.eventsUpdatedAt||null,sourceStatus:news?.sourceStatus||{news:'waiting',events:'waiting'},observation:observation?.current||null,comparisonMinutes:30,changes:halfHourlyBriefingChanges(observation?.history||[],observation?.current)};
+ return {schemaVersion:1,highlightCapacity:3000,date,news:news?.news||[],stockHighlights:news?.stockHighlights||[],stockHighlightsUpdatedAt:news?.stockHighlightsUpdatedAt||null,events:news?.events||[],newsUpdatedAt:news?.newsUpdatedAt||null,eventsUpdatedAt:news?.eventsUpdatedAt||null,sourceStatus:news?.sourceStatus||{news:'waiting',events:'waiting'},observation:observation?.current||null,comparisonMinutes:30,changes:halfHourlyBriefingChanges(observation?.history||[],observation?.current)};
 }
 export async function handleMarketBriefing(request,env,now=new Date()){
  const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
