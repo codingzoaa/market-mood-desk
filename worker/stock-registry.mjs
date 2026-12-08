@@ -1,3 +1,4 @@
+import {shareClass} from '../shared/share-class.mjs';
 import {mergeAutoClassifications} from './auto-classification-model.mjs';
 import shared from '../src/data/stock-sector-overrides.json' with {type:'json'};
 import {applySharedSectorEdits} from '../src/shared-sector-edits.mjs';
@@ -64,7 +65,7 @@ export async function readStockRegistry(env){
  if(autoDocument){for(const entry of mergeAutoClassifications([...merged.values()],Array.isArray(autoDocument.entries)?autoDocument.entries:[]))if(!CURATED.has(entry.symbol))merged.set(entry.symbol,entry);}
  for(const entry of businessReviews){const prior=merged.get(entry.symbol);if(!CURATED.has(entry.symbol)&&(!prior||prior.market===entry.market&&identityName(prior.name)===identityName(entry.name)))merged.set(entry.symbol,{...prior,...entry});}
  const entries=applySharedSectorEdits([...merged.values()].filter(x=>!CURATED.has(x.symbol)),shared.entries).slice(0,5000);
- return {version:1,entries,sharedEdits:shared.entries,sharedHistory:shared.history||[],sharedRevisions:shared.revisions||{},updatedAt:[stored?.updatedAt,autoDocument?.checkedAt,official.checkedAt,...businessReviews.map(e=>e.verification.checkedAt),...shared.entries.map(e=>e.editedAt)].filter(Boolean).sort().at(-1)||null,verification:{method:official.method,checkedAt:official.checkedAt,checkedDate:official.checkedDate,sourceSha256:official.sourceSha256,sourceUrl:official.sourceUrl,...official.summary}};
+ return {version:1,entries:entries.map(row=>({...row,shareClass:shareClass(row.name)})),sharedEdits:shared.entries,sharedHistory:shared.history||[],sharedRevisions:shared.revisions||{},updatedAt:[stored?.updatedAt,autoDocument?.checkedAt,official.checkedAt,...businessReviews.map(e=>e.verification.checkedAt),...shared.entries.map(e=>e.editedAt)].filter(Boolean).sort().at(-1)||null,verification:{method:official.method,checkedAt:official.checkedAt,checkedDate:official.checkedDate,sourceSha256:official.sourceSha256,sourceUrl:official.sourceUrl,...official.summary}};
 }
 export async function syncStockRegistry(env,snapshot,request,wait){
  const registry=await readStockRegistry(env);

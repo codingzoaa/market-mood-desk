@@ -32,11 +32,11 @@ export async function autoClassifyPending(env,{now=new Date(),fetcher=fetch,read
  const issuers=parseKindCompanies(html,{minRows}),byCode=new Map(issuers.map(row=>[row.symbol,row])),batch=queue.slice(0,100),entries=new Map(saved.entries.map(row=>[row.symbol,row]));let classified=0;
  const verified=batch.map(stock=>verifyKindIdentity(stock,resolveListedIssuer(stock,byCode),checkedAt));
  const lsTargets=verified.filter(row=>row.verification.reason==='INDUSTRY_REQUIRES_REVIEW').sort((a,b)=>Date.parse(entries.get(a.symbol)?.lsAttemptAt||0)-Date.parse(entries.get(b.symbol)?.lsAttemptAt||0)||a.symbol.localeCompare(b.symbol)).slice(0,10);
- let lsThemes=new Map();try{lsThemes=await themeLookup(env,lsTargets);}catch{/* Official results remain intact; retry LS next slot. */}
+ let lsThemes=new Map(),lsError=null;try{lsThemes=await themeLookup(env,lsTargets);}catch(e){lsError=/^[A-Z0-9_]+$/.test(String(e?.code||e?.message))?String(e.code||e.message):'LS_THEME_UNAVAILABLE';}
  const lsTried=new Set(lsTargets.map(row=>row.symbol));
  for(const row of verified){const result=classifyLsThemes(row,lsThemes.get(row.symbol),checkedAt);if(result.verification.status==='verified')classified++;entries.set(row.symbol,{...result,...(entries.get(row.symbol)?.lsAttemptAt?{lsAttemptAt:entries.get(row.symbol).lsAttemptAt}:{}),...(lsTried.has(row.symbol)?{lsAttemptAt:checkedAt}:{}),lastAttemptAt:checkedAt,nextRetryAt:new Date(stamp+CLASSIFICATION_INTERVAL).toISOString()});}
  stage='STORE_CLASSIFICATIONS';
- await put(env,DATA,{version:1,checkedAt,entries:[...entries.values()].slice(-5000)});await put(env,STATUS,{...base,status:'ready',examined:batch.length,classified,pending:queue.length-classified,lsExamined:lsTargets.length,lsReceived:lsThemes.size,listingCount:issuers.length});return {status:'ready',examined:batch.length,classified};
+ await put(env,DATA,{version:1,checkedAt,entries:[...entries.values()].slice(-5000)});await put(env,STATUS,{...base,status:'ready',examined:batch.length,classified,pending:queue.length-classified,lsExamined:lsTargets.length,lsReceived:lsThemes.size,lsError,listingCount:issuers.length});return {status:'ready',examined:batch.length,classified};
  }catch(e){await put(env,STATUS,{slot,checkedAt,status:'delayed',stage,errorType:['TypeError','RangeError','Error','AbortError','TimeoutError'].includes(e?.name)?e.name:'Error',intervalSeconds:CLASSIFICATION_INTERVAL/1000,nextCheckAt:new Date((slot+1)*CLASSIFICATION_INTERVAL).toISOString(),error:/^[A-Z0-9_]+$/.test(String(e?.message))?e.message:'OFFICIAL_CLASSIFICATION_FAILED'});return {status:'delayed'};
  }finally{await env.DB.prepare('UPDATE state SET payload=? WHERE id=? AND payload=?').bind('0',LEASE,String(stamp+120000)).run();}
 }
