@@ -49,3 +49,16 @@ export function hourlyBriefingChanges(history,current){
  const previous=history.filter(p=>p?.date===current.date&&stamp(p.asOf)>0&&stamp(p.asOf)<=target&&at-stamp(p.asOf)<=65*60000).sort((a,b)=>stamp(b.asOf)-stamp(a.asOf))[0];
  return previous?observationChanges(previous,current):null;
 }
+
+
+// Fixed KST :00/:30 slots. Never borrow future or more than five-minute-old data.
+export function halfHourlyBriefingChanges(history,current){
+ if(!current)return null;
+ const end=Math.floor(stamp(current.asOf)/1800000)*1800000,start=end-1800000;
+ const samples=[...(history||[]),current].filter(p=>p?.date===current.date&&stamp(p.asOf)>0);
+ const pick=target=>samples.filter(p=>stamp(p.asOf)<=target&&target-stamp(p.asOf)<=300000).sort((a,b)=>stamp(b.asOf)-stamp(a.asOf))[0];
+ const before=pick(start),after=pick(end);
+ if(!before||!after||briefingDay(start)!==current.date)return null;
+ const result=observationChanges(before,after);
+ return result?{...result,from:new Date(start).toISOString(),to:new Date(end).toISOString(),minutes:30,observedFrom:before.asOf,observedTo:after.asOf}:null;
+}
