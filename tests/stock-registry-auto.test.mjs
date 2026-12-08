@@ -9,7 +9,7 @@ test('LS theme only maps uniquely to established curated taxonomy, ambiguous lea
  const name=STOCK_MAP.find(x=>x.themes.length>0).themes[0];
  const a=inferCuratedSector([name]);
  assert.ok(a.sector);
- assert.equal(inferCuratedSector(['확인되지 않은 테마']).sector,'분류 대기');
+ assert.equal(inferCuratedSector(['확인되지 않은 테마']).sector,'기타');
  assert.deepEqual(inferCuratedSector(['확인되지 않은 테마']).themes,[]);
 });
 test('top100 includes exactly top hundred and skips known codes, ETFs and repeats',()=>{
@@ -37,7 +37,7 @@ test('new top100 candidates are classified once and persisted independently of b
  const added=value.entries.filter(x=>x.symbol===quote.symbol);
  assert.equal(added.length,1);
  assert.equal(added[0].breadth,false);
- assert.equal(added[0].sector,'분류 대기');
+ assert.equal(added[0].sector,'기타');
  assert.equal(value.verification.method,'KRX_KIND_IDENTITY_INDUSTRY_V1');
  assert.equal(new Set(value.entries.map(x=>x.symbol)).size,value.entries.length);
  await syncStockRegistry(env,{date:'2026-11-06',stocks:[quote],etfs:[]},async()=>{throw Error('duplicate re-fetch');},async()=>{});

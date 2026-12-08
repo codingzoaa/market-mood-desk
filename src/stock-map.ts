@@ -1,3 +1,4 @@
+import {sectorLabel} from './sector-edits.mjs';
 import shared from './data/stock-sector-overrides.json';
 import {applySharedSectorEdits} from './shared-sector-edits.mjs';
 import raw from './data/stock-map.json';
@@ -116,9 +117,10 @@ export function combinedStockMap(discovered:StockMapEntry[]=[]):StockMapEntry[]{
   if(!x||!/^\d{6}$/.test(x.symbol)||byCode.has(x.symbol)||!['KOSPI','KOSDAQ'].includes(x.market)||!x.name||!x.sector||!x.subSector||!Array.isArray(x.themes))continue;
   byCode.set(x.symbol,{...x,themes:x.themes.filter(t=>typeof t==='string'&&!!t.trim()).slice(0,5),breadth:false});
  }
- return applySharedSectorEdits([...byCode.values()],shared.entries);
+ return applySharedSectorEdits([...byCode.values()],shared.entries).map(row=>({...row,sector:sectorLabel(row.sector),subSector:sectorLabel(row.subSector)}));
 }
 export function stockMapThemes<T extends {symbol:string;themes:string[]}>(stocks:T[],discovered:StockMapEntry[]=[]):T[]{
  const registry=new Map(combinedStockMap(discovered).map(x=>[x.symbol,x]));
  return stocks.map(stock=>({...stock,themes:[...(registry.get(stock.symbol)?.themes||[])]}));
 }
+

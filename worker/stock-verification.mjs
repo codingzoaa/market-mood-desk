@@ -4,7 +4,7 @@ import {businessTaxonomy,TAXONOMY_VERSION,ISSUER_ALIASES,SHARE_LINKS} from './st
 export const KIND_SOURCE='https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13';
 export const VERIFICATION_METHOD='KRX_KIND_IDENTITY_INDUSTRY_V1';
 const FUNDS=/^(?:1Q|KTOP|WOORI|KODEX|TIGER|ACE|KINDEX|RISE|KBSTAR|PLUS|ARIRANG|SOL|HANARO|KIWOOM|KOSEF|KOACT|TIMEFOLIO|TIME|WON|BNK|FOCUS|VITA|TREX|POWER|HK|ITF|MASTER|UNICORN|TRUSTON|마이티|에셋플러스|히어로즈|파워|마이다스)(?=\s|[0-9가-힣])/i;
-export const pendingSector=value=>typeof value!=='string'||!value.trim()||/분류\s*대기|검토|미분류/.test(value);
+export const pendingSector=value=>typeof value!=='string'||!value.trim()||value.trim()==='기타'||/분류\s*대기|검토|미분류/.test(value);
 export function sectorCandidate(x){return !!x&&/^\d{6}$/.test(x.symbol)&&['KOSPI','KOSDAQ'].includes(x.market)&&typeof x.name==='string'&&!!x.name.trim()&&x.name.length<=80&&x.instrumentType!=='ETF'&&x.instrumentType!=='ETN'&&!FUNDS.test(x.name.trim())&&!/(?:ETF|ETN|레버리지|인버스|기업인수목적|스팩|LEVERAGE(?:D)?|INVERSE)/i.test(x.name);}
 export const identityName=value=>String(value||'').normalize('NFKC').replace(/\(주\)|주식회사/g,'').replace(/\s+/g,'').toUpperCase();
 function unescapeHtml(text){return text.replace(/<[^>]*>/g,' ').replace(/&#x([0-9a-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16))).replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/\s+/g,' ').trim();}
@@ -34,7 +34,7 @@ export function resolveListedIssuer(stock,byIssuer){
 }
 export function verifyKindIdentity(stock,issuer,checkedAt){
  const verifiedDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(checkedAt));
- const reject=reason=>({symbol:stock.symbol,name:stock.name,market:stock.market,updatedAt:verifiedDay,sector:'분류 대기',subSector:'분류 대기',themes:[],breadth:false,reviewRequired:true,verification:{status:'pending',method:VERIFICATION_METHOD,reason,checkedAt,sourceUrl:KIND_SOURCE,...(issuer?{industry:issuer.industry,products:issuer.products}: {})}});
+ const reject=reason=>({symbol:stock.symbol,name:stock.name,market:stock.market,updatedAt:verifiedDay,sector:'기타',subSector:'기타',themes:[],breadth:false,reviewRequired:true,verification:{status:'pending',method:VERIFICATION_METHOD,reason,checkedAt,sourceUrl:KIND_SOURCE,...(issuer?{industry:issuer.industry,products:issuer.products}: {})}});
  if(!issuer)return reject('NO_OFFICIAL_ISSUER');
  const alias=ISSUER_ALIASES[stock.symbol],share=issuer.shareLink;
  const aliasMatch=alias&&alias.market===stock.market&&identityName(alias.quote)===identityName(stock.name)&&identityName(alias.issuer)===identityName(issuer.name);
@@ -44,3 +44,4 @@ export function verifyKindIdentity(stock,issuer,checkedAt){
  const {sector,subSector,themes,ruleId}=classification;
  return {symbol:stock.symbol,name:stock.name,market:stock.market,sector,subSector,themes,breadth:false,reviewRequired:false,source:'KRX KIND · 기존 섹터맵 체계로 사업·제품 분류',updatedAt:verifiedDay,verification:{status:'verified',method:VERIFICATION_METHOD,checkedAt,sourceUrl:KIND_SOURCE,issuerName:issuer.name,industry:issuer.industry,products:issuer.products,taxonomyVersion:TAXONOMY_VERSION,ruleId,...(classification.sourceUrl?{businessSourceUrl:classification.sourceUrl,businessReviewedAt:classification.businessReviewedAt}:{}),...(shareMatch?{shareSourceUrl:share.sourceUrl,issuerSymbol:issuer.symbol}:{}),...(aliasMatch?{identityAlias:true,...(alias.sourceUrl?{identitySourceUrl:alias.sourceUrl}:{})}:{})}};
 }
+

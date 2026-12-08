@@ -20,9 +20,9 @@ test('browser edits remain durable drafts and never replace the common classific
   await input('수정할 대분류','전력기기');await input('수정할 세부 섹터','전선·케이블');await input('수정할 투자 테마','전력망, 전선');
   await act(async()=>document.querySelector('[role=dialog] form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
   assert.equal(document.querySelector('[role=dialog]'),null);assert.equal(JSON.parse(localStorage.getItem(SECTOR_EDITS_KEY)).entries[0].subSector,'전선·케이블');
-  assert.match(editButton().closest('tr').textContent,/미분류.*세부 분류 검토/);assert.match(document.querySelector('.classification-history').textContent,/테스트종목 초안.*전력기기.*전선·케이블/);
+  assert.match(editButton().closest('tr').textContent,/기타.*세부 분류 검토/);assert.match(document.querySelector('.classification-history').textContent,/테스트종목 초안.*전력기기.*전선·케이블/);
   await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(StockSectorMap)));
-  assert.match(editButton().closest('tr').textContent,/미분류/);assert.match(document.querySelector('.classification-history').textContent,/전선·케이블/);await click(editButton());await click([...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='초안 삭제'));
-  assert.equal(JSON.parse(localStorage.getItem(SECTOR_EDITS_KEY)).entries.length,0);assert.match(editButton().closest('tr').textContent,/미분류.*세부 분류 검토/);
+  assert.match(editButton().closest('tr').textContent,/기타/);assert.match(document.querySelector('.classification-history').textContent,/전선·케이블/);await click(editButton());await click([...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='초안 삭제'));
+  assert.equal(JSON.parse(localStorage.getItem(SECTOR_EDITS_KEY)).entries.length,0);assert.match(editButton().closest('tr').textContent,/기타.*세부 분류 검토/);
  }finally{await act(async()=>root.unmount());}
 });

@@ -40,7 +40,7 @@ export function inferCuratedSector(tags){
  const clean=[...new Set(tags.filter(t=>typeof t==='string'&&t.trim()).map(t=>t.trim()))].slice(0,12);
  const matched=catalog.filter(x=>clean.some(t=>x.sector===t||x.subSector===t||x.themes.includes(t)));
  const sectors=[...new Set(matched.map(x=>x.sector))];
- if(sectors.length!==1)return {sector:'분류 대기',subSector:'분류 대기',themes:[]};
+ if(sectors.length!==1)return {sector:'기타',subSector:'기타',themes:[]};
  const sector=sectors[0],subSectors=[...new Set(matched.map(x=>x.subSector))];
  const themes=clean.filter(t=>matched.some(x=>x.themes.includes(t)));
  return {sector,subSector:subSectors.length===1?subSectors[0]:'세부 분류 검토',themes:themes.length?themes:clean.includes(sector)?[sector]:[]};
@@ -79,7 +79,7 @@ export async function syncStockRegistry(env,snapshot,request,wait){
    if(!Array.isArray(data?.t1532OutBlock))throw Error('LS_THEME_RESPONSE_INVALID');
    const tags=data.t1532OutBlock.map(x=>x.tmname).filter(x=>typeof x==='string'&&x.trim()&&x.length<=60);
    const classification=inferCuratedSector(tags),pending=pendingSector(classification.sector)||pendingSector(classification.subSector);
-   const entry={symbol:stock.symbol,name:stock.name,market:stock.market,...classification,breadth:false,updatedAt:snapshot.date,source:'LS t1532 · 섹터맵 규칙',reviewRequired:pending,lastAttemptAt:new Date(now).toISOString(),...(pending?{nextRetryAt:new Date(now+300000).toISOString()}: {})};
+   const entry={symbol:stock.symbol,name:stock.name,market:stock.market,...classification,breadth:false,updatedAt:snapshot.date,source:'LS t1532 · 섹터맵 규칙',reviewRequired:pending,lastAttemptAt:new Date(now).toISOString(),...(pending?{nextRetryAt:new Date(now+1800000).toISOString()}: {})};
    const index=registry.entries.findIndex(x=>x.symbol===stock.symbol);if(index<0){registry.entries.push(entry);added++;}else{registry.entries[index]=entry;updated++;}
   }catch{if(++failures>=3)break;}
  }
@@ -91,3 +91,4 @@ export async function syncStockRegistry(env,snapshot,request,wait){
  }
  return {added,updated};
 }
+

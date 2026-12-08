@@ -1,5 +1,5 @@
 export const SECTOR_EDITS_KEY='market-note:sector-edits:v1';
-export const pendingClassification=v=>!v||/미분류|검토|분류\s*대기/.test(v);
+export const pendingClassification=v=>!v||String(v).trim()==='기타'||/미분류|검토|분류\s*대기/.test(v);
 const text=(v,label,max=60)=>{if(typeof v!=='string'||!v.trim()||v.trim().length>max)throw Error(label+'을(를) 1~'+max+'자로 입력하세요.');return v.trim();};
 export function normalizeSectorEdit(raw){
  if(!raw||!/^\d{6}$/.test(raw.symbol)||!['KOSPI','KOSDAQ'].includes(raw.market))throw Error('종목 정보가 올바르지 않습니다.');
@@ -20,3 +20,6 @@ export function applySectorEdits(registry,edits){
   return {...row,sector:e.sector,subSector:e.subSector,themes:[...e.themes],manualEditedAt:e.editedAt,reviewRequired:pendingClassification(e.sector)||pendingClassification(e.subSector),verification:undefined};
  });
 }
+
+
+export const sectorLabel=value=>!value||/^(?:분류\s*대기|미분류|분류 확인 중)$/.test(value.trim())?'기타':value;

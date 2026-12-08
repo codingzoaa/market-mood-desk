@@ -1,5 +1,5 @@
 import {sectorCandidate,pendingSector,identityName,VERIFICATION_METHOD} from './stock-verification.mjs';
-export const CLASSIFICATION_INTERVAL=300000;
+export const CLASSIFICATION_INTERVAL=1800000;
 export function mergeAutoClassifications(entries,automatic){
  const map=new Map(entries.map(row=>[row.symbol,row]));
  for(const row of automatic){const old=map.get(row.symbol);if(!sectorCandidate(row)||row.verification?.method!==VERIFICATION_METHOD||row.verification.status!=='verified'||row.reviewRequired||pendingSector(row.sector)||pendingSector(row.subSector)||!Number.isFinite(Date.parse(row.verification.checkedAt)))continue;
@@ -12,3 +12,4 @@ export function classificationQueue(registry,quotes,attempts=[],curated=[]){
  const tried=new Map(attempts.map(row=>[row.symbol,Date.parse(row.lastAttemptAt||'')||0]));
  return [...pool.values()].sort((a,b)=>(tried.get(a.symbol)||0)-(tried.get(b.symbol)||0)||(b.turnoverKRW||0)-(a.turnoverKRW||0)||a.symbol.localeCompare(b.symbol));
 }
+

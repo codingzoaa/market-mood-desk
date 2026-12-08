@@ -83,7 +83,7 @@ function StockSectorMapContent({classification}:{classification:StockClassificat
     <button className={mode==='stocks'?'active':''} aria-pressed={mode==='stocks'} onClick={()=>setMode('stocks')}><ListFilter size={13}/>종목별 보기</button>
     <button className={mode==='sectors'?'active':''} aria-pressed={mode==='sectors'} onClick={()=>setMode('sectors')}><Layers3 size={13}/>섹터별 보기</button>
    </div>
-   <label className="sector-pending-toggle"><input type="checkbox" checked={onlyPending} onChange={e=>{setOnlyPending(e.target.checked);setSector('ALL');setSubSector('ALL');}}/>미분류·세부 검토만 보기 ({pending})</label>
+   <label className="sector-pending-toggle"><input type="checkbox" checked={onlyPending} onChange={e=>{setOnlyPending(e.target.checked);setSector('ALL');setSubSector('ALL');}}/>기타·세부 검토만 보기 ({pending})</label>
    <div className="sector-map-filter-row">
     <div className="search"><Search size={16}/><input aria-label="섹터맵 검색" placeholder="종목명 · 코드 · 섹터 · 테마 검색" value={query} onChange={e=>{setQuery(e.target.value);setClosedSectors(new Set());setClosedSubs(new Set());}}/></div>
     <select aria-label="대분류 선택" value={sector} onChange={e=>resetSub(e.target.value)}><option value="ALL">전체 대분류</option>{sectors.map(x=><option key={x} value={x}>{x}</option>)}</select>
@@ -97,7 +97,7 @@ function StockSectorMapContent({classification}:{classification:StockClassificat
     <td data-label="종목"><div className="sector-stock-name"><strong>{item.name}</strong>{item.manualEditedAt&&<span className="manual-sector-badge">직접 수정</span>}<small>{item.symbol} · {item.market}</small></div></td>
     <td data-label="대분류"><a className="sector-chip" href={sectorNoteHref(item.sector)} title={item.sector+' 자료 상세 보기'}>{item.sector}</a>{item.verification?.status==='verified'&&item.verification?.method!=='COMPANY_BUSINESS_REVIEW_V1'&&<small style={{display:'block',marginTop:4,fontSize:9}}><a title={`공식 업종: ${item.verification.industry||'확인'} · 사업·제품 기반 분류`} href="https://kind.krx.co.kr/corpgeneral/corpList.do?method=loadInitPage" target="_blank" rel="noopener noreferrer">분류 근거</a></small>}{businessSource(item.verification?.businessSourceUrl)&&<small style={{display:'block',marginTop:4,fontSize:9}}><a href={businessSource(item.verification?.businessSourceUrl)!} target="_blank" rel="noopener noreferrer" title={item.verification?.businessReviewedAt?`사업 확인 ${item.verification.businessReviewedAt}`:undefined}>기업 사업소개</a></small>}{item.reviewRequired&&<small style={{display:'block',marginTop:4,fontSize:9}}>분류 검토 대기</small>}</td>
     <td data-label="세부섹터"><strong className="sector-subsector">{item.subSector}</strong></td>
-    <td data-label="투자 테마"><div className="theme-tags">{item.themes.length?item.themes.map(t=><span key={t}>{t}</span>):<span>미분류</span>}</div></td><td data-label="수정"><button className="sector-edit-button" aria-label={item.name+' 분류 수정'} onClick={()=>setEditing(item)}>수정</button></td>
+    <td data-label="투자 테마"><div className="theme-tags">{item.themes.length?item.themes.map(t=><span key={t}>{t}</span>):<span>기타</span>}</div></td><td data-label="수정"><button className="sector-edit-button" aria-label={item.name+' 분류 수정'} onClick={()=>setEditing(item)}>수정</button></td>
    </tr>)}</tbody></table></div>
    {!filtered.length&&<p className="sector-map-empty">조건에 맞는 종목이 없습니다.</p>}
   </div>:<div className="sector-group-list">
@@ -116,4 +116,5 @@ function StockSectorMapContent({classification}:{classification:StockClassificat
  {editing&&<SectorEditDialog key={editing.symbol} item={editing} sectors={sectors} subSectors={uniq(registry.map(x=>x.subSector))} canReset={local.edits.some(e=>e.symbol===editing.symbol)} onSave={local.save} onReset={()=>local.reset(editing.symbol)} onClose={()=>setEditing(null)}/>}
  </section>;
 }
+
 
