@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {halfHourlyBriefingChanges,hourlyBriefingChanges,briefingStocks,briefingSectors,briefingObservation,observationChanges,groupBriefingNews,upcomingEvents,closingCandidates,parseBlsCalendar} from '../shared/market-briefing.mjs';
+import {intradayBriefingCandidates,closingHighCandidates,halfHourlyBriefingChanges,hourlyBriefingChanges,briefingStocks,briefingSectors,briefingObservation,observationChanges,groupBriefingNews,upcomingEvents,closingCandidates,parseBlsCalendar} from '../shared/market-briefing.mjs';
 import {briefingSignature,handleMarketBriefing,persistBriefingObservation,readMarketBriefing} from '../worker/market-briefing.mjs';
 const stock=(symbol,name,changePct,turnoverKRW,sector='반도체')=>({symbol,name,changePct,turnoverKRW,sector,market:'KOSPI',themes:[sector],price:10000});
 const snap={date:'2026-12-03',asOf:'2026-12-03T09:00:00+09:00',stocks:[stock('005930','삼성전자',5,3000e8),stock('000660','SK하이닉스',-2,2000e8),stock('111111','예시로봇',6,1500e8,'로봇'),stock('069500','KODEX 200',8,5000e8)]};
@@ -28,4 +28,23 @@ test('half-hour slots stay on :00/:30 until the next boundary and reject missing
  assert.equal(halfHourlyBriefingChanges([at('10:24'),at('10:55')],at('11:26')),null);
  assert.equal(halfHourlyBriefingChanges([at('10:31'),at('11:00')],at('11:26')),null);
  assert.equal(halfHourlyBriefingChanges([{...at('10:30'),date:'2026-12-02'},at('11:00')],at('11:26')),null);
+});
+
+test('intraday screens include boundary values and all qualifying stocks without a top-ten cap',()=>{
+ const stocks=Array.from({length:12},(_,i)=>stock(String(i).padStart(6,'0'),'일반종목'+i,4,1500e8));
+ const rows=intradayBriefingCandidates({...snap,stocks:[...stocks,stock('999991','미달대금',5,1499e8),stock('999992','미달등락',3.99,9000e8)]});
+ assert.equal(rows.length,12);assert.ok(rows.every(s=>s.turnoverKRW>=1500e8&&s.changePct>=4));
+});
+test('closing high screen uses the 100 eok boundary, a same-day verified high and allows a negative close',()=>{
+ const stocks=[stock('000001','하락신고가',-2,100e8),stock('000002','역사신고가',1,101e8),stock('000003','미달대금',9,99e8),stock('000004','전일신고가',9,200e8),stock('000005','상한가만',30,200e8)];
+ const highlights=stocks.map(s=>({symbol:s.symbol,date:s.symbol==='000004'?'2026-12-02':snap.date,is52WeekHigh:s.symbol!=='000005',isAllTimeHigh:s.symbol==='000002',isLimitUp:true,sourceUrl:'https://stock.naver.com/'+s.symbol}));
+ const rows=closingHighCandidates({...snap,stocks},highlights);assert.deepEqual(new Set(rows.map(s=>s.symbol)),new Set(['000001','000002']));assert.equal(rows.find(s=>s.symbol==='000002').isAllTimeHigh,true);assert.equal(closingHighCandidates({...snap,stocks},[]).length,0);
+});
+test('signed high-only refresh preserves news, calendar and their verification status',async()=>{
+ const now=new Date('2026-12-03T16:00:00+09:00'),DB=database(),env={DB,TELEGRAM_BOT_TOKEN:'test-key'},id='market-briefing:v1:news:'+snap.date;
+ DB.rows.set(id,{updatedAt:'2026-12-03T06:00:00Z',news:[{headline:'기존 뉴스'}],events:[{title:'기존 일정'}],sourceStatus:{news:'ready',events:'ready'}});
+ const row={symbol:'005930',date:snap.date,price:50000,is52WeekHigh:true,isAllTimeHigh:false,isLimitUp:false,sourceUrl:'https://stock.naver.com/005930'};
+ const body=JSON.stringify({schemaVersion:1,kind:'stock-highlights',date:snap.date,retrievedAt:now.toISOString(),stockHighlights:Array.from({length:101},(_,i)=>({...row,symbol:String(i).padStart(6,'0')})),news:[],events:[]}),time=String(+now),nonce=crypto.randomUUID();
+ const r=await handleMarketBriefing(new Request('https://worker.test/internal/market-briefing',{method:'POST',headers:{'X-Market-Time':time,'X-Market-Nonce':nonce,'X-Market-Signature':await briefingSignature(env.TELEGRAM_BOT_TOKEN,time,nonce,body)},body}),env,now);assert.equal(r.status,200);
+ const report=await readMarketBriefing(env,snap.date);assert.equal(report.stockHighlights.length,101);assert.equal(report.news[0].headline,'기존 뉴스');assert.equal(report.events[0].title,'기존 일정');assert.equal(report.sourceStatus.news,'ready');assert.equal(report.stockHighlightsUpdatedAt,now.toISOString());
 });

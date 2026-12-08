@@ -14,7 +14,7 @@ export async function persistBriefingObservation(env,snapshot){
 }
 export async function readMarketBriefing(env,date){
  const [news,observation]=await Promise.all([read(env,PREFIX+'news:'+date),read(env,PREFIX+'observation:'+date)]);
- return {schemaVersion:1,date,news:news?.news||[],stockHighlights:news?.stockHighlights||[],events:news?.events||[],newsUpdatedAt:news?.newsUpdatedAt||null,eventsUpdatedAt:news?.eventsUpdatedAt||null,sourceStatus:news?.sourceStatus||{news:'waiting',events:'waiting'},observation:observation?.current||null,comparisonMinutes:30,changes:halfHourlyBriefingChanges(observation?.history||[],observation?.current)};
+ return {schemaVersion:1,date,news:news?.news||[],stockHighlights:news?.stockHighlights||[],stockHighlightsUpdatedAt:news?.stockHighlightsUpdatedAt||null,events:news?.events||[],newsUpdatedAt:news?.newsUpdatedAt||null,eventsUpdatedAt:news?.eventsUpdatedAt||null,sourceStatus:news?.sourceStatus||{news:'waiting',events:'waiting'},observation:observation?.current||null,comparisonMinutes:30,changes:halfHourlyBriefingChanges(observation?.history||[],observation?.current)};
 }
 export async function handleMarketBriefing(request,env,now=new Date()){
  const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
@@ -27,14 +27,20 @@ export async function handleMarketBriefing(request,env,now=new Date()){
  const today=briefingDay(now),at=Date.parse(data.retrievedAt);
  if(data.schemaVersion!==1||data.date!==today||!Number.isFinite(at)||at>+now+120000||+now-at>1800000||!Array.isArray(data.news)||data.news.length>80||!Array.isArray(data.events)||data.events.length>300)return reply({error:'INPUT'},400);
  if(data.news.some(n=>!n||typeof n.headline!=='string'||n.headline.length>240||!safeLink(n.link)||!Number.isFinite(Date.parse(n.published))||Date.parse(n.published)>at+60000||at-Date.parse(n.published)>4*86400000||typeof n.source!=='string'||n.source.length>80)||data.events.some(e=>!e||typeof e.title!=='string'||e.title.length>150||!safeLink(e.sourceUrl)||!Number.isFinite(Date.parse(e.at))))return reply({error:'INPUT'},400);
- if(data.stockHighlights!==undefined&&(!Array.isArray(data.stockHighlights)||data.stockHighlights.length>100||data.stockHighlights.some(x=>!x||!/^\d{6}$/.test(x.symbol)||x.date!==today||!Number.isFinite(x.price)||x.price<=0||!['isLimitUp','is52WeekHigh','isAllTimeHigh'].every(k=>typeof x[k]==='boolean')||!safeLink(x.sourceUrl))))return reply({error:'HIGHLIGHT_INPUT'},400);
+ if(data.stockHighlights!==undefined&&(!Array.isArray(data.stockHighlights)||data.stockHighlights.length>3000||data.stockHighlights.some(x=>!x||!/^\d{6}$/.test(x.symbol)||x.date!==today||!Number.isFinite(x.price)||x.price<=0||!['isLimitUp','is52WeekHigh','isAllTimeHigh'].every(k=>typeof x[k]==='boolean')||!safeLink(x.sourceUrl))))return reply({error:'HIGHLIGHT_INPUT'},400);
  if(data.events.some(e=>(e.companies!==undefined&&(!Array.isArray(e.companies)||e.companies.length>3000||e.companies.some(c=>!c||!/^\d{6}$/.test(c.symbol)||typeof c.name!=='string'||c.name.length>80||(c.marketCapKRW!==null&&(!Number.isFinite(c.marketCapKRW)||c.marketCapKRW<0||c.marketCapKRW>1e17)))))||(e.ipo!==undefined&&(!e.ipo||typeof e.ipo.name!=='string'||e.ipo.name.length>80||['priceLow','priceHigh','finalPrice','floatRatio'].some(k=>e.ipo[k]!==null&&(!Number.isFinite(e.ipo[k])||e.ipo[k]<0))||(e.ipo.floatRatio!==null&&e.ipo.floatRatio>100)))))return reply({error:'EVENT_DETAIL_INPUT'},400);
  const lease=await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(PREFIX+'nonce:'+nonce,JSON.stringify({at:now.toISOString()})).run();if(!lease.meta?.changes)return reply({error:'REPLAY'},409);
  const id=PREFIX+'news:'+today,old=await read(env,id);if(old&&Date.parse(old.updatedAt)>=at)return reply({status:'already-newer'});
+ if(data.kind==='stock-highlights'){
+  if(!Array.isArray(data.stockHighlights)||!data.stockHighlights.length)return reply({error:'HIGHLIGHTS_EMPTY'},400);
+  await save(env,id,{...(old||{}),updatedAt:data.retrievedAt,stockHighlights:data.stockHighlights,stockHighlightsUpdatedAt:data.retrievedAt});
+  return reply({date:today,status:'stored',highlights:data.stockHighlights.length,telegramSent:false});
+ }
  const newsOk=data.sourceStatus?.news==='ready',eventsOk=data.sourceStatus?.events==='ready';
  const news=newsOk?data.news.map(n=>({headline:n.headline,published:n.published,link:safeLink(n.link),source:n.source,provider:'네이버 뉴스'})):old?.news||[];
  const events=eventsOk?data.events.map(e=>({id:String(e.id||e.title).slice(0,200),title:e.title,at:e.at,dateOnly:e.dateOnly===true,category:String(e.category||'일정').slice(0,30),sectors:String(e.sectors||'시장 전체').slice(0,80),importance:['높음','보통'].includes(e.importance)?e.importance:'보통',source:String(e.source||'공식 일정').slice(0,80),sourceUrl:safeLink(e.sourceUrl),...(Array.isArray(e.companies)?{companies:e.companies,marketCapAsOf:typeof e.marketCapAsOf==='string'?e.marketCapAsOf:null}:{}),...(e.ipo?{ipo:e.ipo}:{}),...(Array.isArray(e.metrics)?{metrics:e.metrics.slice(0,10)}:{}),...(Array.isArray(e.relatedStocks)?{relatedStocks:e.relatedStocks.filter(s=>s&&/^\d{6}$/.test(s.symbol)&&typeof s.name==='string'&&typeof s.reason==='string'&&safeLink(s.sourceUrl)).slice(0,12)}:{})})):old?.events||[];
- const value={updatedAt:data.retrievedAt,newsUpdatedAt:newsOk?data.retrievedAt:old?.newsUpdatedAt||null,eventsUpdatedAt:eventsOk?data.retrievedAt:old?.eventsUpdatedAt||null,news,events,stockHighlights:Array.isArray(data.stockHighlights)&&data.stockHighlights.length?data.stockHighlights:old?.stockHighlights||[],sourceStatus:{news:newsOk?'ready':'delayed',events:eventsOk?'ready':'delayed'}};
+ const value={updatedAt:data.retrievedAt,newsUpdatedAt:newsOk?data.retrievedAt:old?.newsUpdatedAt||null,eventsUpdatedAt:eventsOk?data.retrievedAt:old?.eventsUpdatedAt||null,news,events,stockHighlightsUpdatedAt:Array.isArray(data.stockHighlights)&&data.stockHighlights.length?data.retrievedAt:old?.stockHighlightsUpdatedAt||null,stockHighlights:Array.isArray(data.stockHighlights)&&data.stockHighlights.length?data.stockHighlights:old?.stockHighlights||[],sourceStatus:{news:newsOk?'ready':'delayed',events:eventsOk?'ready':'delayed'}};
  await save(env,id,value);return reply({date:today,status:'stored',news:news.length,events:events.length,telegramSent:false});
 }
+
 

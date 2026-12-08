@@ -1,3 +1,4 @@
+import {briefingStocks} from '../shared/market-briefing.mjs';
 const num=v=>{const n=Number(String(v??'').replaceAll(',',''));return Number.isFinite(n)&&n>0?n:null;};
 export function highlightFromSources(symbol,basic,integration,xml,date){
  if(basic.itemCode!==symbol||integration.itemCode!==symbol||String(basic.localTradedAt).slice(0,10)!==date)return null;
@@ -11,7 +12,9 @@ export function highlightFromSources(symbol,basic,integration,xml,date){
 export async function collectStockHighlights(date,{fetchImpl=fetch}={}){
  async function get(url,json=true){const r=await fetchImpl(url,{signal:AbortSignal.timeout(12000),headers:{'User-Agent':'MarketNote read-only collector'}});if(!r.ok)throw Error('HIGHLIGHT_HTTP');return json?r.json():new TextDecoder('euc-kr').decode(await r.arrayBuffer());}
  const dashboard=await get('https://market-note-ls-api.kby0991.workers.dev/api/dashboard?date='+date);const snap=dashboard.snapshots?.find(s=>s.date===date);if(!snap)return [];
- const targets=[...snap.stocks].filter(s=>s.changePct>0&&/^\d{6}$/.test(s.symbol)).sort((a,b)=>b.changePct-a.changePct||b.turnoverKRW-a.turnoverKRW).slice(0,100),result=[];
+ const eligible=briefingStocks(snap),badgeTargets=eligible.filter(s=>s.changePct>0).sort((a,b)=>b.changePct-a.changePct||b.turnoverKRW-a.turnoverKRW).slice(0,100);
+ const targets=[...new Map([...eligible.filter(s=>s.turnoverKRW>=100e8),...badgeTargets].map(s=>[s.symbol,s])).values()],result=[];
  for(let i=0;i<targets.length;i+=4)await Promise.allSettled(targets.slice(i,i+4).map(async s=>{const symbol=s.symbol;try{const [basic,integration,xml]=await Promise.all([get('https://m.stock.naver.com/api/stock/'+symbol+'/basic'),get('https://m.stock.naver.com/api/stock/'+symbol+'/integration'),get('https://fchart.stock.naver.com/sise.nhn?symbol='+symbol+'&timeframe=month&count=1000&requestType=0',false).catch(()=>'')]);const row=highlightFromSources(symbol,basic,integration,xml,date);if(row)result.push(row);}catch{/* No unverified high or price-limit labels. */}}));
  return result;
 }
+
