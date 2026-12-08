@@ -1,3 +1,4 @@
+import {automaticVwmaAllowed} from './vwma-notification-policy.mjs';
 import {vwmaStockLabel as name} from '../shared/vwma-format.mjs';
 import {kst} from './ls.mjs';
 import {classify,FRAMES,readVwmaScanner,matchesVwmaFrames,SERIES_POLICY} from './vwma-scanner.mjs';
@@ -48,6 +49,7 @@ export function buildVwmaDigest(data,previous,events,now=new Date(),{observedAt=
 }
 export async function deliverVwmaDigest(env,{now=new Date(),fetcher=fetch}={}){
  const slot=digestSlot(now);if(!slot)return {status:'outside-schedule'};
+ if(!automaticVwmaAllowed(env,slot.time))return {status:'hourly-disabled'};
  if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_CHAT_ID)return {status:'configuration-required'};
  const id=ROOT+slot.id;let report=await read(env,id);
  if(report)return {status:report.status,duplicate:true};

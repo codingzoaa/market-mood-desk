@@ -1,3 +1,4 @@
+import {hourlyVwmaEnabled} from './vwma-notification-policy.mjs';
 import {readDailyInvestor,collectDailyInvestor,handleCollectDailyInvestor} from './investor-daily.mjs';
 import {autoClassifyPending,readAutoClassificationStatus,handleAutoClassification} from './auto-classification.mjs';
 import {collectSessionLeaders,readSessionLeaders} from './session-leaders.mjs';
@@ -140,7 +141,7 @@ export default {
   if(path==='/api/market-briefing'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketBriefing(env,date));}catch{return reply({error:'BRIEFING_UNAVAILABLE'},503);}}
   if(path==='/api/market-indicators'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketIndicators(env,date));}catch{return reply({error:'MARKET_FEED_UNAVAILABLE'},503);}}
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
-  if(path==='/api/vwma-scanner'){try{return reply({...await readVwmaScanner(env),alerts:await readVwmaAlertStatus(env)});}catch{return reply({error:'SCANNER_STORAGE_UNAVAILABLE'},503);}}
+  if(path==='/api/vwma-scanner'){try{return reply({...await readVwmaScanner(env),notificationPolicy:{hourlyEnabled:hourlyVwmaEnabled(env),finalReportEnabled:true},alerts:await readVwmaAlertStatus(env)});}catch{return reply({error:'SCANNER_STORAGE_UNAVAILABLE'},503);}}
   if(path==='/health')return reply({service:'market-note-ls',status:READY(env)?'configured':'setup_required'});
   if(path==='/api/sector-stock-news'){const date=new URL(request.url).searchParams.get('date'),id=new URL(request.url).searchParams.get('id');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||(id&&!/^[a-zA-Z0-9]{24}$/.test(id)))return reply({error:'INVALID_NEWS_QUERY'},400);try{return reply(await readStockNews(env,date,id));}catch{return reply({error:'NEWS_STORAGE_UNAVAILABLE'},503);}}
   if(!['/api/drawdown','/api/stock-search','/api/breadth-close','/api/put-kospi-daily','/api/stock-map','/api/dashboard','/api/sector-stock-news','/api/status','/api/market-details','/api/correlation','/api/sector-etfs','/api/etf-holdings','/api/pension-kospi-daily','/api/telegram-delivery-status','/api/investor-flow-venues'].includes(path))return reply({error:'NOT_FOUND'},404);

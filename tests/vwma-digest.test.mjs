@@ -5,7 +5,7 @@ import {deliverVwmaAlerts} from '../worker/vwma-alerts.mjs';
 const date='2026-11-30',at=time=>new Date(date+'T'+time+':00+09:00');
 const row=(symbol,bits,time='09:55',name='테스트주')=>({symbol,name,checkedAt:at(time).toISOString(),frames:Object.fromEntries(['15','60','240','D'].map((f,i)=>[f,{gap:bits[i]==='1'?1:-1,vwma:100,barAt:at(time).toISOString()}]))});
 const data=rows=>({date,status:'collecting',rows});
-function fixture(rows){const db=new SQLiteD1();db.sqlite.exec('CREATE TABLE state(id TEXT PRIMARY KEY,payload TEXT)');db.sqlite.prepare('INSERT INTO state VALUES(?,?)').run('vwma-scanner:v7',JSON.stringify(data(rows)));return {db,env:{DB:db,TELEGRAM_BOT_TOKEN:'synthetic-secret',TELEGRAM_CHAT_ID:'synthetic-chat'}};}
+function fixture(rows){const db=new SQLiteD1();db.sqlite.exec('CREATE TABLE state(id TEXT PRIMARY KEY,payload TEXT)');db.sqlite.prepare('INSERT INTO state VALUES(?,?)').run('vwma-scanner:v7',JSON.stringify(data(rows)));return {db,env:{DB:db,VWMA_HOURLY_TELEGRAM_ENABLED:'true',TELEGRAM_BOT_TOKEN:'synthetic-secret',TELEGRAM_CHAT_ID:'synthetic-chat'}};}
 test('hourly schedule has twelve weekday hourly slots from 09:00 through 20:00',()=>{
  let count=0;for(let m=0;m<1440;m++){const time=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');if(digestSlot(at(time)))count++;}
  assert.equal(count,12);for(const t of ['09:00','10:00','15:00'])assert.ok(digestSlot(at(t)));

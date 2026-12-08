@@ -1,8 +1,8 @@
-name: Deliver hourly VWMA Telegram reports
+name: Deliver closing VWMA Telegram report
 on:
   schedule:
-    # Poll the durable hourly queue. This also catches delayed scheduled runs.
-    - cron: '*/5 0-11 * * MON-FRI'
+    # Only poll the 20:00 KST closing report; daytime hourly delivery is disabled.
+    - cron: '*/5 11 * * MON-FRI'
   push:
     branches: [main]
     paths: ['.github/vwma-delivery-request.json']
