@@ -1,3 +1,4 @@
+import {shareClass} from '../shared/share-class.mjs';
 import {marketSession,sessionRecoveryAllowed,minutes,timeOf} from '../shared/market-session.mjs';
 const BASE = 'https://openapi.ls-sec.co.kr:8080';
 const ROUTES = { t1662:'/stock/program', t2424:'/futureoption/market-data', t8436:'/stock/etc', t8407:'/stock/market-data', t1617:'/stock/investor', t1665:'/stock/chart', t1904:'/stock/etf', t8429:'/indtp/chart', t1463:'/stock/high-item', t1511:'/indtp/market-data', t1532:'/stock/sector', t8410:'/stock/chart', t8412:'/stock/chart', t8451:'/stock/chart', t8452:'/stock/chart', t8409:'/indtp/chart', t1602:'/stock/investor', t1601:'/stock/investor' };
@@ -44,7 +45,7 @@ export function number(value,min=-1e15,max=1e15){
 export function signed(value,sign){const n=number(value,-100,10000);if(['4','5'].includes(String(sign)))return -Math.abs(n);if(['1','2'].includes(String(sign)))return Math.abs(n);return n;}
 export function normalizeStock(row,market,themes=[]){
  if(!/^\d{6}$/.test(row.shcode)||typeof row.hname!=='string'||!row.hname.trim()||row.hname.length>80)throw new LSFailure('LS_RESPONSE_INVALID');
- return {symbol:row.shcode,name:row.hname.trim(),market,themes:themes.slice(0,5),price:number(row.price,0,1e9),changePct:signed(row.diff,row.sign),turnoverKRW:number(row.value,0,1e9)*1000000};
+ return {symbol:row.shcode,name:row.hname.trim(),market,shareClass:shareClass(row.hname),themes:themes.slice(0,5),price:number(row.price,0,1e9),changePct:signed(row.diff,row.sign),turnoverKRW:number(row.value,0,1e9)*1000000};
 }
 export function kst(now=new Date()){return {date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now),time:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(now).replace(':',''),weekday:new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',weekday:'short'}).format(now)};}
 export function collectWindow(now=new Date()){const k=kst(now);return !['Sat','Sun'].includes(k.weekday)&&k.time>=marketSession(k.date).open&&k.time<=marketSession(k.date).collectEnd;}
@@ -71,5 +72,6 @@ export function collectionFetch(fetcher,clock=()=>new Date(),finalMinute='1610')
   assertAllowed(clock());return response;
  };
 }
+
 
 

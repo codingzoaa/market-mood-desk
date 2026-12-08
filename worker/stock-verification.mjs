@@ -1,3 +1,4 @@
+import {isPreferredStock,commonShareName,shareClass} from '../shared/share-class.mjs';
 import {businessTaxonomy,TAXONOMY_VERSION,ISSUER_ALIASES,SHARE_LINKS} from './stock-taxonomy.mjs';
 // Business classifications only: never infer an investment theme from a name,
 // price change, or a loosely matched theme word.
@@ -27,21 +28,27 @@ export function parseKindCompanies(html,{minRows=2000}={}){
 export const officialSector=issuer=>businessTaxonomy(issuer)?.sector||null;
 export function resolveListedIssuer(stock,byIssuer){
  const direct=byIssuer.get(stock.symbol);if(direct)return direct;
- const link=SHARE_LINKS[stock.symbol];
+ let link=SHARE_LINKS[stock.symbol];
+ if(!link&&isPreferredStock(stock.name)){
+  const base=identityName(commonShareName(stock.name));
+  const matches=[...byIssuer.values()].filter(row=>row.market===stock.market&&(identityName(row.name)===base||Object.values(ISSUER_ALIASES).some(a=>a.market===stock.market&&identityName(a.quote)===base&&identityName(a.issuer)===identityName(row.name))));
+  if(matches.length===1)link={name:stock.name,market:stock.market,issuerSymbol:matches[0].symbol,issuerName:matches[0].name,sourceUrl:KIND_SOURCE,resolvedBy:'KIND_UNIQUE_BASE_NAME'};
+ }
  if(!link||stock.name!==link.name||stock.market!==link.market)return undefined;
  const issuer=byIssuer.get(link.issuerSymbol);
  return issuer?.name===link.issuerName&&issuer.market===link.market?{...issuer,shareLink:link}:undefined;
 }
 export function verifyKindIdentity(stock,issuer,checkedAt){
  const verifiedDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(checkedAt));
- const reject=reason=>({symbol:stock.symbol,name:stock.name,market:stock.market,updatedAt:verifiedDay,sector:'기타',subSector:'기타',themes:[],breadth:false,reviewRequired:true,verification:{status:'pending',method:VERIFICATION_METHOD,reason,checkedAt,sourceUrl:KIND_SOURCE,...(issuer?{industry:issuer.industry,products:issuer.products}: {})}});
+ const reject=(reason,extra={})=>({symbol:stock.symbol,name:stock.name,market:stock.market,shareClass:shareClass(stock.name),updatedAt:verifiedDay,sector:'기타',subSector:'기타',themes:[],breadth:false,reviewRequired:true,verification:{status:'pending',method:VERIFICATION_METHOD,reason,checkedAt,sourceUrl:KIND_SOURCE,...extra,...(issuer?{industry:issuer.industry,products:issuer.products}: {})}});
  if(!issuer)return reject('NO_OFFICIAL_ISSUER');
  const alias=ISSUER_ALIASES[stock.symbol],share=issuer.shareLink;
  const aliasMatch=alias&&alias.market===stock.market&&identityName(alias.quote)===identityName(stock.name)&&identityName(alias.issuer)===identityName(issuer.name);
- const shareMatch=share&&SHARE_LINKS[stock.symbol]===share&&stock.name===share.name&&issuer.symbol===share.issuerSymbol&&issuer.name===share.issuerName;
+ const shareMatch=share&&(SHARE_LINKS[stock.symbol]===share||share.resolvedBy==='KIND_UNIQUE_BASE_NAME')&&stock.name===share.name&&issuer.symbol===share.issuerSymbol&&issuer.name===share.issuerName;
  if((stock.symbol!==issuer.symbol&&!shareMatch)||stock.market!==issuer.market||(!aliasMatch&&!shareMatch&&identityName(stock.name)!==identityName(issuer.name)))return reject('ISSUER_IDENTITY_MISMATCH');
- const classification=shareMatch&&stock.symbol==='005935'?{sector:'반도체',subSector:'메모리 반도체',themes:['DRAM','NAND'],ruleId:'verified-preferred-share'}:businessTaxonomy(issuer);if(!classification)return reject('INDUSTRY_REQUIRES_REVIEW');
+ const classification=shareMatch&&stock.symbol==='005935'?{sector:'반도체',subSector:'메모리 반도체',themes:['DRAM','NAND'],ruleId:'verified-preferred-share'}:businessTaxonomy(issuer);if(!classification)return reject('INDUSTRY_REQUIRES_REVIEW',{issuerName:issuer.name,...(aliasMatch?{identityAlias:true}:{}),...(shareMatch?{issuerSymbol:issuer.symbol,shareSourceUrl:share.sourceUrl}:{})});
  const {sector,subSector,themes,ruleId}=classification;
- return {symbol:stock.symbol,name:stock.name,market:stock.market,sector,subSector,themes,breadth:false,reviewRequired:false,source:'KRX KIND · 기존 섹터맵 체계로 사업·제품 분류',updatedAt:verifiedDay,verification:{status:'verified',method:VERIFICATION_METHOD,checkedAt,sourceUrl:KIND_SOURCE,issuerName:issuer.name,industry:issuer.industry,products:issuer.products,taxonomyVersion:TAXONOMY_VERSION,ruleId,...(classification.sourceUrl?{businessSourceUrl:classification.sourceUrl,businessReviewedAt:classification.businessReviewedAt}:{}),...(shareMatch?{shareSourceUrl:share.sourceUrl,issuerSymbol:issuer.symbol}:{}),...(aliasMatch?{identityAlias:true,...(alias.sourceUrl?{identitySourceUrl:alias.sourceUrl}:{})}:{})}};
+ return {symbol:stock.symbol,name:stock.name,market:stock.market,shareClass:shareClass(stock.name),sector,subSector,themes,breadth:false,reviewRequired:false,source:'KRX KIND · 기존 섹터맵 체계로 사업·제품 분류',updatedAt:verifiedDay,verification:{status:'verified',method:VERIFICATION_METHOD,checkedAt,sourceUrl:KIND_SOURCE,issuerName:issuer.name,industry:issuer.industry,products:issuer.products,taxonomyVersion:TAXONOMY_VERSION,ruleId,...(classification.sourceUrl?{businessSourceUrl:classification.sourceUrl,businessReviewedAt:classification.businessReviewedAt}:{}),...(shareMatch?{shareSourceUrl:share.sourceUrl,issuerSymbol:issuer.symbol}:{}),...(aliasMatch?{identityAlias:true,...(alias.sourceUrl?{identitySourceUrl:alias.sourceUrl}:{})}:{})}};
 }
+
 

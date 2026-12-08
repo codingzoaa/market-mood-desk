@@ -29,11 +29,11 @@ test('documented aliases are limited to the exact issuer code and market',()=>{
  assert.equal(verifyKindIdentity({...stock,market:'KOSDAQ'},official,now).reviewRequired,true);
  assert.equal(verifyKindIdentity(stock,{...official,name:'다른보험사'},now).reviewRequired,true);
 });
-test('only explicitly evidenced preferred shares inherit a parent identity',()=>{
+test('preferred shares use explicit evidence or an exact unique issuer name within the same market',()=>{
  const parent=issuer('005930','삼성전자','통신 및 방송 장비 제조업','반도체 제조(메모리) 제품');
  const map=new Map([[parent.symbol,parent]]),stock={symbol:'005935',name:'삼성전자우',market:'KOSPI'};
  const x=verifyKindIdentity(stock,resolveListedIssuer(stock,map),now);assert.equal(x.subSector,'메모리 반도체');assert.match(x.verification.shareSourceUrl,/samsung.com/);assert.equal(x.breadth,false);
- assert.equal(resolveListedIssuer({...stock,symbol:'005936'},map),undefined);
+ assert.equal(resolveListedIssuer({...stock,symbol:'005936'},map).shareLink.resolvedBy,'KIND_UNIQUE_BASE_NAME');
  assert.equal(resolveListedIssuer({...stock,name:'다른종목'},map),undefined);
  assert.equal(resolveListedIssuer(stock,new Map([['005930',{...parent,name:'다른회사'}]])),undefined);
 });

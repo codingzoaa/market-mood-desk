@@ -71,3 +71,4 @@ export function closingHighCandidates(snap,highlights=[]){
  const verified=new Map(highlights.filter(h=>h.date===snap?.date&&safeLink(h.sourceUrl)&&(h.is52WeekHigh===true||h.isAllTimeHigh===true)).map(h=>[h.symbol,h]));
  return briefingStocks(snap).filter(s=>s.turnoverKRW>=100e8&&verified.has(s.symbol)).map(s=>({...s,is52WeekHigh:verified.get(s.symbol).is52WeekHigh===true,isAllTimeHigh:verified.get(s.symbol).isAllTimeHigh===true,highSourceUrl:verified.get(s.symbol).sourceUrl})).sort((a,b)=>(a.sector||a.themes?.[0]||'미분류').localeCompare(b.sector||b.themes?.[0]||'미분류','ko')||b.turnoverKRW-a.turnoverKRW);
 }
+

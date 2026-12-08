@@ -1,3 +1,4 @@
+import {classifyLsThemes,loadLsThemes} from './ls-theme-classification.mjs';
 import catalog from '../src/data/stock-map.json' with {type:'json'};
 import {readStockRegistry} from './stock-registry.mjs';
 import {KIND_SOURCE,parseKindCompanies,resolveListedIssuer,verifyKindIdentity} from './stock-verification.mjs';
@@ -12,9 +13,9 @@ export function decodeKindListing(bytes){
  const out=[];for(let i=0;i<data.length;i++){const b=data[i],next=data[i+1];if(b===0xa2&&(next===0xe6||next===0xe7)){out.push(...new TextEncoder().encode(next===0xe6?'&#8364;':'&#174;'));i++;}else{out.push(b);if(b>=0x81&&b<=0xfe&&i+1<data.length)out.push(data[++i]);}}
  return new TextDecoder('euc-kr',{fatal:true}).decode(new Uint8Array(out));
 }
-export async function readAutoClassificationStatus(env){return await get(env,STATUS)||{status:'waiting',intervalSeconds:CLASSIFICATION_INTERVAL/1000};}
+export async function readAutoClassificationStatus(env){return {...(await get(env,STATUS)||{status:'waiting',intervalSeconds:CLASSIFICATION_INTERVAL/1000}),lsThemeVersion:1};}
 async function currentQuotes(env){const latest=await env.DB.prepare('SELECT payload FROM snapshots ORDER BY date DESC LIMIT 1').first();const prefix='session-leaders:'+new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const sessions=await env.DB.prepare('SELECT payload FROM state WHERE id >= ? AND id < ?').bind(prefix+':',prefix+';').all();return [...(latest?JSON.parse(latest.payload).stocks:[]),...sessions.results.flatMap(row=>JSON.parse(row.payload).stocks||[])];}
-export async function autoClassifyPending(env,{now=new Date(),fetcher=fetch,readRegistry=readStockRegistry,quotes=currentQuotes,minRows=2000,force=false}={}){
+export async function autoClassifyPending(env,{now=new Date(),fetcher=fetch,readRegistry=readStockRegistry,quotes=currentQuotes,minRows=2000,force=false,themeLookup=loadLsThemes}={}){
  const stamp=now.getTime(),slot=Math.floor(stamp/CLASSIFICATION_INTERVAL),checkedAt=now.toISOString();
  const acquired=await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload WHERE CAST(state.payload AS INTEGER) < ? RETURNING id').bind(LEASE,String(stamp+120000),stamp).first();if(!acquired)return {status:'busy'};
  let stage='LOAD';
@@ -29,9 +30,13 @@ export async function autoClassifyPending(env,{now=new Date(),fetcher=fetch,read
  if(Number(response.headers.get('content-length'))>6000000)throw Error('OFFICIAL_LISTING_TOO_LARGE');const bytes=await response.arrayBuffer();if(bytes.byteLength>6000000)throw Error('OFFICIAL_LISTING_TOO_LARGE');stage='DECODE_LISTING';const html=decodeKindListing(bytes);
  stage='VERIFY_LISTING';
  const issuers=parseKindCompanies(html,{minRows}),byCode=new Map(issuers.map(row=>[row.symbol,row])),batch=queue.slice(0,100),entries=new Map(saved.entries.map(row=>[row.symbol,row]));let classified=0;
- for(const stock of batch){const result=verifyKindIdentity(stock,resolveListedIssuer(stock,byCode),checkedAt);if(result.verification.status==='verified')classified++;entries.set(stock.symbol,{...result,lastAttemptAt:checkedAt,nextRetryAt:new Date(stamp+CLASSIFICATION_INTERVAL).toISOString()});}
+ const verified=batch.map(stock=>verifyKindIdentity(stock,resolveListedIssuer(stock,byCode),checkedAt));
+ const lsTargets=verified.filter(row=>row.verification.reason==='INDUSTRY_REQUIRES_REVIEW').sort((a,b)=>Date.parse(entries.get(a.symbol)?.lsAttemptAt||0)-Date.parse(entries.get(b.symbol)?.lsAttemptAt||0)||a.symbol.localeCompare(b.symbol)).slice(0,10);
+ let lsThemes=new Map();try{lsThemes=await themeLookup(env,lsTargets);}catch{/* Official results remain intact; retry LS next slot. */}
+ const lsTried=new Set(lsTargets.map(row=>row.symbol));
+ for(const row of verified){const result=classifyLsThemes(row,lsThemes.get(row.symbol),checkedAt);if(result.verification.status==='verified')classified++;entries.set(row.symbol,{...result,...(entries.get(row.symbol)?.lsAttemptAt?{lsAttemptAt:entries.get(row.symbol).lsAttemptAt}:{}),...(lsTried.has(row.symbol)?{lsAttemptAt:checkedAt}:{}),lastAttemptAt:checkedAt,nextRetryAt:new Date(stamp+CLASSIFICATION_INTERVAL).toISOString()});}
  stage='STORE_CLASSIFICATIONS';
- await put(env,DATA,{version:1,checkedAt,entries:[...entries.values()].slice(-5000)});await put(env,STATUS,{...base,status:'ready',examined:batch.length,classified,pending:queue.length-classified,listingCount:issuers.length});return {status:'ready',examined:batch.length,classified};
+ await put(env,DATA,{version:1,checkedAt,entries:[...entries.values()].slice(-5000)});await put(env,STATUS,{...base,status:'ready',examined:batch.length,classified,pending:queue.length-classified,lsExamined:lsTargets.length,lsReceived:lsThemes.size,listingCount:issuers.length});return {status:'ready',examined:batch.length,classified};
  }catch(e){await put(env,STATUS,{slot,checkedAt,status:'delayed',stage,errorType:['TypeError','RangeError','Error','AbortError','TimeoutError'].includes(e?.name)?e.name:'Error',intervalSeconds:CLASSIFICATION_INTERVAL/1000,nextCheckAt:new Date((slot+1)*CLASSIFICATION_INTERVAL).toISOString(),error:/^[A-Z0-9_]+$/.test(String(e?.message))?e.message:'OFFICIAL_CLASSIFICATION_FAILED'});return {status:'delayed'};
  }finally{await env.DB.prepare('UPDATE state SET payload=? WHERE id=? AND payload=?').bind('0',LEASE,String(stamp+120000)).run();}
 }
@@ -45,4 +50,5 @@ export async function handleAutoClassification(request,env,now=new Date()){
  if(!await crypto.subtle.verify('HMAC',key,Uint8Array.from(signature.match(/../g).map(pair=>parseInt(pair,16))),authInput(time)))return reply({error:'AUTH_REQUIRED'},401);
  const result=await autoClassifyPending(env,{now,force:true});return reply({...result,state:await readAutoClassificationStatus(env)},result.status==='delayed'?503:200);
 }
+
 

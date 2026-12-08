@@ -3,6 +3,8 @@
 // New industries extend it explicitly; an exchange industry is never a theme.
 export const TAXONOMY_VERSION=5;
 export const ISSUER_ALIASES={
+ '478340':{market:'KOSDAQ',quote:'나라스페이스테크놀로',issuer:'나라스페이스테크놀로지',sourceUrl:'https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13'},
+ '001820':{market:'KOSPI',quote:'삼화콘덴서',issuer:'삼화콘덴서공업',sourceUrl:'https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13'},
  '950260':{market:'KOSDAQ',quote:'인제니아테라퓨틱스(R',issuer:'인제니아테라퓨틱스',sourceUrl:'https://www.samsungpop.com/ux/kor/customer/notice/notice/noticeViewContent.do?MenuSeqNo=24310'},
  '261780':{market:'KOSDAQ',quote:'아리바이오랩',issuer:'아리바이오LAB',sourceUrl:'https://kind.krx.co.kr/external/2026/05/26/000652/20260526001497/70765.htm'},
  '000810':{market:'KOSPI',quote:'삼성화재',issuer:'삼성화재해상보험'},
@@ -224,3 +226,4 @@ export function businessTaxonomy(issuer){
  if(!rule||rule.themes.length===1&&rule.themes[0]===rule.sector)return null;
  return {sector:rule.sector,subSector:rule.subSector,themes:[...rule.themes],ruleId:rule.id};
 }
+

@@ -47,3 +47,9 @@ test('other and legacy pending labels remain eligible for automatic classificati
 });
 
 test('classification metadata exposes the thirty-minute interval',async()=>{const m=memory();await autoClassifyPending(m.env,{...dependencies(m),now:new Date('2026-12-07T01:00:00Z'),fetcher:async()=>new Response(html)});assert.equal(JSON.parse(m.state.get(STATUS)).intervalSeconds,1800);});
+
+test('LS themes resolve officially identified pending stocks and remain effective over newer pending manifests',async()=>{
+ const m=memory();const result=await autoClassifyPending(m.env,{...dependencies(m),now:new Date('2026-12-08T10:00:00Z'),fetcher:async()=>new Response(html),themeLookup:async(env,targets)=>{assert.deepEqual(targets.map(s=>s.symbol),['799992']);return new Map([['799992',[{tmname:'로봇'}]]]);}});
+ assert.equal(result.classified,2);const row=JSON.parse(m.state.get(DATA)).entries.find(s=>s.symbol==='799992');assert.equal(row.sector,'로봇');assert.equal(row.verification.classificationMethod,'LS_T1532_THEME_V1');
+ const pending={...rows[1],verification:{method:'KRX_KIND_IDENTITY_INDUSTRY_V1',status:'pending',checkedAt:'2026-12-08T10:10:00Z'}};assert.equal(mergeAutoClassifications([pending],[row])[0].sector,'로봇');
+});

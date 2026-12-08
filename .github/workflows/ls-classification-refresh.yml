@@ -1,0 +1,27 @@
+name: Refresh pending classifications from LS themes
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['worker/ls-theme-classification.mjs','scripts/refresh-ls-classification.mjs','.github/workflows/ls-classification-refresh.yml']
+permissions:
+  contents: read
+concurrency:
+  group: market-note-ls-classification-refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Classify pending stocks from LS without Telegram delivery
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: node scripts/refresh-ls-classification.mjs
