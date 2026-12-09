@@ -1,6 +1,9 @@
+import {fmtMarketTime} from '../shared/market-time.mjs';
+import {fmtPct as percent} from '../shared/format.mjs';
+import {isDebugMode} from '../shared/debug-mode.mjs';
 import BriefingSectorStocks from './briefing-sector-stocks';
 import {CalendarEvent} from './event-calendar';
-import {calendarSummary} from '../shared/event-calendar.mjs';
+import {calendarDayCounts} from '../shared/event-calendar.mjs';
 import {briefingClock,briefingSession,briefingOrder} from '../shared/briefing-layout.mjs';
 import {BriefingNewsBoard,BriefingLeaderBoard} from './briefing-boards';
 import {selectMorningIssues,closingBriefingSnapshot,closingThemeSelection} from '../shared/briefing-selection.mjs';
@@ -9,10 +12,10 @@ import type {Snapshot,Stock} from './market';
 import {API_URL,liveMarketDetails} from './live';
 import {briefingDay,briefingSectors,closingCandidates,intradayBriefingCandidates,closingHighCandidates,groupBriefingNews,upcomingEvents} from '../shared/market-briefing.mjs';
 import calendar from './data/market-events.json';
-const percent=(n:number)=>`${n>0?'+':''}${n.toFixed(2)}%`;
+
 const money=(n:number)=>`${Math.round(n/1e8).toLocaleString('ko-KR')}억`;
-const time=(s?:string)=>s&&Number.isFinite(Date.parse(s))?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(s)):'수집 대기';
-const dateTime=(s:string)=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(s));
+const time=(s?:string)=>fmtMarketTime(s,'time');
+const dateTime=(s:string)=>fmtMarketTime(s);
 const tone=(n:number)=>n>0?'positive':n<0?'negative':'';
 function sectorGroups(items:any[],key:(item:any)=>string){const groups=new Map<string,any[]>();for(const item of items){const name=key(item)||'미분류';const rows=groups.get(name)||[];rows.push(item);groups.set(name,rows);}return [...groups].map(([name,rows])=>({name,rows}));}
 function Fold({id,title,meta,description,children,active=false}:{active?:boolean;id:string;title:string;meta?:string;description:string;children:ReactNode}){return <details key={id+String(active)} open={active} className={"briefing-fold"+(active?" briefing-active-session":"")} id={id}><summary><span><strong>{title}</strong>{meta&&<small>{meta}</small>}<span className="briefing-fold-description">{description}</span></span><span className="briefing-chevron" aria-hidden="true">⌄</span></summary><div className="briefing-fold-body">{children}</div></details>;}
@@ -29,9 +32,9 @@ export default function MarketBriefing({date,snapshots,demo,registry,onStock,hid
  useEffect(()=>{if(demo||!leaderDate||leaderSnapshot?.details?.heatmap)return;const abort=new AbortController();let pending=false;const refresh=async()=>{if(document.visibilityState==='hidden'||pending)return;pending=true;try{const details=await liveMarketDetails(leaderDate,abort.signal);if(!abort.signal.aborted)setCapDetails(details);}catch{}finally{pending=false;}};void refresh();const timer=setInterval(refresh,300000);document.addEventListener('visibilitychange',refresh);return()=>{abort.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};},[demo,leaderDate,leaderSnapshot?.details?.heatmap]);
  const summaryThemes=briefingSectors(current?.stocks?.length?current:leaderSnapshot).slice(0,3);
  const capSource=leaderSnapshot?.details?.heatmap||(capDetails?.date===leaderDate?capDetails?.heatmap:null),marketCaps=new Map<string,number>((capSource?.stocks||[]).map(stock=>[stock.symbol,stock.marketCap]));
- const clock=briefingClock(now,simulation),activeSession=briefingSession(clock),sessionOrder=briefingOrder(clock);
- const eventRows=calendarSummary(feed?.sourceStatus?.events==='ready'?feed.events:[...(feed?.events||[]),...calendar.events],date,'today',now);
- const schedule=<article id="briefing-schedule" className={'briefing-overview-card briefing-schedule '+(eventRows.length<=2?'briefing-schedule-banner':'briefing-schedule-panel')}><header><h3>오늘 일정·이슈 <small>{eventRows.length}건</small></h3><a href="#events">전체 일정 →</a></header>{eventRows.length?<div className="briefing-adaptive-events">{eventRows.map(e=><details key={e.id}><summary><time>{e.dateOnly?'시각 미정':time(e.at)}</time><span>{e.title}</span><b aria-hidden="true">⌄</b></summary><CalendarEvent event={e}/></details>)}</div>:<p className="briefing-empty">오늘 남은 중요 일정 없음</p>}</article>;
+ const debug=isDebugMode(),clock=briefingClock(now,debug?simulation:''),activeSession=briefingSession(clock),sessionOrder=briefingOrder(clock);
+ const eventCounts=calendarDayCounts(feed?.sourceStatus?.events==='ready'?feed.events:[...(feed?.events||[]),...calendar.events],date,now),eventRows=eventCounts.remaining;
+ const schedule=<article id="briefing-schedule" className={'briefing-overview-card briefing-schedule '+(!eventRows.length?'briefing-schedule-empty ':'')+(eventRows.length<=2?'briefing-schedule-banner':'briefing-schedule-panel')}><header><h3>오늘 남은 일정·이슈 <small>{eventRows.length}건</small></h3>{eventCounts.ended>0&&<small className="briefing-event-counts" title="중요도 높은 일정 기준 · 종료는 예정 시각 경과를 뜻하며 실제 행사 종료를 확인한 값은 아닙니다.">오늘 전체 {eventCounts.total}건 · 종료 {eventCounts.ended}건</small>}<a href="#events">전체 일정 →</a></header>{eventRows.length?<div className="briefing-adaptive-events">{eventRows.map(e=><details key={e.id}><summary><time>{e.dateOnly?'시각 미정':time(e.at)}</time><span>{e.title}</span><b aria-hidden="true">⌄</b></summary><CalendarEvent event={e}/></details>)}</div>:<p className="briefing-empty">오늘 남은 중요 일정 없음</p>}</article>;
  const leaderStocks=useMemo(()=>closingCandidates(leaderSnapshot),[leaderSnapshot]);
  const cutoff=date+'T09:00:00+09:00',start=previous?.stockAsOf||previous?.asOf||new Date(Date.parse(cutoff)-86400000).toISOString();
  const overseas=!demo&&globalFeed?.observationDate===date?globalFeed.rows.filter(r=>['nasdaq','sp500','dow','sox'].includes(r.id)&&Number.isFinite(r.changePct)&&Date.parse(r.asOf)<=Date.parse(cutoff)&&Date.parse(cutoff)-Date.parse(r.asOf)<4*86400000):[];
@@ -56,7 +59,7 @@ close: <Fold active={activeSession==='close'} id="briefing-close" title="장마�
  return <section className="market-briefing briefing-v3" aria-label="시장 브리핑">
   {!hideHeading&&<div className="briefing-heading"><h2 id="market-briefing-title">시장 브리핑</h2><small>{demo?'가상 시세 · 뉴스 제외':date}{failed?' · 연결 지연':''}</small></div>}{hideHeading&&failed&&<p className="briefing-caption" role="status">연결 지연 · 마지막 확인 자료 표시</p>}
  <div className="briefing-summary-bar" aria-label="시장 요약">{(['kospi','kosdaq'] as const).map(key=>{const value=current?.metrics?.[key],change=current?.metrics?.[key+'ChangePct'];return <span key={key}><b>{key==='kospi'?'코스피':'코스닥'}</b> <strong>{Number.isFinite(value)?value!.toLocaleString('ko-KR',{maximumFractionDigits:2}):'수집 대기'}</strong> <em className={tone(change)}>{Number.isFinite(change)?percent(change):'—'}</em></span>;})}<span className="briefing-top-themes"><b>{current?.stocks?.length?'오늘':'직전'} 주도 TOP 3</b>{summaryThemes.map(sector=><span key={sector.name}>{sector.name} <strong className={tone(sector.change)}>{percent(sector.change)}</strong></span>)}</span></div>
- <div className="briefing-time-controls"><strong>{({premarket:'장전',intraday:'장중',close:'장마감'})[activeSession]} 브리핑</strong><span>{clock} KST{simulation?' · 시뮬레이션':''}</span><details><summary>시간 테스트</summary><label>시뮬레이션 시각 <input type="time" aria-label="시뮬레이션 시각" value={simulation} onInput={e=>setSimulation(e.currentTarget.value)} onChange={e=>setSimulation(e.target.value)}/></label><div className="briefing-clock-presets">{[['장전','08:40'],['장중','12:00'],['마감','16:10']].map(([label,value])=><button key={value} onClick={()=>setSimulation(value)}>{label} {value}</button>)}<button onClick={()=>setSimulation('')}>실제 시각</button></div><small>화면 순서만 변경 · 시세 기준 시각 유지</small></details></div>
+ <div className="briefing-time-controls"><strong>{({premarket:'장전',intraday:'장중',close:'장마감'})[activeSession]} 브리핑</strong><span>{clock} KST{simulation?' · 시뮬레이션':''}</span>{debug&&<details><summary>시간 테스트</summary><label>시뮬레이션 시각 <input type="time" aria-label="시뮬레이션 시각" value={simulation} onInput={e=>setSimulation(e.currentTarget.value)} onChange={e=>setSimulation(e.target.value)}/></label><div className="briefing-clock-presets">{[['장전','08:40'],['장중','12:00'],['마감','16:10']].map(([label,value])=><button key={value} onClick={()=>setSimulation(value)}>{label} {value}</button>)}<button onClick={()=>setSimulation('')}>실제 시각</button></div><small>화면 순서만 변경 · 시세 기준 시각 유지</small></details>}</div>
  <nav className="briefing-jump-tabs" aria-label="브리핑 섹션 이동">{[['뉴스','briefing-news'],['섹터','briefing-sectors'],['일정','briefing-schedule'],['마감','briefing-close']].map(([label,id])=><button key={id} onClick={()=>{const element=document.getElementById(id);if(element instanceof HTMLDetailsElement)element.open=true;element?.scrollIntoView({behavior:'smooth',block:'start'});}}>{label}</button>)}</nav>
  {eventRows.length<=2&&schedule}
  <div className="briefing-desk-grid"><div className="briefing-main-column"><div className="briefing-current-slot">{sessions[sessionOrder[0]]}</div>

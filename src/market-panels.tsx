@@ -1,3 +1,5 @@
+import {individualSignalDescription} from '../shared/investor-signal.mjs';
+import {fmtPct as pct} from '../shared/format.mjs';
 import ObservationTime from './observation-time';
 import InfoDisclosure from './info-disclosure';
 import FlowChart from './flow-chart';
@@ -5,7 +7,7 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {Snapshot} from './market';
 import {heatColor,tileLayout,type Board,type Flow,type IndexDetail} from './market-details';
 const n=(v:number|undefined,d=0)=>v===undefined?'—':v.toLocaleString('ko-KR',{maximumFractionDigits:d});
-const pct=(v:number|undefined)=>v===undefined?'—':(v>0?'+':'')+n(v,2)+'%';
+
 const sign=(v:number|undefined)=>v===undefined?'—':(v>0?'+':'')+n(v,1);
 const time=(v:string|undefined)=>v?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(v))+' KST':'수집 대기';
 function Spark({q}:{q?:IndexDetail}){
@@ -20,13 +22,13 @@ export function DomesticIndices({snap,onHeatmap}:{snap?:Snapshot;onHeatmap?:(boa
 export function FlowRows({flow,financial=false,scale,compact=false,individualSignal=false}:{flow?:Flow;financial?:boolean;scale?:number;compact?:boolean;individualSignal?:boolean}){
  const names=[['foreign','외국인'],['institution','기관계'],['individual','개인'],...(financial?[['financial','금융투자']]:[])];
  const max=scale||Math.max(1,...names.map(([k])=>Math.abs(flow?.[k]||0)));
- return <div className={'flow-rows '+(compact?'compact':'')}>{names.map(([key,label])=>{const v=flow?.[key] as number|undefined;return <div className="flow-row" data-investor={key} key={key}><span>{label}{individualSignal&&key==='individual'&&Number.isFinite(v)&&v!==0&&<small className={'individual-signal '+(v!>0?'caution':'okay')}>{v!>0?'조심해요':'괜찮아요'}</small>}</span><div className="flow-track" aria-hidden="true"><i className="flow-zero"/>{v!==undefined&&<b className={v>=0?'flow-buy':individualSignal&&key==='individual'?'individual-sell':'flow-sell'} style={{left:(v>=0?50:50-Math.min(Math.abs(v)/max,1)*50)+'%',width:Math.min(Math.abs(v)/max,1)*50+'%'}}/>}</div><strong className={v===undefined?'muted':v>0?'flow-positive':v<0?(individualSignal&&key==='individual'?'individual-negative':'flow-negative'):''}>{sign(v)}</strong></div>;})}</div>;
+ return <div className={'flow-rows '+(compact?'compact':'')}>{names.map(([key,label])=>{const v=flow?.[key] as number|undefined;return <div className="flow-row" data-investor={key} key={key}><span>{label}{individualSignal&&key==='individual'&&Number.isFinite(v)&&v!==0&&<small role="note" title={individualSignalDescription(v)} aria-label={individualSignalDescription(v)} className={'individual-signal '+(v!>0?'caution':'okay')}>{v!>0?'조심해요':'괜찮아요'}</small>}</span><div className="flow-track" aria-hidden="true"><i className="flow-zero"/>{v!==undefined&&<b className={v>=0?'flow-buy':individualSignal&&key==='individual'?'individual-sell':'flow-sell'} style={{left:(v>=0?50:50-Math.min(Math.abs(v)/max,1)*50)+'%',width:Math.min(Math.abs(v)/max,1)*50+'%'}}/>}</div><strong className={v===undefined?'muted':v>0?'flow-positive':v<0?(individualSignal&&key==='individual'?'individual-negative':'flow-negative'):''}>{sign(v)}</strong></div>;})}</div>;
 }
 export function MarketCards({snap,onHeatmap,onFlows,aside,briefing}:{briefing?:ReactNode;aside?:ReactNode;snap?:Snapshot;onHeatmap:(board:Board)=>void;onFlows:()=>void}){
  const details=snap?.details,f=details?.flows,integrated=details?.flowsIntegrated?.status==='verified'?details.flowsIntegrated:null;
  const cash=integrated?.segments||f?.segments;
  const spot=cash?{foreign:cash.KOSPI.foreign+cash.KOSDAQ.foreign,institution:cash.KOSPI.institution+cash.KOSDAQ.institution,individual:cash.KOSPI.individual+cash.KOSDAQ.individual,financial:0}:undefined;
- return <section className="market-summary" aria-label="현물 수급과 주도 섹터">{briefing}<div className="today-flow-card"><button className="today-card" onClick={onFlows} aria-label="오늘의 시장 투자자별 매매동향 열기"><div className="today-title"><strong><i/>현물 수급{spot&&Number.isFinite(spot.individual)&&spot.individual!==0&&<small className={'individual-signal '+(spot.individual>0?'caution':'okay')}>{spot.individual>0?'조심해요':'괜찮아요'}</small>}</strong><span>상세 보기 ↗</span></div><div className="today-subtitle">{integrated?"KRX+NXT 통합 · 잠정":"KRX 기준 · 통합 미검증"} · 코스피+코스닥 · 억원</div><FlowRows flow={spot} compact/><ObservationTime at={integrated?.asOf||f?.asOf}/></button><FlowChart details={details} alwaysOpen/></div>{aside&&<div className="market-side-summary">{aside}</div>}</section>;
+ return <section className="market-summary" aria-label="현물 수급과 주도 섹터">{briefing}<div className="today-flow-card"><button className="today-card" onClick={onFlows} aria-label="오늘의 시장 투자자별 매매동향 열기"><div className="today-title"><strong><i/>현물 수급{spot&&Number.isFinite(spot.individual)&&spot.individual!==0&&<small role="note" title={individualSignalDescription(spot.individual)} aria-label={individualSignalDescription(spot.individual)} className={'individual-signal '+(spot.individual>0?'caution':'okay')}>{spot.individual>0?'조심해요':'괜찮아요'}</small>}</strong><span>상세 보기 ↗</span></div><div className="today-subtitle">{integrated?"KRX+NXT 통합 · 잠정":"KRX 기준 · 통합 미검증"} · 코스피+코스닥 · 억원</div><FlowRows flow={spot} compact/><ObservationTime at={integrated?.asOf||f?.asOf}/></button><FlowChart details={details} alwaysOpen/></div>{aside&&<div className="market-side-summary">{aside}</div>}</section>;
 }
 export function InvestorPanel({snap}:{snap?:Snapshot}){
  const f=snap?.details?.flows,integrated=snap?.details?.flowsIntegrated?.status==='verified'?snap.details.flowsIntegrated:null;

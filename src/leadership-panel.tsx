@@ -1,9 +1,10 @@
+import {fmtPct} from '../shared/format.mjs';
 import InfoDisclosure from './info-disclosure';
 import React,{useMemo,useState} from 'react';
 import {eligibleStocks,type Snapshot,type Stock} from './market';
 import {closeReviews} from './close-reviews';
 import {buildLeadership} from './leadership-model.mjs';
-const pct=(n:number|null|undefined,suffix='%')=>n==null||!Number.isFinite(n)?'—':(n>0?'+':'')+n.toFixed(2)+suffix;
+const pct=(n:number|null|undefined,suffix='%')=>fmtPct(n).replace('%',suffix);
 const num=(n:number|null|undefined)=>n==null||!Number.isFinite(n)?'—':n.toFixed(1);
 const money=(n:number)=>Math.round(n/1e8).toLocaleString('ko-KR')+'억';
 const tone=(n:number|null)=>n==null?'':n>0?'positive':n<0?'negative':'';

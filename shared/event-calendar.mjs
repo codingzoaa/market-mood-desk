@@ -12,3 +12,11 @@ export function calendarSummary(events,date,mode='today',now=Date.now()){
  const start=Date.parse(date+'T00:00:00+09:00'),weekday=new Date(date+'T12:00:00Z').getUTCDay(),end=mode==='today'?start+86400000:start+((7-weekday)%7+1)*86400000;
  return mergeCalendarEvents(events).filter(e=>e.importance==='높음'&&Date.parse(e.at)>=start&&Date.parse(e.at)<end&&(e.dateOnly||date!==briefingDay(now)||Date.parse(e.at)>=+now)).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
 }
+
+/** Same important-event scope as calendarSummary; date-only events never expire by time. */
+export function calendarDayCounts(events, date, now = Date.now()) {
+  const all = calendarSummary(events, date, 'today', Date.parse(date + 'T00:00:00+09:00'));
+  const remaining = calendarSummary(events, date, 'today', now);
+  const remainingIds = new Set(remaining.map(e => e.id || e.title + '|' + e.at));
+  return { total: all.length, ended: all.filter(e => !remainingIds.has(e.id || e.title + '|' + e.at)).length, remaining };
+}

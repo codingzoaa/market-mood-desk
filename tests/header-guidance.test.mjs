@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+test('icon controls explain their action and automatic means system theme',()=>{const desk=readFileSync('src/desk.tsx','utf8'),tools=readFileSync('src/v2-tools.tsx','utf8');assert.match(desk,/aria-label="저장 데이터 다시 읽기" title="저장 데이터 다시 읽기"/);assert.match(desk,/title="데이터 관리 · 가져오기 및 백업"/);assert.match(tools,/자동은 기기의 밝기 설정을 따릅니다/);});

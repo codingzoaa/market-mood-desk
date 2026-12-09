@@ -1,3 +1,4 @@
+import {fmtPct} from '../shared/format.mjs';
 import {periodStartIndex,visiblePriceBounds} from './kospi-pension-signal-data.mjs';
 export const putSeriesNames={individual:'개인 풋 순매수',foreign:'외국인 풋 순매수'};
 export function putVisibleBounds(points,start=0,end=100,selected={}){
@@ -22,7 +23,7 @@ export function putKospiOption(points,period='5Y',selected={}){
   axisPointer:{link:[{xAxisIndex:[0,1]}],label:{backgroundColor:'#52645c'}},
   tooltip:{trigger:'axis',confine:true,backgroundColor:'rgba(255,255,255,0.97)',borderColor:'#d9e4dc',textStyle:{color:'#213f34',fontSize:12},axisPointer:{type:'cross'},formatter:params=>{
    const list=Array.isArray(params)?params:[],date=String(list[0]?.axisValue||''),p=byDate.get(date);if(!p)return '';
-   return '<b>'+p.date+'</b><br/>코스피 '+fmt(p.kospi)+'P ('+(p.changePct>=0?'+':'')+fmt(p.changePct)+'%)<br/>개인 풋 '+(p.individual>0?'+':'')+fmt(p.individual,0)+'억원<br/>외국인 풋 '+(p.foreign>0?'+':'')+fmt(p.foreign,0)+'억원'+(putShadeMatch(p)?'<br/><b style="color:#bd5546">음영 조건 충족</b>':'');
+   return '<b>'+p.date+'</b><br/>코스피 '+fmt(p.kospi)+'P ('+fmtPct(p.changePct)+')<br/>개인 풋 '+(p.individual>0?'+':'')+fmt(p.individual,0)+'억원<br/>외국인 풋 '+(p.foreign>0?'+':'')+fmt(p.foreign,0)+'억원'+(putShadeMatch(p)?'<br/><b style="color:#bd5546">음영 조건 충족</b>':'');
   }},
   xAxis:[{...axis,gridIndex:0,axisLabel:{show:false}},{...axis,gridIndex:1}],
   yAxis:[{type:'value',name:'KOSPI (P)',scale:true,min:bounds.price[0],max:bounds.price[1],axisLabel:{color:'#64776d',fontSize:11},nameTextStyle:{color:'#52645c'},splitLine:{lineStyle:{color:'#edf1ed'}}},

@@ -1,3 +1,4 @@
+import {fmtPct} from '../shared/format.mjs';
 export const indicatorCatalog=[
  {id:'kospi',name:'코스피',board:'KOSPI',decimals:2},
  {id:'kosdaq',name:'코스닥',board:'KOSDAQ',decimals:2},
@@ -39,5 +40,5 @@ export function indicatorPrice(row){return positive(row.value)?(row.prefix||'')+
 export function indicatorChange(row){
  const n=row.basisPoints?(finite(row.change)?row.change*100:null):row.changePct;
  if(!finite(n))return '—';
- return (n>0?'▲':n<0?'▼':'')+Math.abs(n).toFixed(row.basisPoints?1:2)+(row.basisPoints?'bp':'%');
+ return row.basisPoints?(n>0?'▲':n<0?'▼':'')+Math.abs(n).toFixed(1)+'bp':fmtPct(n);
 }

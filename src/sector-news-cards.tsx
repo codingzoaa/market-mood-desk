@@ -1,7 +1,8 @@
+import {fmtPct as pct} from '../shared/format.mjs';
 import ObservationTime from './observation-time';
 import {rankSectors,turnoverLeaders,type Snapshot,type Stock} from './market';
 import useSectorEntries from './use-sector-entries';
-const pct=(v:number)=>(v>0?'+':'')+v.toFixed(2)+'%';
+
 export default function SectorNewsCards({snap,topN,market,onStock,onAll}:{snap?:Snapshot;topN:number;market:string;onStock:(stock:Stock)=>void;onAll:()=>void}){
  const sectors=rankSectors(turnoverLeaders(snap?.stocks||[],topN,market,snap?.etfs)).slice(0,6);
  const fresh=useSectorEntries((snap?.date||'')+':'+topN+':'+market,snap?.stockAsOf||snap?.asOf||'',sectors.flatMap(sector=>sector.leaders.slice(0,5).map(stock=>sector.name+':'+stock.symbol)));

@@ -1,3 +1,4 @@
+import {fmtPct} from '../shared/format.mjs';
 import InfoDisclosure from './info-disclosure';
 import DataQuality from './data-quality';
 import ChartControls from './chart-controls';
@@ -51,7 +52,7 @@ export function PutKospiCharts({points}:{points:Point[]}){
   <p style={{fontSize:11,color:'#748077',margin:'4px 14px 8px'}}><span style={{background:'rgba(228,93,75,.18)',padding:'3px 5px',borderRadius:3}}>음영</span> 개인 풋 ≥ +50억원 · 외국인 풋 ≤ −50억원 · 두 조건 동시 충족</p>
   {points.length?<><div ref={host} role="img" aria-label="코스피 종가와 개인·외국인 풋옵션 마감 수급 차트, 휠 확대·축소 및 하단 슬라이더로 두 차트의 날짜 범위를 함께 조절" style={signalChartStyle}/>
    <section aria-live="polite" style={{margin:'8px 14px 16px',padding:14,border:'1px solid #d7e3db',borderRadius:10,background:'#f8fbf8',fontSize:12,color:'#52645c'}}>
-    <strong style={{color:'#213f34'}}>{selected.date} · 코스피 {selected.kospi.toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2})}P ({signed(selected.changePct)}%)</strong>
+    <strong style={{color:'#213f34'}}>{selected.date} · 코스피 {selected.kospi.toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2})}P ({fmtPct(selected.changePct)})</strong>
     <div style={{display:'flex',flexWrap:'wrap',gap:12,marginTop:8}}>{(['individual','foreign'] as const).map(key=><button key={key} type="button" aria-pressed={visible[key]} onClick={()=>toggle(key)} style={{font:'inherit',border:0,background:'transparent',padding:'4px 0',color:key==='individual'?'#b96a3c':'#3275d6',cursor:'pointer',opacity:visible[key]?1:.4,textDecoration:visible[key]?'none':'line-through'}}>{key==='individual'?'개인':'외국인'} 풋 {signed(selected[key])}억원 · {visible[key]?'ON':'OFF'}</button>)}</div>
    </section></>:<p className="muted">아직 확보된 풋옵션 마감 기록이 없습니다.</p>}
   <InfoDisclosure title="차트 사용법"><p style={{fontSize:12,color:'#748077',margin:'0 14px 8px'}}>휠: 확대·축소 · 드래그: 차트 이동 · 하단 슬라이더: 범위 조절<br/>두 차트의 날짜 범위를 함께 조절하며, 확대 시 보이는 구간에 맞춰 세로축을 자동으로 맞춥니다. 범례 또는 수급 금액 클릭: ON/OFF</p></InfoDisclosure>
