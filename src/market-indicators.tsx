@@ -1,3 +1,4 @@
+import {fmtMarketTime} from '../shared/market-time.mjs';
 import {useEffect,useState} from 'react';
 import {API_URL} from './live';
 import type {Snapshot} from './market';
@@ -11,7 +12,7 @@ function MiniLine({points}:{points:{value:number}[]}){
  const values=points.map(p=>p.value),lo=Math.min(...values),span=Math.max(...values)-lo||1;
  return <svg className="indicator-spark" viewBox="0 0 72 24" aria-hidden="true"><polyline points={values.map((v,i)=>`${i/(values.length-1)*70+1},${22-(v-lo)/span*20}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="1.25"/></svg>;
 }
-export default function MarketIndicators({snap,onHeatmap,compact=false}:{compact?:boolean;snap?:Snapshot;onHeatmap:(board:Board)=>void}){
+export default function MarketIndicators({snap,onHeatmap,compact=false,macroOnly=false}:{macroOnly?:boolean;compact?:boolean;snap?:Snapshot;onHeatmap:(board:Board)=>void}){
  const [now,setNow]=useState(Date.now());useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
  const [automatic,setAutomatic]=useState<any>(null),[feedFailed,setFeedFailed]=useState(false);
  useEffect(()=>{
@@ -26,9 +27,10 @@ export default function MarketIndicators({snap,onHeatmap,compact=false}:{compact
    const sign=row.basisPoints?row.change:row.changePct,tone=sign>0?'rising':sign<0?'falling':'flat';
    const label=row.status==='automatic'?(row.collectionError||feedFailed?'갱신 지연':row.marketState==='closed'?'마감':now-Date.parse(row.asOf)>30*60000?'지연':''):row.status==='snapshot'?(row.providerKind==='closed'?'마감·확인':old?'이전 확인값':'확인값'):row.status==='missing'?'자료 없음':'';
    const title=row.status==='automatic'?`${row.name} · Yahoo Finance · 시세 ${stamp(row.asOf)} · 수집 ${stamp(row.collectedAt||row.retrievedAt)}${row.quoteDate?' · 거래일 '+row.quoteDate:''}${row.contractName?' · '+row.contractName:''}`:row.status==='snapshot'?`${row.name} · Investing.com · ${stamp(row.retrievedAt)} 확인 · 원문 시각 ${row.providerTime}${row.quoteDate?' · 거래일 '+row.quoteDate:''}${row.providerKind==='derived'?' · 파생 시세':''} · 자동갱신 미연결`:row.status==='native'?`${row.name} · ${row.source} · ${stamp(row.asOf)}`:row.name+' 자료 없음';
-   const body=<><div className="indicator-name"><span>{row.name}</span>{label&&<small>{label}</small>}<MiniLine points={row.series}/></div><strong className="market-indicator-value index-value">{indicatorPrice(row)}</strong><div className="indicator-change"><b>{indicatorChange(row)}</b>{!row.basisPoints&&Number.isFinite(row.change)&&<span>{row.change>0?'+':''}{row.change.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>}</div></>;
+   const body=<><div className="indicator-name"><span>{row.name}</span>{label&&<small>{label}</small>}<MiniLine points={row.series}/></div><strong className="market-indicator-value index-value">{indicatorPrice(row)}</strong><div className="indicator-change"><b>{indicatorChange(row)}</b>{!row.basisPoints&&Number.isFinite(row.change)&&<span>{row.change>0?'+':''}{row.change.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>}</div>{macroOnly&&<small className="macro-clock">{fmtMarketTime(row.asOf||row.retrievedAt)}</small>}</>;
    return row.board?<button className={'market-indicator-card '+tone} key={row.id} title={title} aria-label={row.name+' 섹터 히트맵 열기'} onClick={()=>onHeatmap(row.board)}>{body}</button>:row.sourceUrl?<a className={'market-indicator-card '+tone} key={row.id} href={row.sourceUrl} title={title} target="_blank" rel="noopener noreferrer">{body}</a>:<div className="market-indicator-card flat" key={row.id} title={title}>{body}</div>;
   });
+ if(macroOnly)return <section className="market-macro-strip" aria-label="거시 지표"><div className="market-macro-row">{cards.filter((_,i)=>['usdKrw','nasdaqFutures','us10y'].includes(rows[i].id))}</div><p className="v2-caption">각 값의 출처·지연은 툴팁과 원문에서 확인 · VKOSPI는 수집 미연결</p></section>;
  return <section className="market-indicators" aria-label="시장 지표">
   <div className="indicator-heading"><h2>시장 지표</h2><small>{snap?'국내 '+stamp(snap.details?.indices?.KOSPI?.asOf||snap.asOf):'국내 수집 대기'}{external.length>0&&(' · 해외 '+stamp(hasLive?automatic.retrievedAt:supplement.retrievedAt)+(hasLive?' 수집 · 지연 포함':' 확인값'))}{hasLive&&feedFailed?' · 갱신 지연':''}</small></div>
   <div className="market-indicator-grid">{cards.filter((_,i)=>!compact||primary.includes(rows[i].id))}</div>

@@ -13,7 +13,7 @@ test('uneven sector samples reserve five identical row slots per card',async()=>
  const html=renderToStaticMarkup(React.createElement(Cards,{snap:{date:'2026-12-07',asOf:'2026-12-07T09:00:00+09:00',stocks},topN:50,market:'ALL',onStock:()=>{},onAll:()=>{}}));
  const doc=new JSDOM(html).window.document;for(const card of doc.querySelectorAll('.sector-news-card')){assert.equal(card.querySelectorAll('ul>li').length,5);assert.ok(card.querySelector('footer'));}assert.equal(doc.querySelectorAll('li button').length,3);
 });
-test('TOP10 groups stocks in cards without manual automation or time controls and resumes automatic phases',async()=>{
+test('TOP10 keeps one ranking with sector chips, preserves leader-day controls and resumes automatic phases',async()=>{
  await build({entryPoints:['src/session-top-stocks.tsx'],outfile:'work/aligned-top10-test.mjs',bundle:true,platform:'node',format:'esm',packages:'external',jsx:'automatic'});
  const dom=new JSDOM('<main id="root"></main>',{url:'https://example.com'}),oldDate=globalThis.Date,oldFetch=globalThis.fetch;let now='2026-12-07T08:59:00+09:00';
  globalThis.Date=class extends oldDate{constructor(...args){super(...(args.length?args:[now]));}static now(){return +new oldDate(now);}};
@@ -24,7 +24,7 @@ test('TOP10 groups stocks in cards without manual automation or time controls an
  globalThis.fetch=async()=>Response.json({date:raw.date,sessions:{pre:raw},history:[]});const root=createRoot(document.getElementById('root'));
  try{await act(async()=>root.render(React.createElement(Top10,{date:raw.date,stars:[],onStar:()=>{},onStock:()=>{},onNavigate:()=>{}})));
   const active=()=>document.querySelector('[aria-label="거래 시간대"] [aria-pressed="true"]').textContent;
-  assert.equal(active(),'프리장');assert.equal(document.querySelectorAll('.session-leader-panel .leader-sector-card').length,2);assert.equal(document.querySelectorAll('.session-leader-panel .leader-sector-card li').length,3);assert.equal(document.querySelector('table'),null);assert.equal(document.querySelector('.session-auto-toggle'),null);assert.equal(document.querySelector('.hourly-leader-picker'),null);assert.ok(document.querySelector('.session-strong-panel'));
+  assert.equal(active(),'프리장');assert.equal(document.querySelectorAll('.session-leader-panel table').length,1);assert.equal(document.querySelectorAll('.session-leader-panel tbody tr').length,3);assert.equal(document.querySelectorAll('.session-leader-panel .ranking-sector-chip').length,3);assert.equal(document.querySelectorAll('.session-leader-panel .ranking-sector-summary>span').length,2);assert.equal(document.querySelector('.session-auto-toggle'),null);assert.equal(document.querySelector('.hourly-leader-picker'),null);assert.ok(document.querySelector('.session-strong-panel'));
   const past={date:'2026-12-04',asOf:'2026-12-04T16:00:00+09:00',stocks:[{...stock('799997','전일섹터'),name:'전일주도',turnoverKRW:3000e8,changePct:5}],metrics:{},note:'',source:'LS test'};
   let current={...past,date:raw.date,asOf:'2026-12-07T08:55:00+09:00',stocks:[{...stock('799998','당일섹터'),name:'당일주도',turnoverKRW:2000e8,changePct:4}]};
   const props=()=>({date:raw.date,snap:current,snapshots:[past,current],stars:[],onStar:()=>{},onStock:()=>{},onNavigate:()=>{}});
