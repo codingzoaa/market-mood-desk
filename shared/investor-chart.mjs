@@ -1,4 +1,4 @@
-export const investorColors={individual:'#d97706',foreign:'#0d9488',institution:'#8b5cf6',index:'#475569'};
+export {investorColors} from './investor-colors.mjs';
 export function niceFiveTicks(values,{includeZero=false,minStep=1}={}){
  const finite=values.filter(Number.isFinite);let lo=finite.length?Math.min(...finite):0,hi=finite.length?Math.max(...finite):0;
  if(includeZero){lo=Math.min(0,lo);hi=Math.max(0,hi);}
