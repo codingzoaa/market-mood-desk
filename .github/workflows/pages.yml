@@ -34,6 +34,11 @@ jobs:
       - name: Check TypeScript
         run: npx tsc --noEmit
       - run: npm run build
+      - name: Install Korean font for browser checks
+        run: |
+          mkdir -p "$HOME/.local/share/fonts"
+          curl --fail --location --retry 2 https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf --output "$HOME/.local/share/fonts/NotoSansCJKkr-Regular.otf"
+          fc-cache -f "$HOME/.local/share/fonts"
       - name: Check desktop and mobile screens in Chrome
         run: node scripts/check-dashboard-browser.mjs
       - name: Save browser check screenshots
