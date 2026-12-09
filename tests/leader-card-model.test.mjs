@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {latestClosingSnapshot,closeStrongStocks} from '../src/leader-card-model.mjs';
 import {readStockRegistry,attachStockSectors} from '../worker/stock-registry.mjs';
 test('close candidates include equality at both thresholds and exclude either failed condition',()=>{
- const stocks=[{symbol:'a',turnoverKRW:2000e8,changePct:4},{symbol:'b',turnoverKRW:1999e8,changePct:20},{symbol:'c',turnoverKRW:3000e8,changePct:3.99},{symbol:'d',turnoverKRW:4000e8,changePct:5}];assert.deepEqual(closeStrongStocks(stocks).map(s=>s.symbol),['d','a']);
+ const stocks=[{symbol:'a',turnoverKRW:1500e8,changePct:4},{symbol:'b',turnoverKRW:1499e8,changePct:20},{symbol:'c',turnoverKRW:3000e8,changePct:3.99},{symbol:'d',turnoverKRW:4000e8,changePct:5}];assert.deepEqual(closeStrongStocks(stocks).map(s=>s.symbol),['d','a']);
 });
 test('intraday prices never stand in for closing prices and future snapshots are rejected',()=>{
  const close={date:'2026-12-04',asOf:'2026-12-04T16:00:00+09:00'},live={date:'2026-12-07',asOf:'2026-12-07T09:30:00+09:00'},future={date:'2026-12-07',asOf:'2026-12-07T16:00:00+09:00'};const now=Date.parse('2026-12-07T10:00:00+09:00');assert.equal(latestClosingSnapshot([live,future,close],'2026-12-07',now),close);assert.equal(latestClosingSnapshot([live],'2026-12-07',now),undefined);
