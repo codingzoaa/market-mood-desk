@@ -1,3 +1,4 @@
+import FlowChartControls from './flow-chart-controls';
 import { intradayInvestorColors as colors } from '../shared/investor-colors.mjs';
 import { fmtPct } from '../shared/format.mjs';
 import { flowChartTicks, amountAxisTicks, observedChartEnd } from '../shared/flow-chart-layout.mjs';
@@ -113,69 +114,20 @@ export default function FlowChart({
             </span>
           </summary>
           <div className="flow-disclosure-body">
-            <div className="flow-chart-tabs" aria-label="수급과 지수 시장">
-              {(['KOSPI', 'KOSDAQ'] as const).map((b) => (
-                <button
-                  type="button"
-                  key={b}
-                  aria-pressed={b === board}
-                  onClick={() => {
-                    setBoard(b);
-                    setHover(null);
-                  }}
-                >
-                  {b === 'KOSPI' ? '코스피' : '코스닥'}
-                </button>
-              ))}
-            </div>
-            <div className="flow-chart-mode">
-              <div className="flow-chart-tabs">
-                {[false, true].map((d) => (
-                  <button
-                    type="button"
-                    key={String(d)}
-                    aria-pressed={d === delta}
-                    onClick={() => setDelta(d)}
-                  >
-                    {d ? '5분 변화량' : '누적 순매수'}
-                  </button>
-                ))}
-              </div>
-              <span>지수: 전일 종가 대비</span>
-            </div>
-            <div className="flow-chart-readout" aria-live="polite">
-              <span>{picked ? label(picked.time) : '수집 대기'}</span>
-              {(['individual', 'foreign', 'institution', 'changePct'] as const).map((key) => {
-                const name = {
-                  individual: '개인',
-                  foreign: '외국인',
-                  institution: '기관',
-                  changePct: '지수',
-                }[key];
-                return (
-                  <button
-                    type="button"
-                    key={key}
-                    aria-pressed={visible[key]}
-                    aria-label={`${name} 그래프 ${visible[key] ? '끄기' : '켜기'}`}
-                    title={`${name} 그래프 ${visible[key] ? 'OFF' : 'ON'}`}
-                    onClick={() => setVisible((current) => ({ ...current, [key]: !current[key] }))}
-                    style={{
-                      color: colors[key],
-                      opacity: visible[key] ? 1 : 0.4,
-                      textDecoration: visible[key] ? 'none' : 'line-through',
-                      background: 'transparent',
-                      border: 0,
-                      padding: '7px 0',
-                      font: 'inherit',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {name} <b>{fmt(picked?.[key] ?? null, key === 'changePct' ? '%' : '억')}</b>
-                  </button>
-                );
-              })}
-            </div>
+            <FlowChartControls
+              board={board}
+              delta={delta}
+              visible={visible}
+              values={picked}
+              timeLabel={picked ? label(picked.time) : '수집 대기'}
+              formatValue={fmt}
+              onBoard={(value) => {
+                setBoard(value);
+                setHover(null);
+              }}
+              onDelta={setDelta}
+              onSeries={(key) => setVisible((current) => ({ ...current, [key]: !current[key] }))}
+            />
             {points.length > 0 ? (
               <svg
                 ref={chart.ref}
