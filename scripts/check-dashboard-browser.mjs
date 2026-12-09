@@ -1,0 +1,63 @@
+// Run the production build in Chrome with fixed read-only fixtures, never live APIs.
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {readFile,mkdir,access,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {JSDOM} from 'jsdom';
+import {build} from 'esbuild';
+const exec=promisify(execFile),directory=resolve('work/browser-check');
+await mkdir(directory,{recursive:true});
+let chrome=process.env.CHROME_PATH;
+if(!chrome)for(const path of ['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium']){try{await access(path);chrome=path;break;}catch{}}
+assert.ok(chrome,'Chrome executable required (CHROME_PATH)');
+const original=await readFile('dist/index.html','utf8');
+const fixture=()=>{
+ const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date()),asOf=date+'T15:55:00+09:00';
+ const snapshots=[{date,asOf,stockAsOf:asOf,source:'LS증권 KRX · browser fixture',stocks:[{symbol:'000660',name:'SK하이닉스',market:'KOSPI',themes:['반도체'],price:100000,changePct:4,turnoverKRW:200000000000},{symbol:'005930',name:'삼성전자',market:'KOSPI',themes:['반도체'],price:70000,changePct:2,turnoverKRW:180000000000}],etfs:[],metrics:{kospi:5223.94,kospiChangePct:2,kosdaq:707.27,kosdaqChangePct:-.58},note:''}];
+ window.addEventListener('error',e=>document.documentElement.dataset.browserError=String(e.message));
+ window.addEventListener('unhandledrejection',e=>document.documentElement.dataset.browserError=String(e.reason));
+ window.fetch=async input=>{
+  const url=new URL(typeof input==='string'?input:input.url,location.href);let value={};
+  if(url.pathname==='/api/dashboard')value={schemaVersion:2,snapshots,feed:{failed:false}};
+  if(url.pathname==='/api/market-details')value={date,details:null};
+  if(url.pathname==='/api/stock-map')value={version:1,entries:[]};
+  if(url.pathname==='/api/market-briefing')value={schemaVersion:1,date,news:[],events:[],sourceStatus:{events:'ready'}};
+  if(url.pathname==='/api/investor-daily')value={date,unit:'억원',scope:'KRX+NXT',markets:{KOSPI:[],KOSDAQ:[]}};
+  return new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}});
+ };
+ setInterval(()=>{
+  const footer=document.querySelector('.data-disclosure');
+  document.documentElement.dataset.browserCheck=JSON.stringify({footerDisplay:footer&&getComputedStyle(footer).display,layout:document.querySelector('.app-shell')?.getAttribute('data-layout'),width:innerWidth,debug:[...document.querySelectorAll('summary')].some(x=>x.textContent==='시간 테스트')});
+ },250);
+};
+const inject='<script>('+fixture.toString()+')();</script>';
+const demo=await build({stdin:{contents:"import {createRoot} from 'react-dom/client';import Desk from './src/desk';createRoot(document.getElementById('root')).render(<Desk initialDemo={true}/>);",resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,format:'iife',jsx:'automatic',minify:true,define:{'process.env.NODE_ENV':'"production"'}});
+const demoJs=demo.outputFiles[0].text.replace(/<\/(script|body|head)/gi,(_,tag)=>'<\\/'+tag);
+const server=createServer((request,response)=>{
+ response.setHeader('content-type','text/html;charset=utf-8');
+ let html=request.url.startsWith('/demo')?original.replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+demoJs+'</script>'):original;
+ response.end(html.replace('<head>','<head>'+inject));
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const origin='http://127.0.0.1:'+server.address().port,results=[];
+try{
+ for(const width of [1440,390])for(const [route,title] of [['overview','오늘의 시장'],['briefing','시장 브리핑'],['flows','투자자 수급'],['events','통합 일정']]){
+  const name=route+'-'+width;
+  const {stdout}=await exec(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--no-proxy-server','--disable-background-networking','--user-data-dir='+resolve(directory,name+'-profile'),'--virtual-time-budget=6000','--window-size='+width+',1000','--screenshot='+resolve(directory,name+'.png'),'--dump-dom',origin+'/#'+route],{timeout:45000,maxBuffer:8000000});
+  const doc=new JSDOM(stdout).window.document,checks=JSON.parse(doc.documentElement.dataset.browserCheck||'{}');
+  assert.equal(doc.documentElement.dataset.browserError,undefined,name+' JavaScript error');
+  assert.equal(doc.querySelector('main h1')?.textContent,title,name+' route');
+  assert.match(doc.querySelector('.data-disclosure')?.textContent||'',/투자 권유가 아닙니다/,name+' disclosure');
+  assert.notEqual(checks.footerDisplay,'none',name+' footer CSS');assert.ok(checks.footerDisplay,name+' loaded');
+  assert.equal(checks.layout,width>=1024?'desktop':'mobile',name+' layout');assert.equal(checks.debug,false,name+' debug hidden');
+  results.push({name,...checks});
+ }
+ const {stdout}=await exec(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--no-proxy-server','--user-data-dir='+resolve(directory,'demo-profile'),'--virtual-time-budget=6000','--window-size=390,1000','--screenshot='+resolve(directory,'demo-mobile.png'),'--dump-dom',origin+'/demo#overview'],{timeout:45000,maxBuffer:8000000});
+ const doc=new JSDOM(stdout).window.document;
+ assert.equal(doc.documentElement.dataset.browserError,undefined,'demo runtime');
+ assert.equal(doc.querySelector('.demo-data-badge')?.textContent,'가상 데이터');
+ await writeFile(resolve(directory,'results.json'),JSON.stringify({fixtureOnly:true,results,demoBadge:true},null,2));
+ console.log('Chrome: 4 routes × 2 viewports + demo header passed');
+}finally{server.close();}

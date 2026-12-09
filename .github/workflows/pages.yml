@@ -34,6 +34,17 @@ jobs:
       - name: Check TypeScript
         run: npx tsc --noEmit
       - run: npm run build
+      - name: Check desktop and mobile screens in Chrome
+        run: node scripts/check-dashboard-browser.mjs
+      - name: Save browser check screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-browser-check
+          path: |
+            work/browser-check/*.png
+            work/browser-check/results.json
+          retention-days: 7
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
