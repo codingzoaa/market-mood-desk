@@ -1,3 +1,4 @@
+import {fmtMarketTime} from '../shared/market-time.mjs';
 import {fmtPct as percent} from '../shared/format.mjs';
 import {isDebugMode} from '../shared/debug-mode.mjs';
 import BriefingSectorStocks from './briefing-sector-stocks';
@@ -13,8 +14,8 @@ import {briefingDay,briefingSectors,closingCandidates,intradayBriefingCandidates
 import calendar from './data/market-events.json';
 
 const money=(n:number)=>`${Math.round(n/1e8).toLocaleString('ko-KR')}억`;
-const time=(s?:string)=>s&&Number.isFinite(Date.parse(s))?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(s)):'수집 대기';
-const dateTime=(s:string)=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(s));
+const time=(s?:string)=>fmtMarketTime(s,'time');
+const dateTime=(s:string)=>fmtMarketTime(s);
 const tone=(n:number)=>n>0?'positive':n<0?'negative':'';
 function sectorGroups(items:any[],key:(item:any)=>string){const groups=new Map<string,any[]>();for(const item of items){const name=key(item)||'미분류';const rows=groups.get(name)||[];rows.push(item);groups.set(name,rows);}return [...groups].map(([name,rows])=>({name,rows}));}
 function Fold({id,title,meta,description,children,active=false}:{active?:boolean;id:string;title:string;meta?:string;description:string;children:ReactNode}){return <details key={id+String(active)} open={active} className={"briefing-fold"+(active?" briefing-active-session":"")} id={id}><summary><span><strong>{title}</strong>{meta&&<small>{meta}</small>}<span className="briefing-fold-description">{description}</span></span><span className="briefing-chevron" aria-hidden="true">⌄</span></summary><div className="briefing-fold-body">{children}</div></details>;}

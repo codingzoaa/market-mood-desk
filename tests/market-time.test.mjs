@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {fmtMarketTime,marketStateAt,sameObservationMinute} from '../shared/market-time.mjs';
+test('time formatting is stable KST regardless of input offset',()=>{assert.equal(fmtMarketTime('2026-12-08T07:10:00Z'),'12.08 16:10 KST');assert.equal(fmtMarketTime('bad'),'수집 대기');assert.ok(sameObservationMinute('2026-12-08T07:10:59Z','2026-12-08T16:10:00+09:00'));assert.equal(sameObservationMinute('bad','bad'),false);});
+test('market badge respects session exceptions and requires NXT evidence for after-hours',()=>{for(const [time,state] of [['08:59','장전'],['09:00','장중'],['15:30','마감'],['16:10','마감']])assert.equal(marketStateAt(`2026-12-08T${time}:00+09:00`,'KRX'),state);assert.equal(marketStateAt('2026-12-08T16:10:00+09:00','KRX+NXT'),'애프터');assert.equal(marketStateAt('2026-11-19T09:30:00+09:00'),'장전');assert.equal(marketStateAt(null),'시각 미확인');});
