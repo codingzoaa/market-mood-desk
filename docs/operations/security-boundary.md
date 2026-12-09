@@ -11,7 +11,7 @@
 
 ## GitHub 보안 설정
 
-연결된 저장소 도구는 저장소 보안 설정의 변경 기능을 제공하지 않습니다. 조회 결과에서도 `security_and_analysis` 상태가 제공되지 않아, Secret scanning과 Push protection이 켜졌다고 판정하지 않았습니다. 브라우저에서도 비로그인 상태에서 설정 페이지가 404와 Sign in을 표시하여 상태 확인·변경을 완료하지 못했습니다. 로그인이 필요한 후속 작업으로 남깁니다.
+2026-12-09 KST 로그인 후 저장소 Advanced Security 화면에서 Secret Protection의 `Disable` 버튼과 Push protection의 체크 상태를 확인했습니다. 두 기능 모두 활성 상태였으므로 추가 설정 변경은 하지 않았습니다. 초기 비로그인 상태의 확인 불가 기록을 이번 확인 결과로 갱신합니다.
 
 관리 화면: [저장소 보안 설정](https://github.com/codingzoaa/market-mood-desk/settings/security_analysis)
 
