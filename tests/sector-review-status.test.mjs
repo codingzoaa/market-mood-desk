@@ -7,6 +7,6 @@ test('17:00 review status exists for 2026-11-06 and does not invent sectors',()=
  assert.ok(Array.isArray(json.sources));
  const calendar=readFileSync('src/close-calendar.tsx','utf8');
  assert.ok(calendar.includes("sector-review-status.json"));
- assert.ok(calendar.includes("reviewStatus?.status==='pending'"));
- assert.ok(calendar.includes("!closeReviews.some(r=>r.date===reviewStatus.date)"));
+ assert.match(calendar,/reviewStatus\?\.status\s*===\s*'pending'/);
+ assert.match(calendar,/!closeReviews\.some\(\s*\(?r\)?\s*=>\s*r\.date\s*===\s*reviewStatus\.date\s*\)/);
 });
