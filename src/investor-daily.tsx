@@ -1,3 +1,5 @@
+import InvestorDailyTable from './investor-daily-table';
+import {investorCoverage} from '../shared/investor-export.mjs';
 import {useEffect,useRef,useState} from 'react';
 import {API_URL} from './live';
 import {investorDailyPoints} from '../shared/investor-daily.mjs';
@@ -25,6 +27,7 @@ export default function DailyInvestorPanel({date}:{date:string}){
    <div className="v2-segment" role="group" aria-label="수급 조회 기간">{[5,20,60,120].map(n=><button key={n} aria-pressed={period===n} onClick={()=>{setPeriod(n);setHover(null);}}>{n}일</button>)}</div>
   </div>
   <div className="daily-flow-legend" aria-label="차트 범례">{fields.map(k=><button key={k} className="daily-legend-chip" aria-pressed={visible[k]} aria-label={`${k==='index'?label:names[k]} 그래프 ${visible[k]?'끄기':'켜기'}`} title="누르면 그래프 표시를 전환합니다" onClick={()=>setVisible(v=>({...v,[k]:!v[k]}))} style={{color:colors[k],borderColor:visible[k]?colors[k]:undefined}}><i className={k==='index'?'index-chip-line':''} style={{background:colors[k]}}/><span>{k==='index'?label:names[k]}</span><b>{chipValue(k)}</b></button>)}<span className="daily-picked-date">{picked?.date||'자료 연결 중'}</span></div>
+  <p className="investor-coverage" role="note">{investorCoverage} · 세 주체 합계가 0이 아닐 수 있습니다. 다른 투자자 순매수로 역산하지 않습니다.</p>
   {points.length?<div className="daily-chart-scroll"><div className="daily-chart-canvas" style={{minWidth:period>=120?900:period>=60?650:420}}>
    <svg ref={svgRef} className="daily-flow-svg" viewBox={`0 0 ${width} 410`} role="group" aria-label={`${label} ${period}일 ${mode==='cumulative'?'누적순매수':'당일순매수'}와 지수 차트`} onMouseLeave={()=>setHover(null)}>
     <text className="daily-axis-title" x={left} y="22">순매수(억원) · 공통축</text><text className="daily-index-axis" x={width-right} y="22" textAnchor="end" style={{fill:colors.index}}>{label}(pt)</text>
@@ -38,5 +41,6 @@ export default function DailyInvestorPanel({date}:{date:string}){
    {hover!==null&&picked&&<div id="daily-investor-tooltip" className="daily-flow-tooltip" role="tooltip" style={{left:Math.max(8,Math.min(width-242,x(hover)+(x(hover)>width/2?-238:14))),top:50}}><strong>{picked.date}</strong><small>{label} · {mode==='cumulative'?'기간 누적순매수':'당일순매수'}</small>{fields.map(k=><div key={k}><span style={{color:colors[k]}}>{k==='index'?label:names[k]}{!visible[k]?' (숨김)':''}</span><b>{chipValue(k)}</b></div>)}</div>}
   </div></div>:<div className="daily-flow-empty">{error?'수급 자료 연결이 지연되고 있습니다.':'KRX+NXT 통합 수급을 수집·검증하고 있습니다. KRX 전용 이력은 통합 누적값에 포함하지 않습니다.'}</div>}
   <p className="v2-caption">{points.length?`${points[0].date} ~ ${points.at(-1).date} · ${points.length}거래일`:'수집된 실제 관측 자료 기준'}{points.length>0&&points.length<period?` · 요청 ${period}일 중 확보한 기간 표시`:''} · KRX+NXT 통합 수급 · 지수는 KRX · {mode==='cumulative'?'선택 기간 첫날부터 일별 순매수 합산':'각 거래일의 순매수'} · 날짜 눈금은 5거래일 간격 · 통합 확인 자료만 합산 · 당일 자료는 NXT 마감 전 변경될 수 있습니다.{error?' · 갱신 지연 · 마지막 정상 자료 표시':''}</p>
+  <InvestorDailyTable rows={feed?.markets?.[board]||[]} period={period} board={board} date={date}/>
  </section>;
 }
