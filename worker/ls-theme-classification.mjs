@@ -1,8 +1,9 @@
 import catalog from '../src/data/stock-map.json' with {type:'json'};
 import {pendingSector,VERIFICATION_METHOD} from './stock-verification.mjs';
 export const LS_THEME_SOURCE='https://openapi.ls-sec.co.kr/apiservice';
+export const canUseLsThemes=row=>row?.verification?.method===VERIFICATION_METHOD&&(row.verification.status==='verified'||row.verification.reason==='INDUSTRY_REQUIRES_REVIEW');
 export function classifyLsThemes(verified,rows,checkedAt){
- if(verified?.verification?.method!==VERIFICATION_METHOD||verified.verification.reason!=='INDUSTRY_REQUIRES_REVIEW')return verified;
+ if(!canUseLsThemes(verified))return verified;
  const tags=[...new Set((rows||[]).map(r=>r.tmname).filter(t=>typeof t==='string'&&t.trim()&&t.length<=60).map(t=>t.trim()))].filter(t=>!pendingSector(t)&&!/관리종목|투자주의|투자경고|거래정지|상승률|하락률|거래량|급등주|신규상장|우선주/.test(t)).slice(0,12);
  if(!tags.length)return verified;
  const tag=tags[0],matching=catalog.filter(r=>r.sector===tag||r.subSector===tag||r.themes.includes(tag)),sectors=[...new Set(matching.map(r=>r.sector))];

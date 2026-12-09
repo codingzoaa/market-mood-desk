@@ -5,7 +5,7 @@ const now=new Date(),date=briefingDay(now),token=String(process.env.TELEGRAM_BOT
 if(!token)throw Error('HIGHLIGHT_SIGNING_KEY_MISSING');
 let ready=false;
 for(let attempt=0;attempt<24;attempt++){
- try{const check=await fetch('https://market-note-ls-api.kby0991.workers.dev/api/market-briefing?date='+date,{signal:AbortSignal.timeout(12000)});if(check.ok&&(await check.json()).highlightCapacity>=3000){ready=true;break;}}catch{}
+ try{const check=await fetch('https://market-note-ls-api.kby0991.workers.dev/api/market-briefing?date='+date,{signal:AbortSignal.timeout(12000)});if(check.ok&&(await check.json()).closingHighlightVersion===1){ready=true;break;}}catch{}
  await new Promise(resolve=>setTimeout(resolve,5000));
 }
 if(!ready)throw Error('HIGHLIGHT_DEPLOYMENT_NOT_READY');

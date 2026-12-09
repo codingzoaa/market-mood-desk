@@ -23,3 +23,8 @@ Checks: `node --test tests/stock-verification.test.mjs`, `npm test`, `npx tsc --
 Taxonomy changes trigger the existing verification workflow. Its generated data is recomputed through the same rules on subsequent hourly runs, so automation does not revert to raw industry labels. The UI exposes official-industry provenance and separate corporate business evidence where applicable.
 
 The daily retry includes product-evidenced music, dramas/VFX, cosmetics, games, robotics, optical networking and semiconductor equipment. Successful verification deploys the shared Worker registry and dispatches Pages so all views use the same classifications. Manual and shared edits keep precedence. Stale products and identity mismatches remain pending.
+
+
+## 2026-12-09 기타 종목 LS 참고 분류
+
+매시간 정각·30분 슬롯마다 기타(미분류 포함) 대상만 검사합니다. 대상이 없으면 KIND·LS 요청을 하지 않습니다. 회사명·종목코드·시장을 KIND로 대조한 후 LS t1532 종목별 테마를 우선 참고합니다. LS 테마가 없으면 검증된 사업 분류를 보완 근거로 사용하고 근거 부족 종목은 기타로 유지합니다. 정상 분류된 종목과 수동 확정 분류는 덮어쓰지 않습니다. LS 호출 제한과 18초 예산에 맞춰 회당 최대 10종목을 오래 대기한 순서로 처리하며 남은 기타는 다음 슬롯에 이어서 검사합니다. 시세 수집은 5분 간격을 유지합니다.
