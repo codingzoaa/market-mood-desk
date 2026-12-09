@@ -29,7 +29,7 @@ const fixture=()=>{
  };
  setInterval(()=>{
   const footer=document.querySelector('.data-disclosure');
-  document.documentElement.dataset.browserCheck=JSON.stringify({footerDisplay:footer&&getComputedStyle(footer).display,layout:document.querySelector('.app-shell')?.getAttribute('data-layout'),width:innerWidth,debug:[...document.querySelectorAll('summary')].some(x=>x.textContent==='시간 테스트')});
+  document.documentElement.dataset.browserCheck=JSON.stringify({footerDisplay:footer&&getComputedStyle(footer).display,sourceDirection:footer&&getComputedStyle(footer.querySelector('nav')).flexDirection,sourceHeight:footer?.querySelector('nav').getBoundingClientRect().height,layout:document.querySelector('.app-shell')?.getAttribute('data-layout'),width:innerWidth,debug:[...document.querySelectorAll('summary')].some(x=>x.textContent==='시간 테스트')});
  },250);
 };
 const inject='<script>('+fixture.toString()+')();</script>';
@@ -51,6 +51,7 @@ try{
   assert.equal(doc.querySelector('main h1')?.textContent,title,name+' route');
   assert.match(doc.querySelector('.data-disclosure')?.textContent||'',/투자 권유가 아닙니다/,name+' disclosure');
   assert.notEqual(checks.footerDisplay,'none',name+' footer CSS');assert.ok(checks.footerDisplay,name+' loaded');
+  assert.equal(checks.sourceDirection,'row',name+' compact source links');if(width>=1024)assert.ok(checks.sourceHeight<=32,name+' footer source row height');
   assert.equal(checks.layout,width>=1024?'desktop':'mobile',name+' layout');assert.equal(checks.debug,false,name+' debug hidden');
   results.push({name,...checks});
  }

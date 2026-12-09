@@ -532,3 +532,7 @@ html[data-theme=dark] .marketnote-v2 .event-kind-all{--event-color:#becdd7;--eve
  .marketnote-v2 .top-actions .demo-data-badge{position:absolute;left:10px;bottom:2px;padding:0 4px;font-size:var(--fs-xs)}
  .marketnote-v2 .topbar:has(.demo-data-badge) .brand{align-self:flex-start;margin-top:6px!important}
 }
+/* Footer links must not inherit the sidebar's global vertical nav spacing. */
+.marketnote-v2 .data-disclosure-sources nav{flex-direction:row;padding:0;margin:0}
+.marketnote-v2 .data-disclosure-sources nav a{padding:1px 0;font-size:var(--fs-xs);line-height:1.5}
+.marketnote-v2 .data-disclosure-sources nav a:hover{background:transparent;color:var(--v2-accent)}
