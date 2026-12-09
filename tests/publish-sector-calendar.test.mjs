@@ -35,12 +35,10 @@ test('no trusted headline or missing second gainer stays pending',()=>{
  assert.equal(prepareEditorial(date,only,[story],mapping).sectors.length,0);
  assert.equal(nextState(date,null,'당일 기사 누락').status,'pending');
 });
-test('index update is idempotent, never rewrites other dated reviews',()=>{
- const src="import type {ScoreInput} from './close-score';\nconst records=[...historicalReviews,review20261105];\n";
- const next=updateIndex(src,date);
- assert.ok(next.includes("import {review20261109} from './close-review-2026-11-09';"));
- assert.ok(next.includes('review20261105,review20261109];'));
- assert.equal(updateIndex(next,date),next);
+test('JSON index update is idempotent and retains other dated previews',()=>{
+ const previous={date:'2026-11-05',sectors:[],managed:false},src=JSON.stringify({schemaVersion:1,reviews:[previous]});
+ const review={date,sectors:[{name:'반도체',status:'NEW',leader:'주도 +2.00%',companions:'동반 +1.00%',reason:'본문은 인덱스에 들어가지 않음'}]};
+ const next=updateIndex(src,review),parsed=JSON.parse(next);assert.deepEqual(parsed.reviews[0],previous);assert.equal(parsed.reviews[1].date,date);assert.equal(parsed.reviews[1].managed,true);assert.match(parsed.reviews[1].sha256,/^[a-f0-9]{64}$/);assert.equal(parsed.reviews[1].sectors[0].reason,undefined);assert.equal(updateIndex(next,review),next);
 });
 test('co-rise calendar accepts modest concurrent gains without a +2% or +4% stock',()=>{
  const modest={...good,stocks:good.stocks.map((s,i)=>({...s,changePct:i===0?0.8:i===1?0.3:s.changePct}))};

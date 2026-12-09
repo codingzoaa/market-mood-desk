@@ -30,6 +30,8 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      - name: Check tracked files for supported credential patterns
+        run: npm run check:secrets
       - run: npm test
       - name: Check TypeScript
         run: npx tsc --noEmit

@@ -1,3 +1,4 @@
+import {closeReviews,mockCloseReviewFetch,settleCloseReview} from './helpers/close-review-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
@@ -5,9 +6,9 @@ import {build} from 'esbuild';
 
 await build({entryPoints:['src/close-calendar.tsx'],bundle:true,platform:'node',format:'esm',outfile:'work/close-calendar.js',packages:'external',jsx:'automatic'});
 const {default:Calendar}=await import('../work/close-calendar.js');
-await build({entryPoints:['src/close-reviews.ts'],bundle:true,platform:'node',format:'esm',outfile:'work/close-review-fixtures.mjs'});
-const {closeReviews}=await import('../work/close-review-fixtures.mjs');
+
 const newest=closeReviews.at(-1);
+globalThis.fetch=mockCloseReviewFetch();
 
 test('latest verified close review preserves TOP3 calendar and variable-size TOP5 detail toggle',async()=>{
  const dom=new JSDOM('<div id="root"></div>');
@@ -15,7 +16,7 @@ test('latest verified close review preserves TOP3 calendar and variable-size TOP
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
  const React=await import('react'),{createRoot}=await import('react-dom/client');
  const root=createRoot(document.getElementById('root'));
- const click=async selector=>React.act(async()=>document.querySelector(selector).click());
+ const click=async selector=>{await React.act(async()=>document.querySelector(selector).click());await settleCloseReview(React,document);};
  const showDate=async(date,suffix='장 마감 리뷰')=>{
   const selector='[aria-label="'+date+' '+suffix+'"]';
   for(let attempt=0;attempt<80&&!document.querySelector(selector);attempt++){
@@ -28,7 +29,7 @@ test('latest verified close review preserves TOP3 calendar and variable-size TOP
  const clickDate=async(date,suffix='장 마감 리뷰')=>click(await showDate(date,suffix));
 
  try{
-  await React.act(async()=>root.render(React.createElement(Calendar)));
+  await React.act(async()=>root.render(React.createElement(Calendar)));await settleCloseReview(React,document);
   assert.match(document.querySelector('.close-calendar-grid-panel h2').textContent,/강세 섹터 캘린더/);
   assert.equal(document.querySelectorAll('.calendar-comparison table tbody tr').length>0,true);
   assert.equal(document.querySelector('.calendar-update-status'),null);
@@ -100,7 +101,7 @@ test('latest verified close review preserves TOP3 calendar and variable-size TOP
   await clickDate('2026-09-28','리뷰 미등록');
   assert.equal(document.querySelectorAll('.close-sector').length,0);
   assert.match(document.querySelector('.close-review').textContent,/2026-09-28/);
-  await React.act(async()=>[...document.querySelectorAll('button')].find(x=>x.textContent==='최신 리뷰').click());
+  await React.act(async()=>[...document.querySelectorAll('button')].find(x=>x.textContent==='최신 리뷰').click());await settleCloseReview(React,document);
   assert.equal(document.querySelectorAll('.close-sector').length,newest.sectors.length);
   assert.match(document.querySelector('.close-review').textContent,new RegExp(newest.date));
  }finally{await React.act(async()=>root.unmount());}

@@ -536,3 +536,37 @@ html[data-theme=dark] .marketnote-v2 .event-kind-all{--event-color:#becdd7;--eve
 .marketnote-v2 .data-disclosure-sources nav{flex-direction:row;padding:0;margin:0}
 .marketnote-v2 .data-disclosure-sources nav a{padding:1px 0;font-size:var(--fs-xs);line-height:1.5}
 .marketnote-v2 .data-disclosure-sources nav a:hover{background:transparent;color:var(--v2-accent)}
+
+/* C12: stable card widths, content-height rows, and one news format. */
+.briefing-one-line{margin:0 0 8px;font-size:var(--fs-base);font-weight:700}
+.briefing-session-tabs{margin-bottom:10px}
+.briefing-leader-board{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.briefing-leader-card,.briefing-reference-sectors,.news-theme-card{min-width:0;width:100%}
+.briefing-reference-sectors{margin-top:8px}.briefing-reference-sectors section{padding:8px 0;border-top:1px solid var(--v2-line)}
+.briefing-reference-sectors ul{padding:0;list-style:none}
+.briefing-issue-sources a{display:block;padding:3px 0;font-size:var(--fs-xs)}
+.news-related-themes{color:var(--v2-muted)}
+@media(max-width:767px){.briefing-leader-board{grid-template-columns:minmax(0,1fr)}}
+
+.marketnote-v2 .turnover-ranking table{width:100%;border-collapse:collapse;table-layout:fixed}
+.turnover-ranking th,.turnover-ranking td{padding:7px 6px;border-bottom:1px solid var(--v2-line);text-align:right;vertical-align:middle}
+.turnover-ranking th:nth-child(1){width:40px}.turnover-ranking th:nth-child(2){width:42%;text-align:left}.turnover-ranking td:nth-child(2){text-align:left}
+.turnover-ranking th:last-child{width:54px}.ranking-stock{display:inline-flex;gap:5px;align-items:center;border:0;background:transparent;padding:0;color:inherit;text-align:left;font-weight:700;cursor:pointer}.ranking-stock small{color:var(--v2-muted);font-weight:400}
+.ranking-sector-chip{display:inline-block;margin-left:6px;padding:1px 5px;border-radius:5px;background:var(--v2-subtle);color:var(--v2-accent);font-size:var(--fs-xs)}
+.ranking-sector-summary{padding-top:6px;font-size:var(--fs-xs);color:var(--v2-muted)}.ranking-sector-summary>span{display:inline-block;margin:5px 12px 0 0}
+.marketnote-v2 .index-sample-turnover{display:block;margin-top:3px;text-align:left;color:var(--v2-muted)}
+.market-macro-toggle{grid-column:1/-1;font-size:var(--fs-xs);color:var(--v2-muted)}.market-macro-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}.market-macro-row .market-indicator-card{padding:8px;min-height:0}.macro-clock{display:block;color:var(--v2-muted)}
+@media(max-width:767px){.ranking-stock{display:flex;flex-wrap:wrap}.ranking-sector-chip{margin-left:0}.turnover-ranking th:nth-child(2){width:38%}.market-macro-row{grid-template-columns:minmax(0,1fr)}}
+
+.investor-coverage{padding:7px 10px;background:var(--v2-subtle);border-radius:6px;font-size:var(--fs-xs);color:var(--v2-muted)}
+.investor-daily-table{margin-top:10px;border-top:1px solid var(--v2-line);padding-top:10px}.investor-table-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.investor-table-scroll{max-height:340px;overflow:auto}.investor-table-scroll table{width:100%;min-width:620px;border-collapse:collapse;font-variant-numeric:tabular-nums}.investor-table-scroll :is(td,th){text-align:right;padding:6px 8px;border-bottom:1px solid var(--v2-line)}.investor-table-scroll th:first-child{text-align:left}.investor-table-scroll thead th{position:sticky;top:0;background:var(--v2-paper);z-index:1}
+
+.unified-calendar [hidden]{display:none!important}
+.calendar-view-switch{flex-shrink:0}.calendar-agenda{display:flex;flex-direction:column;gap:10px;max-height:680px;overflow:auto}.calendar-agenda h3{font-size:var(--fs-base);margin:8px 0}
+.agenda-event{display:flex;align-items:flex-start;width:100%;gap:8px;padding:9px 8px;margin:4px 0;border:1px solid var(--v2-line);border-radius:6px;background:var(--v2-paper);color:var(--v2-text);text-align:left;cursor:pointer}.agenda-event span{min-width:0}.agenda-event b{display:block;overflow-wrap:anywhere}.agenda-event small{display:block;color:var(--v2-muted)}
+.v2-event-row.event-important{border-left:3px solid var(--v2-accent);padding-left:10px}.event-importance,.ipo-stage{display:inline-block;margin:0 4px 4px 0;padding:1px 5px;background:var(--v2-subtle);border-radius:4px;color:var(--v2-accent)}
+.calendar-event-chip.event-important,.agenda-event.event-important{border-left:3px solid var(--v2-accent)}
+.v2-event-day.is-past,.calendar-agenda>.is-past{background:var(--v2-subtle);color:var(--v2-muted)}.v2-event-day.is-past .calendar-event-chip{background:var(--v2-paper);color:var(--v2-muted)}
+.event-local-time{font-size:var(--fs-xs)!important;color:var(--v2-muted)}
+@media(max-width:767px){.calendar-agenda{max-height:520px}.calendar-controls{flex-wrap:wrap}.calendar-view-switch{margin-left:auto}}

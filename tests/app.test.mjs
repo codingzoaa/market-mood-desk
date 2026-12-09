@@ -1,3 +1,4 @@
+import {mockCloseReviewFetch,settleCloseReview} from './helpers/close-review-fixtures.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
@@ -16,7 +17,7 @@ const { default: Desk } = await import('../work/desk.js');
 const { localApi } = await import('../work/storage.js');
 const {demoMarketDetails}=await import('../work/market-details.js');
 const { dayKey, demoSnapshots } = await import('../work/market.js');
-const click = async el => { assert.ok(el, 'click target exists'); await act(async () => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable:true }))); };
+const click = async el => { assert.ok(el, 'click target exists'); await act(async () => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable:true }))); await settleCloseReview(React,document); };
 const button = text => [...document.querySelectorAll('button')].find(b => b.textContent.includes(text));
 
 const routeGroup={briefing:'시장',flows:'시장',events:'시장',watchlist:'종목',overview:'시장',signals:'전략',sectors:'섹터',calendar:'섹터',stockmap:'섹터',leaders:'종목',stocks:'종목',drawdown:'종목',account:'계좌',strategy:'전략'};
@@ -25,7 +26,7 @@ test('automatic live data, header date and intraday flows, workspace separation 
  localStorage.clear();const previous=globalThis.fetch;const record={...demoSnapshots('2026-11-18').at(-1),source:'LS증권 KRX · 테스트',note:''};
  record.details=demoMarketDetails(record);
  record.details.flowHistory=['0900','0905','0910'].map((time,i)=>({time,asOf:record.date+'T09:'+String(i*5).padStart(2,'0')+':00+09:00',markets:{KOSPI:{individual:i*100,foreign:-i*80,changePct:i*.1},KOSDAQ:{individual:i*10,foreign:-i*8,changePct:-i*.2}}}));
- globalThis.fetch=async url=>Response.json(String(url).includes('market-details')?{details:record.details}:{schemaVersion:2,snapshots:[record],feed:{}});
+ globalThis.fetch=mockCloseReviewFetch(async url=>Response.json(String(url).includes('market-details')?{details:record.details}:{schemaVersion:2,snapshots:[record],feed:{}}));
  let root=createRoot(document.getElementById('root'));
  try{
   await act(async()=>root.render(React.createElement(Desk)));
