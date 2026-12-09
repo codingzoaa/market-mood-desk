@@ -1,7 +1,7 @@
 import {isDebugMode} from '../shared/debug-mode.mjs';
 import BriefingSectorStocks from './briefing-sector-stocks';
 import {CalendarEvent} from './event-calendar';
-import {calendarSummary} from '../shared/event-calendar.mjs';
+import {calendarDayCounts} from '../shared/event-calendar.mjs';
 import {briefingClock,briefingSession,briefingOrder} from '../shared/briefing-layout.mjs';
 import {BriefingNewsBoard,BriefingLeaderBoard} from './briefing-boards';
 import {selectMorningIssues,closingBriefingSnapshot,closingThemeSelection} from '../shared/briefing-selection.mjs';
@@ -31,8 +31,8 @@ export default function MarketBriefing({date,snapshots,demo,registry,onStock,hid
  const summaryThemes=briefingSectors(current?.stocks?.length?current:leaderSnapshot).slice(0,3);
  const capSource=leaderSnapshot?.details?.heatmap||(capDetails?.date===leaderDate?capDetails?.heatmap:null),marketCaps=new Map<string,number>((capSource?.stocks||[]).map(stock=>[stock.symbol,stock.marketCap]));
  const debug=isDebugMode(),clock=briefingClock(now,debug?simulation:''),activeSession=briefingSession(clock),sessionOrder=briefingOrder(clock);
- const eventRows=calendarSummary(feed?.sourceStatus?.events==='ready'?feed.events:[...(feed?.events||[]),...calendar.events],date,'today',now);
- const schedule=<article id="briefing-schedule" className={'briefing-overview-card briefing-schedule '+(eventRows.length<=2?'briefing-schedule-banner':'briefing-schedule-panel')}><header><h3>오늘 일정·이슈 <small>{eventRows.length}건</small></h3><a href="#events">전체 일정 →</a></header>{eventRows.length?<div className="briefing-adaptive-events">{eventRows.map(e=><details key={e.id}><summary><time>{e.dateOnly?'시각 미정':time(e.at)}</time><span>{e.title}</span><b aria-hidden="true">⌄</b></summary><CalendarEvent event={e}/></details>)}</div>:<p className="briefing-empty">오늘 남은 중요 일정 없음</p>}</article>;
+ const eventCounts=calendarDayCounts(feed?.sourceStatus?.events==='ready'?feed.events:[...(feed?.events||[]),...calendar.events],date,now),eventRows=eventCounts.remaining;
+ const schedule=<article id="briefing-schedule" className={'briefing-overview-card briefing-schedule '+(!eventRows.length?'briefing-schedule-empty ':'')+(eventRows.length<=2?'briefing-schedule-banner':'briefing-schedule-panel')}><header><h3>오늘 남은 일정·이슈 <small>{eventRows.length}건</small></h3>{eventCounts.ended>0&&<small className="briefing-event-counts" title="중요도 높은 일정 기준 · 종료는 예정 시각 경과를 뜻하며 실제 행사 종료를 확인한 값은 아닙니다.">오늘 전체 {eventCounts.total}건 · 종료 {eventCounts.ended}건</small>}<a href="#events">전체 일정 →</a></header>{eventRows.length?<div className="briefing-adaptive-events">{eventRows.map(e=><details key={e.id}><summary><time>{e.dateOnly?'시각 미정':time(e.at)}</time><span>{e.title}</span><b aria-hidden="true">⌄</b></summary><CalendarEvent event={e}/></details>)}</div>:<p className="briefing-empty">오늘 남은 중요 일정 없음</p>}</article>;
  const leaderStocks=useMemo(()=>closingCandidates(leaderSnapshot),[leaderSnapshot]);
  const cutoff=date+'T09:00:00+09:00',start=previous?.stockAsOf||previous?.asOf||new Date(Date.parse(cutoff)-86400000).toISOString();
  const overseas=!demo&&globalFeed?.observationDate===date?globalFeed.rows.filter(r=>['nasdaq','sp500','dow','sox'].includes(r.id)&&Number.isFinite(r.changePct)&&Date.parse(r.asOf)<=Date.parse(cutoff)&&Date.parse(cutoff)-Date.parse(r.asOf)<4*86400000):[];
