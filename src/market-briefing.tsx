@@ -432,9 +432,11 @@ export default function MarketBriefing({
         id="briefing-close"
         title="장마감 핵심 종목 압축"
         meta={closed ? time(quotesAsOf) + ' 조회' : '장 마감 후'}
-        description="거래대금 100억 이상 · 52주 신고가 또는 역사적 신고가"
+        description="거래대금 100억 이상 · 52주 신고가·역사적 신고가 또는 상한가"
       >
-        <p className="briefing-criterion">거래대금 100억 이상 · 52주 신고가 또는 역사적 신고가</p>
+        <p className="briefing-criterion">
+          거래대금 100억 이상 · 52주 신고가·역사적 신고가 또는 상한가
+        </p>
         {closed ? (
           <>
             {closing.length ? (
@@ -442,13 +444,13 @@ export default function MarketBriefing({
             ) : (
               <p className="briefing-empty">
                 {feed?.stockHighlights?.length
-                  ? '확인된 신고가 중 조건에 맞는 종목이 없습니다.'
-                  : '신고가 검증 자료를 수집하고 있습니다.'}
+                  ? '신고가·상한가 중 조건에 맞는 종목이 없습니다.'
+                  : '신고가·상한가 검증 자료를 수집하고 있습니다.'}
               </p>
             )}
             <p className="briefing-caption">
-              신고가 검증 {time(feed?.stockHighlightsUpdatedAt || feed?.newsUpdatedAt)} · 네이버증권
-              장중 고가 기준
+              신고가·상한가 검증 {time(feed?.stockHighlightsUpdatedAt || feed?.newsUpdatedAt)} ·
+              네이버증권
             </p>
           </>
         ) : (
@@ -672,7 +674,7 @@ export default function MarketBriefing({
           장전 뉴스 07:00·08:40·08:55 KST 수집 목표, 이후 30분 간격 보완. 정규장 15:30 이후 수집
           자료가 도착하면 당일 주도 테마·주도주로 전환합니다. 장중 주도주 변화는 5분마다 수집된 최신
           시세에서 거래대금 1,500억 이상·등락률 +4% 이상 종목을 섹터별로 표시합니다. 장마감 핵심
-          종목 압축은 거래대금 100억 이상이며 당일 52주 신고가 또는 역사적 신고가가 검증된
+          종목 압축은 거래대금 100억 이상이며 52주 신고가·역사적 신고가 또는 상한가가 검증된
           종목입니다. 수집 표본에 포함된 종목만 표시합니다. 비슷한 제목은 하나의 이슈로 묶습니다.
           ‘수집 내 최초’는 실제 최초 보도 시각이 아니며 신규·기존 재료 판정은 보류합니다. 종목
           연결은 기사에 이름이 명시된 종목의 섹터맵 분류입니다.

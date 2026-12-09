@@ -7,5 +7,12 @@ test('high collector covers negative closes and more than one hundred qualifying
  const {collectStockHighlights}=await import('../scripts/stock-highlights.mjs');
  const stocks=Array.from({length:102},(_,i)=>({symbol:String(i).padStart(6,'0'),name:'일반종목'+i,changePct:-1,turnoverKRW:100e8}));
  const fetchImpl=async url=>{if(url.includes('/api/dashboard'))return Response.json({snapshots:[{date:'2026-12-07',stocks}]});const symbol=url.match(/stock\/(\d{6})/)?.[1];if(url.endsWith('/basic'))return Response.json({...basic,itemCode:symbol});if(url.endsWith('/integration'))return Response.json({...info,itemCode:symbol});return new Response(xml);};
- const result=await collectStockHighlights('2026-12-07',{fetchImpl});assert.equal(result.length,102);assert.ok(result.every(s=>s.is52WeekHigh&&s.isAllTimeHigh));
+ const result=await collectStockHighlights('2026-12-07',{fetchImpl});assert.equal(result.length,102);assert.ok(result.every(s=>s.is52WeekHigh&&s.isAllTimeHigh&&!s.isClosing52WeekHigh&&!s.isClosingAllTimeHigh&&s.closingVerified));
+});
+
+test('closing highs reject an intraday touch and require the closing price to reach the reference high',()=>{
+ const touch=highlightFromSources('000660',basic,info,xml,'2026-12-07');assert.equal(touch.is52WeekHigh,true);assert.equal(touch.isClosing52WeekHigh,false);assert.equal(touch.isClosingAllTimeHigh,false);assert.equal(touch.closingVerified,true);
+ const closing=highlightFromSources('000660',{...basic,closePrice:'140'},info,xml,'2026-12-07');assert.equal(closing.isClosing52WeekHigh,true);assert.equal(closing.isClosingAllTimeHigh,true);
+ assert.equal(highlightFromSources('000660',{...basic,localTradedAt:'2026-12-07T15:25:00+09:00'},info,xml,'2026-12-07').closingVerified,false);
+ assert.equal(highlightFromSources('000660',{...basic,closePrice:'140'},info,'','2026-12-07').isClosingAllTimeHigh,false);
 });
