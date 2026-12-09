@@ -16,7 +16,7 @@ test('Today’s Market precedes the 5-minute index and flow chart in the Korean 
 test('An LS snapshot cannot replace an independently verified editorial calendar review',async()=>{
  await build({entryPoints:['src/close-calendar.tsx'],bundle:true,platform:'node',format:'esm',outfile:'work/close-calendar-dynamic.mjs',packages:'external',jsx:'automatic'});
  const {default:Calendar}=await import('../work/close-calendar-dynamic.mjs');
- 
+
  const latest=closeReviews.at(-1);
  globalThis.fetch=mockCloseReviewFetch();
  const dom=new JSDOM('<main id="root"></main>');
