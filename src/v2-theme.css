@@ -561,3 +561,12 @@ html[data-theme=dark] .marketnote-v2 .event-kind-all{--event-color:#becdd7;--eve
 .investor-coverage{padding:7px 10px;background:var(--v2-subtle);border-radius:6px;font-size:var(--fs-xs);color:var(--v2-muted)}
 .investor-daily-table{margin-top:10px;border-top:1px solid var(--v2-line);padding-top:10px}.investor-table-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .investor-table-scroll{max-height:340px;overflow:auto}.investor-table-scroll table{width:100%;min-width:620px;border-collapse:collapse;font-variant-numeric:tabular-nums}.investor-table-scroll :is(td,th){text-align:right;padding:6px 8px;border-bottom:1px solid var(--v2-line)}.investor-table-scroll th:first-child{text-align:left}.investor-table-scroll thead th{position:sticky;top:0;background:var(--v2-paper);z-index:1}
+
+.unified-calendar [hidden]{display:none!important}
+.calendar-view-switch{flex-shrink:0}.calendar-agenda{display:flex;flex-direction:column;gap:10px;max-height:680px;overflow:auto}.calendar-agenda h3{font-size:var(--fs-base);margin:8px 0}
+.agenda-event{display:flex;align-items:flex-start;width:100%;gap:8px;padding:9px 8px;margin:4px 0;border:1px solid var(--v2-line);border-radius:6px;background:var(--v2-paper);color:var(--v2-text);text-align:left;cursor:pointer}.agenda-event span{min-width:0}.agenda-event b{display:block;overflow-wrap:anywhere}.agenda-event small{display:block;color:var(--v2-muted)}
+.v2-event-row.event-important{border-left:3px solid var(--v2-accent);padding-left:10px}.event-importance,.ipo-stage{display:inline-block;margin:0 4px 4px 0;padding:1px 5px;background:var(--v2-subtle);border-radius:4px;color:var(--v2-accent)}
+.calendar-event-chip.event-important,.agenda-event.event-important{border-left:3px solid var(--v2-accent)}
+.v2-event-day.is-past,.calendar-agenda>.is-past{background:var(--v2-subtle);color:var(--v2-muted)}.v2-event-day.is-past .calendar-event-chip{background:var(--v2-paper);color:var(--v2-muted)}
+.event-local-time{font-size:var(--fs-xs)!important;color:var(--v2-muted)}
+@media(max-width:767px){.calendar-agenda{max-height:520px}.calendar-controls{flex-wrap:wrap}.calendar-view-switch{margin-left:auto}}
