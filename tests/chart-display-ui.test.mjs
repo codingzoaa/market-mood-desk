@@ -15,3 +15,13 @@ test('normal program readout hides technical seconds; debug opt-in exposes them'
  const d=render();assert.match(d.querySelector('.flow-chart-readout').textContent,/15:55 기준 · 1분 지연/);assert.doesNotMatch(d.querySelector('.flow-chart-readout').textContent,/원본|60초/);assert.match(d.querySelector('.program-observation').title,/원본 15:54:00 · 60초 전/);
  const old=globalThis.window;try{globalThis.window={location:{search:'?debug=1'}};assert.match(render().querySelector('.program-debug-source').textContent,/원본 15:54:00 · 60초 전/);}finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
 });
+
+test('clean amount labels increase upward and the domain ends on the final observation',()=>{
+ const details={date:'2026-12-08',flowHistory:['1550','1555'].map(time=>({time,markets:{KOSPI:{individual:10000,foreign:-5000,institution:2000,changePct:1}}}))};
+ const d=new JSDOM(renderToStaticMarkup(React.createElement(FlowChart,{details,alwaysOpen:true,focusChart:'flow'}))).window.document;
+ const svg=d.querySelector('svg'),groups=[...svg.children].filter(n=>n.tagName.toLowerCase()==='g'&&n.querySelector('text'));
+ const labels=groups.map(g=>g.querySelector('text'));assert.ok(labels.length>=3);
+ assert.ok(Number(labels[0].getAttribute('y'))>Number(labels.at(-1).getAttribute('y')));
+ assert.ok(Number(labels[0].textContent.replaceAll(',',''))<Number(labels.at(-1).textContent.replaceAll(',','')));
+ assert.match(svg.textContent,/15:55/);assert.doesNotMatch(svg.textContent,/16:15/);
+});

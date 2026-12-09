@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {API_URL} from './live';
 import {investorDailyPoints} from '../shared/investor-daily.mjs';
-import {investorColors as colors,tightFiveTicks,fiveDayTicks} from '../shared/investor-chart.mjs';
+import {investorColors as colors,niceFiveTicks,fiveDayTicks} from '../shared/investor-chart.mjs';
 const fields=['individual','foreign','institution','index'] as const;
 const names={individual:'개인',foreign:'외국인',institution:'기관',index:'지수'};
 const amount=(n:number)=>n.toLocaleString('ko-KR',{maximumFractionDigits:0});
@@ -13,9 +13,9 @@ export default function DailyInvestorPanel({date}:{date:string}){
  const points=investorDailyPoints(feed?.markets?.[board]||[],period,mode),label=board==='KOSPI'?'코스피':'코스닥';
  useEffect(()=>{const node=svgRef.current;if(!node)return;const measure=()=>{const w=node.getBoundingClientRect().width;if(w>0)setWidth(w);};measure();const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null;observer?.observe(node);window.addEventListener('resize',measure);return()=>{observer?.disconnect();window.removeEventListener('resize',measure);};},[points.length,period]);
  const picked=points[hover===null?points.length-1:Math.min(hover,points.length-1)],flowFields=fields.filter(k=>k!=='index'&&visible[k]);
- const flowTicks=tightFiveTicks(points.flatMap(p=>flowFields.map(k=>p[k])),{includeZero:true}),indexTicks=tightFiveTicks(points.map(p=>p.index),{minStep:.01});
+ const flowTicks=niceFiveTicks(points.flatMap(p=>flowFields.map(k=>p[k])),{includeZero:true}),indexTicks=niceFiveTicks(points.map(p=>p.index),{minStep:.01});
  const left=86,right=82,top=46,bottom=350,plot=Math.max(1,width-left-right),x=(i:number)=>left+(i+.5)*plot/Math.max(1,points.length);
- const y=(v:number,ticks:number[]=flowTicks)=>bottom-(v-ticks[0])/(ticks[4]-ticks[0])*(bottom-top),ticks=fiveDayTicks(points.length);
+ const y=(v:number,ticks:number[]=flowTicks)=>bottom-(v-ticks[0])/(ticks.at(-1)!-ticks[0])*(bottom-top),ticks=fiveDayTicks(points.length);
  const chipValue=(k:typeof fields[number])=>picked?(k==='index'?indexValue(picked[k])+' pt':amount(picked[k])+'억'):'—';
  return <section className="panel daily-investor-panel" aria-label="투자자 수급 추이">
   <div className="section-title"><h2>코스피·코스닥 수급동향</h2><span className="muted">단위: 억원 · 지수: 포인트</span></div>
@@ -28,8 +28,8 @@ export default function DailyInvestorPanel({date}:{date:string}){
   {points.length?<div className="daily-chart-scroll"><div className="daily-chart-canvas" style={{minWidth:period>=120?900:period>=60?650:420}}>
    <svg ref={svgRef} className="daily-flow-svg" viewBox={`0 0 ${width} 410`} role="group" aria-label={`${label} ${period}일 ${mode==='cumulative'?'누적순매수':'당일순매수'}와 지수 차트`} onMouseLeave={()=>setHover(null)}>
     <text className="daily-axis-title" x={left} y="22">순매수(억원) · 공통축</text><text className="daily-index-axis" x={width-right} y="22" textAnchor="end" style={{fill:colors.index}}>{label}(pt)</text>
-    {flowTicks.map((value,i)=>{const rowY=bottom-i*(bottom-top)/4;return <g className="daily-axis-grid" key={i}><line x1={left} x2={width-right} y1={rowY} y2={rowY} stroke={value===0?'#afbeb6':'#e1e8e4'} strokeDasharray={value===0?undefined:'3 4'}/><text className="daily-flow-tick" x={left-12} y={rowY+4} textAnchor="end">{amount(value)}</text><text className="daily-index-axis" x={width-right+12} y={rowY+4} style={{fill:colors.index}}>{indexValue(indexTicks[i])}</text></g>;})}
-    {flowTicks[0]<0&&flowTicks[4]>0&&!flowTicks.includes(0)&&<line className="daily-zero-line" x1={left} x2={width-right} y1={y(0)} y2={y(0)} stroke="#afbeb6"><title>순매수 0</title></line>}
+    {flowTicks.map((value,i)=>{const rowY=bottom-i*(bottom-top)/(flowTicks.length-1);return <g className="daily-axis-grid" key={i}><line x1={left} x2={width-right} y1={rowY} y2={rowY} stroke={value===0?'#afbeb6':'#e1e8e4'} strokeDasharray={value===0?undefined:'3 4'}/><text className="daily-flow-tick" x={left-12} y={rowY+4} textAnchor="end">{amount(value)}</text><text className="daily-index-axis" x={width-right+12} y={rowY+4} style={{fill:colors.index}}>{indexValue(indexTicks[0]+i*(indexTicks[4]-indexTicks[0])/(flowTicks.length-1))}</text></g>;})}
+    {flowTicks[0]<0&&flowTicks.at(-1)!>0&&!flowTicks.includes(0)&&<line className="daily-zero-line" x1={left} x2={width-right} y1={y(0)} y2={y(0)} stroke="#afbeb6"><title>순매수 0</title></line>}
     {fields.filter(k=>visible[k]).map(k=>k==='index'||mode==='cumulative'?<path data-series={k} key={k} d={points.map((p,i)=>(i?'L':'M')+x(i)+','+y(p[k],k==='index'?indexTicks:flowTicks)).join(' ')} fill="none" stroke={colors[k]} strokeWidth={k==='index'?2.8:2.2} strokeDasharray={k==='index'?'6 4':undefined}/>:<g data-series={k} key={k}>{points.map((p,i)=><rect key={p.date} x={x(i)+(fields.indexOf(k)-1.5)*Math.min(9,plot/points.length/3.5)} y={Math.min(y(0,flowTicks),y(p[k],flowTicks))} width={Math.max(1,Math.min(8,plot/points.length/3.5))} height={Math.max(1,Math.abs(y(0,flowTicks)-y(p[k],flowTicks)))} fill={colors[k]} opacity=".8"/>)}</g>)}
     {hover!==null&&<line x1={x(hover)} x2={x(hover)} y1={top} y2={bottom} stroke="#90a49a" strokeDasharray="3 3"/>}
     {ticks.map(i=><text className="daily-date-tick" key={i} x={x(i)} y="376" textAnchor="middle">{points[i].date.slice(5)}</text>)}
