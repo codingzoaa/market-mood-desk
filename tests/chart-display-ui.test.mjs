@@ -8,3 +8,10 @@ test('intraday chart uses the same teal foreign category as the daily chart, pre
  assert.ok(d.querySelector('line[stroke="'+investorColors.foreign+'"]'));assert.equal(d.querySelectorAll('line[stroke="#3275d6"]').length,0);
  assert.equal(intradayInvestorColors.individual,'#df8250');assert.equal(intradayInvestorColors.institution,'#8b5cf6');assert.equal(investorColors.foreign,intradayInvestorColors.foreign);
 });
+
+test('normal program readout hides technical seconds; debug opt-in exposes them',()=>{
+ const details={date:'2026-12-08',programFlow:{markets:{KOSPI:[{time:'1555',sourceTime:'155400',sourceAgeSeconds:60,netBuy:2,changePct:1}]}}};
+ const render=()=>new JSDOM(renderToStaticMarkup(React.createElement(FlowChart,{details,alwaysOpen:true,focusChart:'program'}))).window.document;
+ const d=render();assert.match(d.querySelector('.flow-chart-readout').textContent,/15:55 기준 · 1분 지연/);assert.doesNotMatch(d.querySelector('.flow-chart-readout').textContent,/원본|60초/);assert.match(d.querySelector('.program-observation').title,/원본 15:54:00 · 60초 전/);
+ const old=globalThis.window;try{globalThis.window={location:{search:'?debug=1'}};assert.match(render().querySelector('.program-debug-source').textContent,/원본 15:54:00 · 60초 전/);}finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
+});
