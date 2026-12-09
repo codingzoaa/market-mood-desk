@@ -18,8 +18,9 @@ const fixture=()=>{
  const snapshots=[{date,asOf,stockAsOf:asOf,source:'LS증권 KRX · browser fixture',stocks:[{symbol:'000660',name:'SK하이닉스',market:'KOSPI',themes:['반도체'],price:100000,changePct:4,turnoverKRW:200000000000},{symbol:'005930',name:'삼성전자',market:'KOSPI',themes:['반도체'],price:70000,changePct:2,turnoverKRW:180000000000}],etfs:[],metrics:{kospi:5223.94,kospiChangePct:2,kosdaq:707.27,kosdaqChangePct:-.58},note:''}];
  window.addEventListener('error',e=>document.documentElement.dataset.browserError=String(e.message));
  window.addEventListener('unhandledrejection',e=>document.documentElement.dataset.browserError=String(e.reason));
- window.fetch=async input=>{
-  const url=new URL(typeof input==='string'?input:input.url,location.href);let value={};
+ const nativeFetch=window.fetch.bind(window);
+ window.fetch=async(input,options)=>{
+  const url=new URL(typeof input==='string'?input:input.url,location.href);if(url.origin===location.origin&&/^\/close-reviews\//.test(url.pathname))return nativeFetch(input,options);let value={};
   if(url.pathname==='/api/dashboard')value={schemaVersion:2,snapshots,feed:{failed:false}};
   if(url.pathname==='/api/market-details')value={date,details:null};
   if(url.pathname==='/api/stock-map')value={version:1,entries:[]};
@@ -35,7 +36,9 @@ const fixture=()=>{
 const inject='<script>('+fixture.toString()+')();</script>';
 const demo=await build({stdin:{contents:"import {createRoot} from 'react-dom/client';import Desk from './src/desk';createRoot(document.getElementById('root')).render(<Desk initialDemo={true}/>);",resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,format:'iife',jsx:'automatic',minify:true,define:{'process.env.NODE_ENV':'"production"'}});
 const demoJs=demo.outputFiles[0].text.replace(/<\/(script|body|head)/gi,(_,tag)=>'<\\/'+tag);
-const server=createServer((request,response)=>{
+const server=createServer(async(request,response)=>{
+ const archive=request.url.match(/^\/close-reviews\/(\d{4}-\d{2}-\d{2})\.json(?:\?.*)?$/);
+ if(archive){try{response.setHeader('content-type','application/json;charset=utf-8');response.end(await readFile('dist/close-reviews/'+archive[1]+'.json'));}catch{response.statusCode=404;response.end('not found');}return;}
  response.setHeader('content-type','text/html;charset=utf-8');
  let html=request.url.startsWith('/demo')?original.replace(/<script>[\s\S]*<\/script>/,()=>'<script>'+demoJs+'</script>'):original;
  response.end(html.replace('<head>','<head>'+inject));
@@ -43,7 +46,7 @@ const server=createServer((request,response)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port,results=[];
 try{
- for(const width of [1440,390])for(const [route,title] of [['overview','오늘의 시장'],['briefing','시장 브리핑'],['flows','투자자 수급'],['events','통합 일정']]){
+ for(const width of [1440,390])for(const [route,title] of [['overview','오늘의 시장'],['briefing','시장 브리핑'],['flows','투자자 수급'],['events','통합 일정'],['calendar','강세 섹터 캘린더']]){
   const name=route+'-'+width;
   const {stdout}=await exec(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--no-proxy-server','--disable-background-networking','--user-data-dir='+resolve(directory,name+'-profile'),'--virtual-time-budget=6000','--window-size='+width+',1000','--screenshot='+resolve(directory,name+'.png'),'--dump-dom',origin+'/#'+route],{timeout:45000,maxBuffer:8000000});
   const doc=new JSDOM(stdout).window.document,checks=JSON.parse(doc.documentElement.dataset.browserCheck||'{}');
@@ -53,6 +56,7 @@ try{
   assert.notEqual(checks.footerDisplay,'none',name+' footer CSS');assert.ok(checks.footerDisplay,name+' loaded');
   assert.equal(checks.sourceDirection,'row',name+' compact source links');if(width>=1024)assert.ok(checks.sourceHeight<=32,name+' footer source row height');
   assert.equal(checks.layout,width>=1024?'desktop':'mobile',name+' layout');assert.equal(checks.debug,false,name+' debug hidden');
+  if(route==='calendar')assert.ok(doc.querySelector('.close-sector-list'),name+' selected archive loaded');
   results.push({name,...checks});
  }
  const {stdout}=await exec(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--no-proxy-server','--user-data-dir='+resolve(directory,'demo-profile'),'--virtual-time-budget=6000','--window-size=390,1000','--screenshot='+resolve(directory,'demo-mobile.png'),'--dump-dom',origin+'/demo#overview'],{timeout:45000,maxBuffer:8000000});
@@ -60,5 +64,5 @@ try{
  assert.equal(doc.documentElement.dataset.browserError,undefined,'demo runtime');
  assert.equal(doc.querySelector('.demo-data-badge')?.textContent,'가상 데이터');
  await writeFile(resolve(directory,'results.json'),JSON.stringify({fixtureOnly:true,results,demoBadge:true},null,2));
- console.log('Chrome: 4 routes × 2 viewports + demo header passed');
+ console.log('Chrome: 5 routes × 2 viewports + demo header passed');
 }finally{server.close();}
