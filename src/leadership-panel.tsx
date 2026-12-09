@@ -1,8 +1,8 @@
 import {fmtPct} from '../shared/format.mjs';
 import InfoDisclosure from './info-disclosure';
-import React,{useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useState} from 'react';
 import {eligibleStocks,type Snapshot,type Stock} from './market';
-import {closeReviews} from './close-reviews';
+import {closeReviewIndex,loadCloseReview,type CloseReview} from './close-reviews';
 import {buildLeadership} from './leadership-model.mjs';
 const pct=(n:number|null|undefined,suffix='%')=>fmtPct(n).replace('%',suffix);
 const num=(n:number|null|undefined)=>n==null||!Number.isFinite(n)?'—':n.toFixed(1);
@@ -13,7 +13,10 @@ export default function LeadershipPanel({snapshots,date,demo,onStock,hideHeading
  const clean=useMemo(()=>snapshots.map(s=>({...s,stocks:eligibleStocks(s.stocks,s.etfs).filter(x=>!(/스팩|SPAC/i.test(x.name)||/(?:우|우B|우C|우선주)$/.test(x.name)))})),[snapshots]);
  const data=useMemo(()=>buildLeadership(clean,date),[clean,date]);
  const history=useMemo(()=>clean.filter(s=>s.date<=date).sort((a,b)=>a.date.localeCompare(b.date)).slice(-10).map(s=>({date:s.date,rows:buildLeadership(clean,s.date).rows})),[clean,date]);
- const review=demo?undefined:closeReviews.find(r=>r.date===date);
+ const [evidenceOpen,setEvidenceOpen]=useState(false),[retry,setRetry]=useState(0),[archive,setArchive]=useState<{date:string;review?:CloseReview;failed?:boolean}|null>(null);
+ const registered=!demo&&closeReviewIndex.some(r=>r.date===date);
+ useEffect(()=>{if(!evidenceOpen||!registered)return;let active=true;loadCloseReview(date).then(review=>{if(active)setArchive({date,review});}).catch(()=>{if(active)setArchive({date,failed:true});});return()=>{active=false;};},[date,registered,evidenceOpen,retry]);
+ const review=archive?.date===date&&!demo?archive.review:undefined;
  const shown=data.rows.filter(s=>(board==='ALL'||s.market===board)&&(group==='ALL'||s.sector===group)&&(!query||[s.name,s.symbol,s.sector||''].some(x=>x.toLowerCase().includes(query.toLowerCase())))).sort((a,b)=>(b[sort]??-Infinity)-(a[sort]??-Infinity)||b.turnoverKRW-a.turnoverKRW);
  return <div className="leadership-page">
  <section className="panel"><div className="section-title">{!hideHeading&&<div><span className="eyebrow">MARKET LEADERSHIP</span><h2>주도주 분석 · {date}</h2></div>}<span className="badge">{demo?'가상 예시':data.count+'종목 표본'}</span></div>
@@ -30,6 +33,6 @@ export default function LeadershipPanel({snapshots,date,demo,onStock,hideHeading
  </li>)}</ol>{!shown.length&&<p className="footnote" role="status">조건에 맞는 종목이 없습니다.</p>}
  <p className="footnote">— 는 자료 없음. 전일 비중 변화는 저장된 직전 관측일 대비이며 장중 누적 대금과 마감 대금의 시간 차이 및 표본 변경에 영향을 받습니다.</p></section>
  <InfoDisclosure title="최근 10개 관측일 순위 변화" panel><div className="table-scroll"><table className="leadership-table"><thead><tr><th>종목</th>{history.map(h=><th key={h.date}>{h.date.slice(5)}</th>)}</tr></thead><tbody>{data.rows.filter(x=>x.rank!=null).slice(0,15).map(s=><tr key={s.symbol}><td>{s.name}</td>{history.map(h=>{const rank=h.rows.find(x=>x.symbol===s.symbol)?.rank;return <td key={h.date} style={{background:rank!=null&&rank<=10?'rgba(43,111,79,.16)':undefined}}>{rank??'—'}</td>;})}</tr>)}</tbody></table></div><p className="footnote">현재 상위 15종목의 관측일별 순위. — 는 미수집 또는 점수 미산출이며 순위 이탈로 단정하지 않습니다.</p></InfoDisclosure>
- <InfoDisclosure title="뉴스·공시·실적 근거" panel>{review?<><p>{review.summary}</p>{review.sectors.map(s=><article className="leadership-reason" key={s.name}><strong>{s.name} · {s.leader}</strong><p>{s.reason}</p><small>{s.companions}</small><div>{s.sourceIds.map(i=>review.sources[i]).filter(Boolean).map((src,i)=><a key={i} href={src.url} target="_blank" rel="noopener noreferrer">{src.title}</a>)}</div></article>)}<p className="footnote">{review.coverageNote}</p></>:<p>선택일에 등록된 검증 마감 리뷰가 없습니다. 상승 재료 미확인.</p>}<p className="footnote">기존 마감 리뷰 근거만 표시합니다. 분봉 선행성·OpenDART 공시/확정 실적 자동 연동 및 뉴스 점수는 미구현이며 추정값을 사용하지 않습니다.</p></InfoDisclosure>
+ <InfoDisclosure title="뉴스·공시·실적 근거" panel onToggle={setEvidenceOpen}>{review?<><p>{review.summary}</p>{review.sectors.map(s=><article className="leadership-reason" key={s.name}><strong>{s.name} · {s.leader}</strong><p>{s.reason}</p><small>{s.companions}</small><div>{s.sourceIds.map(i=>review.sources[i]).filter(Boolean).map((src,i)=><a key={i} href={src.url} target="_blank" rel="noopener noreferrer">{src.title}</a>)}</div></article>)}<p className="footnote">{review.coverageNote}</p></>:registered?<div role="status"><p>{archive?.date===date&&archive.failed?'리뷰 본문 연결 지연 · 다시 시도하세요.':'선택한 날짜의 리뷰 근거를 불러오고 있습니다.'}</p>{archive?.failed&&<button onClick={()=>setRetry(value=>value+1)}>다시 불러오기</button>}</div>:<p>선택일에 등록된 검증 마감 리뷰가 없습니다. 상승 재료 미확인.</p>}<p className="footnote">기존 마감 리뷰 근거만 표시합니다. 분봉 선행성·OpenDART 공시/확정 실적 자동 연동 및 뉴스 점수는 미구현이며 추정값을 사용하지 않습니다.</p></InfoDisclosure>
  </div>;
 }

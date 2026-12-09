@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {reviewPreview} from '../shared/close-review-archive.mjs';
 import {marketSession,sessionRecoveryAllowed,minutes,timeOf} from '../shared/market-session.mjs';
 import {applySharedSectorEdits} from '../src/shared-sector-edits.mjs';
 import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
@@ -107,15 +109,11 @@ export function prepareEditorial(date,snapshot,headlines,catalog){
  return {date,session:'KRX 정규장 마감 · LS 저장 종목 검증',summary:'거래대금 상위 LS 표본·당일 신뢰매체 기사로 교차확인한 강세 섹터 '+sectors.length+'개',coverageNote:'정규장 종가 확인, LS 표본에서 동반 상승한 종목에 한해 당일 매체 기사와 교차검증. 상승 종목 2개 이상·상승 비율 60% 이상·표본 평균 양수 조건이며, 평균등락률·상승 비율·거래대금 순으로 선정합니다. KRX 공식 섹터 TOP5 순위가 아닙니다. 당일 시가총액·섹터 전체 Breadth·대표종목 기관/외국인 수급·확정 지속일 등 미확인 값은 강도점수 미산출. 기사 제목만으로 인과관계를 확정하지 않음. 검증 가능한 '+sectors.length+'개만 등록.',marketFlow:'종목별 수급 원자료 미확인 · 섹터 수급 점수 미산출',sources,sectors};
 }
 
-export function updateIndex(original,date){
- const identifier='review'+date.replaceAll('-','');
- const importLine="import {"+identifier+"} from './close-review-"+date+"';";
- if(original.includes(identifier))return original;
- const importAnchor="import type {ScoreInput} from './close-score';";
- if(!original.includes(importAnchor))throw Error('CLOSE_REVIEW_IMPORT_ANCHOR_MISSING');
- const match=original.match(/const records=\[([^\n]*)\];/);
- if(!match)throw Error('CLOSE_REVIEW_RECORDS_ANCHOR_MISSING');
- return original.replace(importAnchor,importAnchor+'\n'+importLine).replace(match[0],match[0].replace(/\];$/ ,','+identifier+'];'));
+export function updateIndex(original,review){
+ const index=JSON.parse(original);if(index.schemaVersion!==1||!Array.isArray(index.reviews))throw Error('CLOSE_REVIEW_INDEX_FORMAT');
+ const text=JSON.stringify(review,null,2)+'\n',sha256=createHash('sha256').update(text).digest('hex');
+ const entry=reviewPreview(review,true,sha256),rows=index.reviews.filter(row=>row.date!==review.date);
+ rows.push(entry);rows.sort((a,b)=>a.date.localeCompare(b.date));return JSON.stringify({...index,reviews:rows},null,2)+'\n';
 }
 export function nextState(date,review,reason,news=[]){
  if(review?.sectors?.length||review?.emptyReason)return {date,status:'published',checkedAt:new Date().toISOString(),reason:review.sectors.length+'개 강세 섹터의 당일 종가·동반 상승·기사 링크 검증 후 자동 PR/CI/배포',sources:review.sources.map(s=>s.url).slice(0,5)};
@@ -131,15 +129,15 @@ export async function main({date=reviewTargetDate(),readData=checkedFetch,readNe
  if(!iso.test(date)||date>currentDay())throw Error('INVALID_OR_FUTURE_DATE');
  const clock=dateParts(new Date()),time=clock.hour+clock.minute;
  if(process.env.GITHUB_EVENT_NAME==='workflow_run'&&time>='0900'&&time<marketSession(currentDay()).reviewAt)return {status:'not_due',date,changed:false,reason:'17:00 KST 검증 시작 전 · 다음 완료 이벤트에서 재확인'};
- const indexPath=path('src/close-reviews.ts'),index=readFileSync(indexPath,'utf8');
- const reviewPath=path('src/close-review-'+date+'.ts');
- const registered=index.includes('review'+date.replaceAll('-',''));
+ const indexPath=path('src/data/close-review-index.json'),index=readFileSync(indexPath,'utf8');
+ const reviewPath=path('public/close-reviews/'+date+'.json');
+ const entry=JSON.parse(index).reviews.find(review=>review.date===date),registered=!!entry;
  let previous=null;
  if(registered&&existsSync(reviewPath)){
-  try{const source=readFileSync(reviewPath,'utf8');const body=source.slice(source.indexOf('=',source.indexOf('export const'))+1).trim().replace(/;\s*$/,'');previous=JSON.parse(body);}catch{}
+  try{previous=JSON.parse(readFileSync(reviewPath,'utf8'));}catch{}
  }
  // Retry partially populated automated records; preserve legacy/manual records and full reviews.
- if(registered&&!rebuild&&(!previous||previous.sectors?.length>=5||previous.summary?.includes('충족 섹터 없음'))){console.log('SECTOR_ALREADY_PUBLISHED '+date);return {status:'already_published',date};}
+ if(registered&&!rebuild&&(entry.managed!==true||!previous||previous.sectors?.length>=5||previous.summary?.includes('충족 섹터 없음'))){console.log('SECTOR_ALREADY_PUBLISHED '+date);return {status:'already_published',date};}
  let review=null,headlines=[],reason='당일 종가 또는 기사 검증에 필요한 자료 부족';
  try{
   const dashboard=await readData(API+'?date='+date);
@@ -175,8 +173,9 @@ export async function main({date=reviewTargetDate(),readData=checkedFetch,readNe
  // Pending reviews are not treated as published; reruns may strengthen evidence.
  if(review){
   if(existsSync(reviewPath)&&!rebuild&&!registered)throw Error('REVIEW_FILE_EXISTS_WITHOUT_INDEX');
-  writeFileSync(reviewPath,"import type {CloseReview} from './close-reviews';\n// Verified same-day LS quote sample + dated news headlines; missing measurements are not inferred.\nexport const review"+date.replaceAll('-','')+":CloseReview="+JSON.stringify(review,null,2)+";\n");
-  writeFileSync(indexPath,updateIndex(index,date));
+  mkdirSync(path('public/close-reviews'),{recursive:true});
+  writeFileSync(reviewPath,JSON.stringify(review,null,2)+'\n');
+  writeFileSync(indexPath,updateIndex(index,review));
  }
  // Stable pending records do not cause repeated commits at each retry.
  const old=existsSync(statusPath)?JSON.parse(readFileSync(statusPath,'utf8')):null;

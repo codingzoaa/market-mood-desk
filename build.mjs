@@ -3,7 +3,9 @@ import {
   readFile,
   writeFile,
   mkdir,
-  copyFile
+  copyFile,
+  cp,
+  rm
 } from 'node:fs/promises';
 await mkdir('dist', { recursive: true });
 const result = await build({ entryPoints: ['src/main.tsx'], bundle: true, minify: true, write: false, format: 'iife', jsx: 'automatic', target: ['es2022'], define: { 'process.env.NODE_ENV': '"production"' }, legalComments: 'eof' });
@@ -28,3 +30,7 @@ await copyFile('src/data/sector-notes.json','dist/sector-notes.json');
 console.log('Copied reviewed sector notes');
 
 await copyFile('public/lossguard-sw.js','dist/lossguard-sw.js');
+
+await rm('dist/close-reviews',{recursive:true,force:true});
+await cp('public/close-reviews','dist/close-reviews',{recursive:true});
+console.log('Copied lazy daily review JSON');

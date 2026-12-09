@@ -62,7 +62,7 @@ jobs:
           if(!/^\d{4}-\d{2}-\d{2}$/.test(result.date))throw Error('REVIEW_RESULT_DATE_INVALID');
           fs.appendFileSync(process.env.GITHUB_OUTPUT,`date=${result.date}\nresult=${result.status}\n`);
           JS
-          git add public/sector-review-status.json src/close-reviews.ts src/close-review-20*.ts
+          git add public/sector-review-status.json src/data/close-review-index.json public/close-reviews
           if git diff --cached --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "SECTOR_NO_REVIEW_CHANGE"
