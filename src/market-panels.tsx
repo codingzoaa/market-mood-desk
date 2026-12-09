@@ -1,3 +1,4 @@
+import {fmtPct as pct} from '../shared/format.mjs';
 import ObservationTime from './observation-time';
 import InfoDisclosure from './info-disclosure';
 import FlowChart from './flow-chart';
@@ -5,7 +6,7 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {Snapshot} from './market';
 import {heatColor,tileLayout,type Board,type Flow,type IndexDetail} from './market-details';
 const n=(v:number|undefined,d=0)=>v===undefined?'—':v.toLocaleString('ko-KR',{maximumFractionDigits:d});
-const pct=(v:number|undefined)=>v===undefined?'—':(v>0?'+':'')+n(v,2)+'%';
+
 const sign=(v:number|undefined)=>v===undefined?'—':(v>0?'+':'')+n(v,1);
 const time=(v:string|undefined)=>v?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(v))+' KST':'수집 대기';
 function Spark({q}:{q?:IndexDetail}){

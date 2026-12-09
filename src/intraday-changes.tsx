@@ -1,6 +1,7 @@
+import {fmtPct as pct} from '../shared/format.mjs';
 import {sectorLabel} from './sector-edits.mjs';
 import type {ReactNode} from 'react';
-const pct=(n:number)=>`${n>0?'+':''}${n.toFixed(2)}%`;
+
 const money=(n:number)=>Math.round(n/1e8).toLocaleString('ko-KR')+'억';
 export default function IntradayChanges({changes,stockLink}:{changes:any;stockLink:(stock:any)=>ReactNode}){
  const groups=new Map<string,any[]>();for(const stock of changes.stocks.slice(0,10)){const sector=sectorLabel(stock.sector||stock.themes?.[0]),rows=groups.get(sector)||[];rows.push(stock);groups.set(sector,rows);}

@@ -1,7 +1,8 @@
+import {fmtPct as fmt} from '../shared/format.mjs';
 import {useState,type ReactNode} from 'react';
 import {smallMarketCap} from '../shared/briefing-layout.mjs';
 import {morningImportance} from '../shared/briefing-selection.mjs';
-const fmt=(n:number)=>`${n>0?'+':''}${n.toFixed(2)}%`;
+
 export function BriefingNewsBoard({issues,date}:{issues:any[];date:string}){
  const cutoff=Date.parse(date+'T09:00:00+09:00');
  const fresh=(issue:any)=>cutoff-Date.parse(issue.firstPublished)>=0&&cutoff-Date.parse(issue.firstPublished)<=12*3600000;

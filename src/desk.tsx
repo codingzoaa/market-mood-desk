@@ -1,3 +1,4 @@
+import {fmtPct as pct} from '../shared/format.mjs';
 import DailyInvestorPanel from './investor-daily';
 import StockNews from './stock-news';
 import SectorNewsCards from './sector-news-cards';
@@ -37,7 +38,7 @@ type View=WorkspaceView;
 const views: {key:View;name:string;short?:string}[]=[{key:'briefing',name:'시장 브리핑'},{key:'flows',name:'투자자 수급'},{key:'events',name:'통합 일정'},{key:'watchlist',name:'관심종목'},{key:'overview',name:'오늘의 시장'},{key:'sectors',name:'주도 섹터'},{key:'leaders',name:'주도주 분석'},{key:'stocks',name:'거래대금'},{key:'calendar',name:'강세 섹터 캘린더',short:'섹터 캘린더'},{key:'stockmap',name:'종목 섹터맵',short:'섹터맵'},{key:'signals',name:'시장 신호'},{key:'drawdown',name:'종목 낙폭 분석',short:'낙폭 분석'},{key:'strategy',name:'전략 분석'},{key:'account',name:'계좌 분석'}];
 const number=(v:number|null|undefined,d=0)=>v===undefined||v===null?'—':v.toLocaleString('ko-KR',{maximumFractionDigits:d});
 const money=(v:number)=>number(v/1e8,1)+'억';
-const pct=(v:number|null|undefined)=>v===undefined||v===null?'—':(v>0?'+':'')+number(v,2)+'%';
+
 function DownloadFile(name:string,content:string,type='application/json'){const u=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
 export default function Desk({initialSnapshots=[],initialView='overview',initialDemo=false}:{initialSnapshots?:Snapshot[];initialView?:View;initialDemo?:boolean}) {
  const classification=useStockClassification();

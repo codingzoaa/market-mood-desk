@@ -1,3 +1,4 @@
+import {fmtPct as percent} from '../shared/format.mjs';
 import {isDebugMode} from '../shared/debug-mode.mjs';
 import BriefingSectorStocks from './briefing-sector-stocks';
 import {CalendarEvent} from './event-calendar';
@@ -10,7 +11,7 @@ import type {Snapshot,Stock} from './market';
 import {API_URL,liveMarketDetails} from './live';
 import {briefingDay,briefingSectors,closingCandidates,intradayBriefingCandidates,closingHighCandidates,groupBriefingNews,upcomingEvents} from '../shared/market-briefing.mjs';
 import calendar from './data/market-events.json';
-const percent=(n:number)=>`${n>0?'+':''}${n.toFixed(2)}%`;
+
 const money=(n:number)=>`${Math.round(n/1e8).toLocaleString('ko-KR')}억`;
 const time=(s?:string)=>s&&Number.isFinite(Date.parse(s))?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(s)):'수집 대기';
 const dateTime=(s:string)=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(s));

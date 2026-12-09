@@ -1,3 +1,4 @@
+import {fmtPct} from '../shared/format.mjs';
 import InfoDisclosure from './info-disclosure';
 import DataQuality from './data-quality';
 import ChartControls from './chart-controls';
@@ -58,7 +59,7 @@ function KospiPensionSignalChart({ points }: {points: Point[]}) {
           const signal = p.rsi !== null && p.rsi <= 35 && p.netBuyBillion >= 100;
           return '<b>' + date + '</b><br/>' +
             '코스피 ' + fmt(p.close) + 'P' +
-            (typeof change === 'number' ? ' (' + (change >= 0 ? '+' : '') + fmt(change) + '%)' : '') +
+            (typeof change === 'number' ? ' (' + fmtPct(change) + ')' : '') +
             '<br/>RSI(14) ' + (p.rsi === null ? '계산 전' : fmt(p.rsi)) +
             '<br/>연기금 등 ' + (p.netBuyBillion >= 0 ? '+' : '') + fmt(p.netBuyBillion * 10, 0) + '억원' +
             (signal ? '<br/><b style="color:#d94d40">음영 구간 · 신호 조건 충족 (클릭)</b>' : '');
@@ -165,7 +166,7 @@ function KospiPensionSignalChart({ points }: {points: Point[]}) {
       <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8}}>
         {returns.map(item => <div key={item.days} style={{padding:'12px 8px',background:'#fff',borderRadius:8,border:'1px solid #e3ebe5',textAlign:'center'}}>
           <div style={{fontSize:12,color:'#64776d'}}>{item.days}거래일 후</div>
-          <strong style={{fontSize:20,color:item.value===null?'#64776d':item.value>=0?'#c64040':'#2868b0'}}>{item.value===null?'미산출':(item.value>=0?'+':'')+fmt(item.value)+'%'}</strong>
+          <strong style={{fontSize:20,color:item.value===null?'#64776d':item.value>=0?'#c64040':'#2868b0'}}>{item.value===null?'미산출':fmtPct(item.value)}</strong>
           <div style={{fontSize:11,color:'#7b897f'}}>{item.date ?? '미래 데이터 없음'}</div>
         </div>)}
       </div>

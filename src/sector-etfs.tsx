@@ -1,10 +1,11 @@
+import {fmtPct as pct} from '../shared/format.mjs';
 import InfoDisclosure from './info-disclosure';
 import EtfHoldingsDialog from './etf-holdings';
 import {useEffect,useRef,useState} from 'react';
 import {SECTOR_ETFS} from '../shared/sector-etfs.mjs';
 import {API_URL} from './live';
-const pct=(v:number|null)=>v===null?'—':(v>0?'+':'')+v.toLocaleString('ko-KR',{maximumFractionDigits:2})+'%';
-const pp=(v:number|null)=>v===null?'—':(v>0?'+':'')+v.toLocaleString('ko-KR',{maximumFractionDigits:2})+'%p';
+
+const pp=(v:number|null)=>pct(v).replace('%','%p');
 const tone=(n:number|null)=>n===null?'':n>=0?'flow-positive':'flow-negative';
 const phase=(r:any)=>r.rs20>=0?(r.rs5>=0?'강세 지속':'둔화'):(r.rs5>=0?'개선 중':'약세 지속');
 const color=(r:any)=>r.rs20>=0?(r.rs5>=0?'#26876d':'#e49a38'):(r.rs5>=0?'#3977e8':'#a5aeb8');
