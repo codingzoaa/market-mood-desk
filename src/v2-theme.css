@@ -519,3 +519,9 @@ html[data-theme=dark] .marketnote-v2 .event-kind-all{--event-color:#becdd7;--eve
 /* One selected-menu treatment for every workspace and viewport. */
 .marketnote-v2 .workspace-navigation :is(.workspace-group-link.active,.workspace-subnav a[aria-current=page]){background:var(--v2-subtle)!important;color:var(--v2-accent)!important;border-color:transparent!important;box-shadow:none!important;font-weight:700}
 .marketnote-v2 .workspace-navigation a:focus-visible{outline:2px solid var(--v2-accent);outline-offset:2px}
+
+.marketnote-v2 main>.data-disclosure{display:flex!important;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 0 4px;font-size:var(--fs-xs);color:var(--v2-muted);line-height:1.5}
+.data-disclosure-sources,.data-disclosure-sources nav{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap}
+.data-disclosure a{color:var(--v2-muted);text-decoration:underline;text-underline-offset:3px}
+.marketnote-v2 main .data-disclosure p{margin:0;font-size:var(--fs-xs)!important}
+.data-disclosure a:focus-visible{outline:2px solid var(--v2-accent);outline-offset:3px}

@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {dataDeliveryNotice,sourcesForView} from '../shared/data-sources.mjs';
+import {build} from 'esbuild';import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {JSDOM} from 'jsdom';
+await build({entryPoints:['src/data-disclosure.tsx'],bundle:true,platform:'node',format:'esm',outfile:'work/data-disclosure.mjs',packages:'external',jsx:'automatic'});
+const {default:Footer}=await import('../work/data-disclosure.mjs');
+test('delivery notices distinguish demo, failure and missing clocks without claiming real time',()=>{assert.match(dataDeliveryNotice({demo:true,failed:true}),/仮想|가상/);assert.match(dataDeliveryNotice({failed:true}),/마지막 정상/);assert.match(dataDeliveryNotice({asOf:'invalid'}),/시각 미확인/);assert.match(dataDeliveryNotice({asOf:'2026-12-09T10:00:00+09:00'}),/보장하지/);});
+test('every core screen has visible source links and the investment notice',()=>{for(const view of ['overview','briefing','flows','events']){const html=renderToStaticMarkup(React.createElement(Footer,{view,asOf:'2026-12-09T10:00:00+09:00'})),d=new JSDOM(html).window.document;assert.match(d.querySelector('footer').textContent,/투자 권유가 아닙니다/);assert.match(d.querySelector('time').textContent,/12.09 10:00 KST/);for(const a of d.querySelectorAll('a')){assert.equal(new URL(a.href).protocol,'https:');assert.equal(a.rel,'noopener noreferrer');}assert.equal(d.querySelectorAll('a').length,sourcesForView(view).length);}});

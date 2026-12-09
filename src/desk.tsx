@@ -1,3 +1,4 @@
+import DataDisclosure from './data-disclosure';
 import {ObservationContext} from './observation-time';
 import {fmtMarketTime,marketStateAt} from '../shared/market-time.mjs';
 import {fmtPct as pct} from '../shared/format.mjs';
@@ -153,7 +154,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
     {view==='drawdown'&&<DrawdownPanel hideHeading/>}
     {view==='data'&&dataPage()}
     {view!=='overview'&&view!=='calendar'&&<footer><span>MARKETNOTE</span><span>{view==='account'?'LS 실현손익 · 기록된 날짜 기준 · KST':view==='drawdown'?'LS 수정종가 · 선택 기간 고점 기준':`KRX · 수급·시장 신호 ${marketSession(selected).flowEnd.slice(0,2)}:${marketSession(selected).flowEnd.slice(2)} 마감 · KST`}</span></footer>}
-    <footer className="v2-footer"><strong>MARKETNOTE 2.0</strong><span>LS증권 시세 · 출처별 갱신 시각 확인 · 메모는 브라우저 저장</span></footer>
+    <DataDisclosure view={view} demo={demo} failed={!!feed?.failed||marketDetail?.date===selected&&marketDetail.failed} asOf={headerAsOf}/>
    </main>
   </div>
   {expanded&&<FullscreenPanel title={expanded==='heatmap'?'업종 히트맵':'오늘의 시장'} onClose={()=>{setExpanded(null);if(navPath==='flows'||navPath==='heatmap')navigate('overview');}}>{!demo&&marketDetail?.date===selected&&marketDetail.failed&&<p className="feature-notice" role="status">시장 상세 연결 지연 · 마지막 정상 기록을 표시합니다.</p>}{expanded==='heatmap'?<HeatmapPanel snap={panelSnap} board={heatBoard} onBoard={setHeatBoard}/>:<InvestorPanel snap={panelSnap}/>}</FullscreenPanel>}
