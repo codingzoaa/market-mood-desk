@@ -1,3 +1,4 @@
+import {ROTATION_ROW_LIMIT} from '../shared/sector-presentation.mjs';
 import {getSector} from '../shared/sector-classification.mjs';
 import {shareClass} from '../shared/share-class.mjs';
 import {validateDetails,type MarketDetails} from './market-details.ts';
@@ -31,11 +32,14 @@ export function rankSectors(stocks: Stock[],etfs:Etf[]=[]) {
  return [...map.values()].map(s=>({...s,changePct:s.turnoverKRW?s.weighted/s.turnoverKRW:0,share:total?s.turnoverKRW/total*100:0,leaders:s.leaders.sort((a,b)=>b.turnoverKRW-a.turnoverKRW)})).sort((a,b)=>b.turnoverKRW-a.turnoverKRW);
 }
 export function rotations(snapshots: Snapshot[], end:string, topN=50, market='ALL') {
- const start=shiftDay(end,-27), recent=snapshots.filter(s=>s.date>=start&&s.date<=end).sort((a,b)=>a.date.localeCompare(b.date));
- const map=new Map<string,{name:string;values:(number|null)[];appearances:number;total:number}>();
- recent.forEach((snap,i)=>{ for(const sector of rankSectors(gainers(snap.stocks,topN,market,snap.etfs))) { const row=map.get(sector.name)||{name:sector.name,values:Array(recent.length).fill(null),appearances:0,total:0};row.values[i]=sector.share;row.appearances++;row.total+=sector.turnoverKRW;map.set(row.name,row); } });
- return {dates:recent.map(s=>s.date),rows:[...map.values()].sort((a,b)=>b.total-a.total).slice(0,8)};
+ const start=shiftDay(end,-27),recent=snapshots.filter(s=>s.date>=start&&s.date<=end).sort((a,b)=>a.date.localeCompare(b.date));
+ const totals=new Map<string,number>();
+ for(const snap of recent)for(const group of rankSectors(gainers(snap.stocks,3000,'ALL',snap.etfs)))totals.set(group.name,(totals.get(group.name)||0)+group.turnoverKRW);
+ const names=[...totals].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ko')).slice(0,ROTATION_ROW_LIMIT).map(([name])=>name);
+ const groups=recent.map(s=>rankSectors(gainers(s.stocks,topN,market,s.etfs)));
+ return {dates:recent.map(s=>s.date),rows:names.map(name=>{const values=groups.map(day=>day.length?day.find(g=>g.name===name)?.share??0:null);return {name,values,appearances:values.filter(v=>v!==null&&v>0).length,total:totals.get(name)||0};})};
 }
+
 const text = (v:unknown,label:string,max=100) => { if(typeof v!=='string'||!v.trim()||v.length>max) throw new Error(label+' 형식을 확인하세요.');return v.trim(); };
 const num=(v:unknown,label:string,min:number,max:number)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)throw new Error(label+' 범위를 확인하세요.');return v;};
 export function validateSnapshot(raw: any, today=dayKey()): Snapshot {
