@@ -8,7 +8,7 @@ export function canonicalSector(value){if(isPendingSector(value))return null;ret
 // Explicit classifications (including user-defined sectors) take precedence.
 // Only registered theme aliases may supply a missing broad classification.
 export function getSector(stock){
- if(stock?.sector!==undefined&&stock.sector!==null&&String(stock.sector).trim())return canonicalSector(stock.sector);
+ if(stock?.sector!==undefined&&stock.sector!==null&&String(stock.sector).trim()){if(stock.verification?.classificationMethod==='LS_T1532_THEME_V1'&&!aliases.has(key(stock.sector)))return null;return canonicalSector(stock.sector);}
  for(const tag of stock?.themes||[]){const found=aliases.get(key(tag));if(found&&!isPendingSector(found))return found;}
  return null;
 }

@@ -16,7 +16,7 @@ test('one resolver collapses explicit aliases, respects a pending classification
  for(const name of ['보안주(정보)','사이버보안'])assert.equal(getSector({themes:[name]}),'사이버보안');
  for(const name of ['2차전지','2차전지(소재/부품)','2차전지 소재'])assert.equal(canonicalSector(name),'2차전지');
  assert.equal(getSector({sector:'기타',themes:['로봇']}),null);
- assert.equal(getSector({themes:['등록되지 않은 이벤트']}),null);
+ assert.equal(getSector({themes:['등록되지 않은 이벤트']}),null);assert.equal(getSector({sector:'미등록 LS 테마',verification:{classificationMethod:'LS_T1532_THEME_V1'}}),null);
  assert.equal(getSector({sector:'사용자 확정 분류',themes:['로봇']}),'사용자 확정 분류');
  const row={themes:['보안주(정보)','급등']};getSector(row);assert.deepEqual(row.themes,['보안주(정보)','급등']);
 });

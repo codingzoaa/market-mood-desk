@@ -1,4 +1,4 @@
-import {canonicalSector} from '../shared/sector-classification.mjs';
+import {canonicalSector,getSector} from '../shared/sector-classification.mjs';
 // Display projections use the current registry; source quotes and editorial evidence stay intact.
 const identity=v=>String(v||'').replaceAll(' ','');
 export function classifyStocks(stocks,registry){
@@ -6,7 +6,7 @@ export function classifyStocks(stocks,registry){
  return stocks.map(stock=>{
   const row=byCode.get(stock.symbol);
   if(!row||row.market!==stock.market||identity(row.name)!==identity(stock.name))return stock;
-  return {...stock,sector:row.sector,subSector:row.subSector,themes:[...new Set([row.sector,row.subSector,...row.themes].filter(Boolean))]};
+  return {...stock,sector:getSector(row)||'기타',subSector:row.subSector,themes:[...new Set([row.sector,row.subSector,...row.themes].filter(Boolean))]};
  });
 }
 export function classifyReviews(reviews,registry){
