@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { sortSectorPerformance, sectorObservationCount } from '../shared/sector-presentation.mjs';
+import { useEffect, useMemo, useState } from 'react';
 import type { Snapshot } from './market';
 import { sectorPerformance } from './v2-model.mjs';
 import { fmtPct } from '../shared/format.mjs';
@@ -13,16 +14,26 @@ export default function SectorWorkspace({
   date,
   onSelect,
   hideHeading = false,
+  onHeatmap,
 }: {
   hideHeading?: boolean;
+  onHeatmap?: (board: 'KOSPI' | 'KOSDAQ') => void;
   snapshots: Snapshot[];
   date: string;
   onSelect: (sector: string) => void;
 }) {
   const [period, setPeriod] = useState(1),
-    [mode, setMode] = useState('rank');
+    [mode, setMode] = useState('rank'),
+    [sort, setSort] = useState('change');
+  const available = sectorObservationCount(snapshots, date);
+  useEffect(() => {
+    if (available < period) setPeriod(1);
+  }, [available, period]);
   const data = useMemo(() => sectorPerformance(snapshots, date, period), [snapshots, date, period]);
-  const { ranked, insufficient } = splitSectorSamples(data.rows);
+  const samples = splitSectorSamples(data.rows);
+  const ranked = sortSectorPerformance(samples.ranked, sort),
+    insufficient = sortSectorPerformance(samples.insufficient, sort);
+  const maxChange = Math.max(1, ...data.rows.map((r: any) => Math.abs(r.change)));
   const pending = snapshots.find((s) => s.date === date)?.stocks.filter((s) => !getSector(s)) || [];
   const tile = (s: any, index: number, limited = false) => (
     <button
@@ -38,11 +49,17 @@ export default function SectorWorkspace({
       </div>
       <b className={s.change > 0 ? 'positive' : s.change < 0 ? 'negative' : ''}>
         {fmtPct(s.change)}
+        <span className="sector-change-meter" aria-hidden="true">
+          <i style={{ width: (Math.abs(s.change) / maxChange) * 100 + '%' }} />
+        </span>
       </b>
       <span className="v2-sector-amount">
         {Math.round(s.turnover / 1e8).toLocaleString('ko-KR')}억
         <small>
           상승 {s.up}/{s.count}
+          <span className="sector-breadth-meter" role="img" aria-label={`상승 ${s.up}/${s.count}`}>
+            <i style={{ width: (s.up / s.count) * 100 + '%' }} />
+          </span>
         </small>
       </span>
     </button>
@@ -66,8 +83,25 @@ export default function SectorWorkspace({
               <button
                 key={value}
                 aria-pressed={period === value}
+                disabled={available < Number(value)}
+                title={
+                  available < Number(value)
+                    ? `${value}개 관측일 필요 · ${available}개 확보`
+                    : undefined
+                }
                 onClick={() => setPeriod(Number(value))}
               >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="v2-segment" aria-label="섹터 정렬">
+            {[
+              ['change', '등락률 순'],
+              ['turnover', '거래대금 순'],
+              ['composite', '종합'],
+            ].map(([key, label]) => (
+              <button key={key} aria-pressed={sort === key} onClick={() => setSort(key)}>
                 {label}
               </button>
             ))}
@@ -82,6 +116,19 @@ export default function SectorWorkspace({
           </div>
         </div>
       </div>
+      <p className="v2-caption">
+        관측일 {available}개 확보 · 1주 5개·1개월 20개 필요 · 종합: 등락률·거래대금 백분위 각 50%
+      </p>
+      {onHeatmap && (
+        <div className="sector-heatmap-actions">
+          <span>업종 히트맵</span>
+          {(['KOSPI', 'KOSDAQ'] as const).map((board) => (
+            <button className="btn small" key={board} onClick={() => onHeatmap(board)}>
+              {board === 'KOSPI' ? '코스피' : '코스닥'} ↗
+            </button>
+          ))}
+        </div>
+      )}
       <p className="v2-caption">
         종목 평균 기준 · 순위는 {MIN_SECTOR_STOCKS}종목 이상인 섹터만 표시합니다. ETF 순위는 구성
         종목·가중치·관측 범위가 달라 결과가 다를 수 있습니다.
