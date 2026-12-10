@@ -1,3 +1,4 @@
+import {recordDataHealth} from './data-health.mjs';
 import {briefingObservation,halfHourlyBriefingChanges,briefingDay,safeLink} from '../shared/market-briefing.mjs';
 const PREFIX='market-briefing:v1:',encoder=new TextEncoder();
 const read=async(env,key)=>{const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(key).first();return row?JSON.parse(row.payload):null;};
@@ -40,7 +41,7 @@ export async function handleMarketBriefing(request,env,now=new Date()){
  const news=newsOk?data.news.map(n=>({headline:n.headline,published:n.published,link:safeLink(n.link),source:n.source,provider:'네이버 뉴스'})):old?.news||[];
  const events=eventsOk?data.events.map(e=>({id:String(e.id||e.title).slice(0,200),title:e.title,at:e.at,dateOnly:e.dateOnly===true,category:String(e.category||'일정').slice(0,30),sectors:String(e.sectors||'시장 전체').slice(0,80),importance:['높음','보통'].includes(e.importance)?e.importance:'보통',source:String(e.source||'공식 일정').slice(0,80),sourceUrl:safeLink(e.sourceUrl),...(Array.isArray(e.companies)?{companies:e.companies,marketCapAsOf:typeof e.marketCapAsOf==='string'?e.marketCapAsOf:null}:{}),...(e.ipo?{ipo:e.ipo}:{}),...(Array.isArray(e.metrics)?{metrics:e.metrics.slice(0,10)}:{}),...(Array.isArray(e.relatedStocks)?{relatedStocks:e.relatedStocks.filter(s=>s&&/^\d{6}$/.test(s.symbol)&&typeof s.name==='string'&&typeof s.reason==='string'&&safeLink(s.sourceUrl)).slice(0,12)}:{})})):old?.events||[];
  const value={updatedAt:data.retrievedAt,newsUpdatedAt:newsOk?data.retrievedAt:old?.newsUpdatedAt||null,eventsUpdatedAt:eventsOk?data.retrievedAt:old?.eventsUpdatedAt||null,news,events,stockHighlightsUpdatedAt:Array.isArray(data.stockHighlights)&&data.stockHighlights.length?data.retrievedAt:old?.stockHighlightsUpdatedAt||null,stockHighlights:Array.isArray(data.stockHighlights)&&data.stockHighlights.length?data.stockHighlights:old?.stockHighlights||[],sourceStatus:{news:newsOk?'ready':'delayed',events:eventsOk?'ready':'delayed'}};
- await save(env,id,value);return reply({date:today,status:'stored',news:news.length,events:events.length,telegramSent:false});
+ await save(env,id,value);await recordDataHealth(env,'briefing',newsOk?'success':'failure','SOURCE_UNAVAILABLE');await recordDataHealth(env,'events',eventsOk?'success':'failure','SOURCE_UNAVAILABLE');return reply({date:today,status:'stored',news:news.length,events:events.length,telegramSent:false});
 }
 
 

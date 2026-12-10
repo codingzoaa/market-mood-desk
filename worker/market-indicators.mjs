@@ -1,3 +1,4 @@
+import {recordDataHealth} from './data-health.mjs';
 import {globalQuoteSources} from '../shared/market-indicator-quotes.mjs';
 const PREFIX='market-indicators:v1:',encoder=new TextEncoder();
 const read=async(env,key)=>{const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(key).first();return row?JSON.parse(row.payload):null;};
@@ -27,5 +28,6 @@ export async function handleMarketIndicators(request,env,now=new Date()){
  const merged=new Map((old?.rows||[]).map(r=>[r.id,{...r,collectionError:true}]));for(const r of rows){const prior=merged.get(r.id);merged.set(r.id,prior&&Date.parse(prior.asOf)>Date.parse(r.asOf)?{...prior,collectionError:false}:r);}
  const value={schemaVersion:1,observationDate:today,retrievedAt:new Date(retrieved).toISOString(),provider:'Yahoo Finance',automatic:true,targetIntervalMinutes:15,status:rows.length===16?'ready':'partial',rows:[...merged.values()]};
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload WHERE json_extract(state.payload,\'$.retrievedAt\')<json_extract(excluded.payload,\'$.retrievedAt\')').bind(id,JSON.stringify(value)).run();
+ await recordDataHealth(env,'global',rows.length===16?'success':'failure','PARTIAL_DATA');
  return reply({status:value.status,observationDate:today,fetched:rows.length,available:value.rows.length,retrievedAt:value.retrievedAt});
 }

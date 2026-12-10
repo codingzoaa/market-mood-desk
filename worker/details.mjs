@@ -1,3 +1,4 @@
+import {recordDataHealth} from './data-health.mjs';
 import {marketSession,sessionRecoveryAllowed,minutes,timeOf} from '../shared/market-session.mjs';
 import {collectNaverHeatmap} from './naver-heatmap.mjs';
 import {normalizeFuturesOi} from './futures-oi.mjs';
@@ -88,6 +89,7 @@ export async function collectDetails(env){
    '$.indices.KOSPI.series',json(COALESCE(json_extract(state.payload,'$.indices.KOSPI.series'),'[]')),
    '$.indices.KOSDAQ.series',json(COALESCE(json_extract(state.payload,'$.indices.KOSDAQ.series'),'[]')))
   `).bind('details:'+date,JSON.stringify(merged),JSON.stringify(patch),points,points).run();
+  await recordDataHealth(env,'krx',details.errors.ls||details.errors.flows||details.errors.KOSPI||details.errors.KOSDAQ?'failure':'success','PARTIAL_DATA');
   try{await archivePutClose(env,merged);}catch{/* Existing live closing observations remain available for retry. */}
   await put(env,'flow-attempt:'+date+':'+bucket.time,{date,time:bucket.time,requestedAt:details.asOf,completedAt:new Date().toISOString(),status:merged.flowHistory.some(p=>p.time===bucket.time)?'COMPLETE':'FAILED',errors:details.errors});
  }finally{await env.DB.prepare("UPDATE state SET payload='0' WHERE id='details-lease' AND payload=?").bind(lease).run();}
