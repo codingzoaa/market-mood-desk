@@ -1,3 +1,4 @@
+import {sectorHref} from '../shared/sector-analysis.mjs';
 import DataState from './data-state';
 import ChangePct from './change-pct';
 import SectorTreemap from './sector-treemap';
@@ -428,7 +429,7 @@ function StockSectorMapContent({
                     <td data-label="대분류">
                       <a
                         className="sector-chip"
-                        href={sectorNoteHref(item.sector)}
+                        href={sectorHref(item.sector)}
                         title={item.sector + ' 자료 상세 보기'}
                       >
                         {item.sector}

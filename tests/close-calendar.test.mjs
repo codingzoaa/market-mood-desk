@@ -98,7 +98,7 @@ test('latest verified close review preserves TOP3 calendar and variable-size TOP
   assert.equal(document.querySelectorAll('.close-sector').length,1);
   assert.match(document.querySelector('.close-review').textContent,/확인 1개/);
   assert.equal(document.querySelectorAll('.close-day').length,20);
-  assert.equal([...document.querySelectorAll('a')].every(x=>x.href.startsWith('https://')),true);
+  assert.equal([...document.querySelectorAll('a')].every(x=>x.href.startsWith('https://') || x.getAttribute('href')?.startsWith('#sectors/detail/')),true);
   await showDate('2026-09-28','리뷰 미등록');
   await showDate('2026-10-09','휴장');
   assert.match(document.querySelector('[aria-label="2026-10-09 휴장"]').textContent,/휴장/);

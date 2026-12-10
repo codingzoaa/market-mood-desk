@@ -36,7 +36,7 @@ const fixture=(sectorEtfs)=>{
  setInterval(()=>{
   if(new URL(location.href).searchParams.has('grayscale')&&location.hash==='#flows'&&!dailySelected){const button=[...document.querySelectorAll('button')].find(x=>x.textContent==='당일순매수');if(button){button.click();dailySelected=true;}}
   const footer=document.querySelector('.data-disclosure');
-  document.documentElement.dataset.browserCheck=JSON.stringify({footerDisplay:footer&&getComputedStyle(footer).display,sourceDirection:footer&&getComputedStyle(footer.querySelector('nav')).flexDirection,sourceHeight:footer?.querySelector('nav').getBoundingClientRect().height,layout:document.querySelector('.app-shell')?.getAttribute('data-layout'),width:innerWidth,debug:[...document.querySelectorAll('summary')].some(x=>x.textContent==='시간 테스트')});
+  document.documentElement.dataset.browserCheck=JSON.stringify({sectorReturnDisplay:(()=>{const el=document.querySelector('.sector-detail table thead th:nth-child(2)');return el?getComputedStyle(el).display:null;})(),footerDisplay:footer&&getComputedStyle(footer).display,sourceDirection:footer&&getComputedStyle(footer.querySelector('nav')).flexDirection,sourceHeight:footer?.querySelector('nav').getBoundingClientRect().height,layout:document.querySelector('.app-shell')?.getAttribute('data-layout'),width:innerWidth,debug:[...document.querySelectorAll('summary')].some(x=>x.textContent==='시간 테스트')});
  },250);
 };
 const inject='<script>('+fixture.toString()+')('+JSON.stringify(SECTOR_ETFS)+');</script>';
@@ -52,7 +52,7 @@ const server=createServer(async(request,response)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port,results=[];
 try{
- for(const width of [1440,390])for(const [route,title] of [['overview','오늘의 시장'],['briefing','시장 브리핑'],['flows','투자자 수급'],['events','통합 일정'],['calendar','강세 섹터 캘린더'],['sectors','주도 섹터'],['sectors/rotation','섹터 순환매'],['stockmap','종목 섹터맵'],['stockmap/treemap','종목 섹터맵'],['leaders','주도주 분석'],['data-status','데이터 상태']]){
+ for(const width of [1440,390])for(const [route,title] of [['overview','오늘의 시장'],['briefing','시장 브리핑'],['flows','투자자 수급'],['events','통합 일정'],['calendar','강세 섹터 캘린더'],['sectors','주도 섹터'],['sectors/rotation','섹터 순환매'],['stockmap','종목 섹터맵'],['stockmap/treemap','종목 섹터맵'],['leaders','주도주 분석'],['data-status','데이터 상태'],['sectors/detail/'+encodeURIComponent('로봇'),'로봇 · 섹터 상세'],['sectors/detail/'+encodeURIComponent('피지컬 AI/휴머노이드 로봇'),'로봇 · 섹터 상세'],['sectors/detail/'+encodeURIComponent('없는섹터'),'없는섹터 · 섹터 상세']]){
   const name=route.replaceAll('/','-')+'-'+width;
   const {stdout}=await exec(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--no-proxy-server','--disable-background-networking','--user-data-dir='+resolve(directory,name+'-profile'),'--virtual-time-budget=6000','--window-size='+width+',1000','--screenshot='+resolve(directory,name+'.png'),'--dump-dom',origin+'/#'+route],{timeout:45000,maxBuffer:8000000});
   const doc=new JSDOM(stdout).window.document,checks=JSON.parse(doc.documentElement.dataset.browserCheck||'{}');
@@ -67,6 +67,7 @@ try{
    assert.ok(doc.querySelector('[aria-label="섹터 정렬"]'),name+' sorting controls');assert.ok(doc.querySelector('[aria-label="섹터 순위"] .v2-sector-tile'),name+' qualified sector');assert.equal(doc.querySelectorAll('.sector-rs-legend span').length,4,name+' scatter legend');assert.ok(doc.querySelector('.sector-rs-chart'),name+' ETF chart');assert.ok(doc.querySelector('.low-liquidity-badge'),name+' low liquidity badge');
   }
   if(route==='sectors/rotation'){assert.ok(doc.querySelector('.rotation-matrix button'),name+' composition matrix');assert.match(doc.querySelector('.rotation-definition').textContent,/구성비/);assert.match(doc.querySelector('.rotation-panel').textContent,/현재 공통 분류/);}
+  if(route.startsWith('sectors/detail/')){assert.ok(doc.querySelector(title.startsWith('로봇')?'.data-state-pending':'.data-state-empty'),name+' evidence-aware empty state');if(title.startsWith('로봇')){assert.ok(doc.querySelector('.sector-detail table tbody tr'),name+' constituent rows');assert.equal(checks.sectorReturnDisplay,'table-cell',name+' return column visible including mobile');assert.match(doc.querySelector('.sector-detail').textContent,/참고용 · 투자 권유 아님/);assert.equal(doc.querySelector('.workspace-subnav a.active')?.getAttribute('href'),'#sectors',name+' sector navigation stays active');}}
   if(route==='data-status'){assert.ok(doc.querySelector('.data-status-kpis'),name+' classification coverage');assert.equal(doc.querySelectorAll('.data-status-table tbody tr').length,2,name+' safe source statuses');assert.ok(doc.querySelector('.data-state-examples'),name+' six state examples');assert.equal(doc.querySelector('.connection-panel'),null,name+' no admin panel');}
   if(route==='leaders'){assert.equal(doc.querySelectorAll('.leadership-rank-desktop th').length,5,name+' five default columns');assert.ok(doc.querySelector('.leadership-settings'),name+' weight settings');}
   if(route==='stockmap/treemap'){assert.ok(doc.querySelector('.sector-treemap svg rect'),name+' real treemap rectangles');assert.ok(doc.querySelector('svg a[href^="#stockmap/"]'),name+' sector detail links');}
@@ -89,5 +90,5 @@ try{
  assert.equal(doc.documentElement.dataset.browserError,undefined,'demo runtime');
  assert.equal(doc.querySelector('.demo-data-badge')?.textContent,'가상 데이터');
  await writeFile(resolve(directory,'results.json'),JSON.stringify({fixtureOnly:true,results,demoBadge:true},null,2));
- console.log('Chrome: 11 routes × 2 viewports + 3 grayscale screens + demo header passed');
+ console.log('Chrome: 14 routes × 2 viewports + 3 grayscale screens + demo header passed');
 }finally{server.close();}

@@ -1,3 +1,4 @@
+import {sectorHref} from '../shared/sector-analysis.mjs';
 import {heatTextColor} from '../shared/change-display.mjs';
 import DataState from './data-state';
 import { useMemo } from 'react';
@@ -72,7 +73,7 @@ export default function SectorRotationPanel({
               <tbody>
                 {data.rows.map((row) => (
                   <tr key={row.name}>
-                    <th scope="row">{row.name}</th>
+                    <th scope="row"><a href={sectorHref(row.name)}>{row.name} ↗</a></th>
                     {row.values.map((v, i) => (
                       <td key={data.dates[i]}>
                         <button

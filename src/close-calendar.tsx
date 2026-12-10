@@ -1,3 +1,4 @@
+import { sectorHref } from '../shared/sector-analysis.mjs';
 import ChangePct from './change-pct';
 import { dateDataState } from '../shared/data-state.mjs';
 import DataState from './data-state';
@@ -23,8 +24,10 @@ export default function CloseCalendar({
   snapshots = [],
   registry = [],
   hideHeading = false,
+  onSector,
 }: {
   hideHeading?: boolean;
+  onSector?: (sector: string, date: string) => void;
   snapshots?: Snapshot[];
   registry?: StockMapEntry[];
 }) {
@@ -495,7 +498,19 @@ export default function CloseCalendar({
                   >
                     <header>
                       <span className="close-rank">{String(i + 1).padStart(2, '0')}</span>
-                      <h3>{s.name}</h3>
+                      <h3>
+                        <a
+                          href={sectorHref(s.name)}
+                          onClick={(e) => {
+                            if (onSector && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+                              e.preventDefault();
+                              onSector(s.name, selected);
+                            }
+                          }}
+                        >
+                          {s.name} ↗
+                        </a>
+                      </h3>
                       <span className="badge">{s.continuity.label}</span>
                     </header>
                     <p className="calendar-sector-metrics">

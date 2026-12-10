@@ -1,3 +1,4 @@
+import {sectorFromPath} from '../shared/sector-analysis.mjs';
 export type WorkspaceView='leaders'|'overview'|'sectors'|'stocks'|'calendar'|'stockmap'|'signals'|'drawdown'|'strategy'|'account'|'data'|'briefing'|'events'|'watchlist'|'flows'|'data-status';
 type Item={path:string;label:string;view:WorkspaceView;target?:string;overlay?:'flows';broker?:string};
 type Group={key:string;label:string;items:Item[]};
@@ -13,6 +14,8 @@ export function workspaceRoute(path:string){
  const aliases:Record<string,string>={turnover:'stocks',rotation:'sectors/rotation',backtest:'strategy',risk:'account/lossguard'};
  const key=aliases[raw]||raw;
  for(const group of workspaceGroups){const item=group.items.find(i=>i.path===key);if(item)return {...item,group:group.key};}
+ const sector=sectorFromPath(key);
+ if(sector)return {path:'sectors/detail/'+encodeURIComponent(sector),label:sector+' · 섹터 상세',view:'sectors' as WorkspaceView,group:'sector'};
  if(key.startsWith('stockmap/'))return {...workspaceGroups[1].items[3],group:'sector'};
  if(key==='heatmap')return {path:key,label:'업종 히트맵',view:'overview' as WorkspaceView,group:'market',overlay:'heatmap' as const};
  if(key==='data-status')return {path:key,label:'데이터 상태',view:'data-status' as WorkspaceView,group:null};
@@ -21,7 +24,7 @@ export function workspaceRoute(path:string){
 }
 export default function WorkspaceNavigation({path,onNavigate,layout='mobile'}:{path:string;onNavigate:(path:string)=>void;layout?:'mobile'|'desktop'}){
  const current=workspaceRoute(path),group=workspaceGroups.find(g=>g.key===current.group)||workspaceGroups[0];
- const subnav=(selected:Group)=><nav id={'workspace-subnav-'+selected.key} className="workspace-subnav" aria-label={selected.label+' 세부 메뉴'}>{selected.items.map(item=><a key={item.path} href={'#'+item.path} className={current.path===item.path?'active':''} aria-current={current.path===item.path?'page':undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(item.path);}}>{item.label}</a>)}</nav>;
+ const subnav=(selected:Group)=><nav id={'workspace-subnav-'+selected.key} className="workspace-subnav" aria-label={selected.label+' 세부 메뉴'}>{selected.items.map(item=><a key={item.path} href={'#'+item.path} className={(current.path===item.path||(item.path==='sectors'&&current.path.startsWith('sectors/detail/')))?'active':''} aria-current={(current.path===item.path||(item.path==='sectors'&&current.path.startsWith('sectors/detail/')))?'page':undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(item.path);}}>{item.label}</a>)}</nav>;
  const groupLink=(g:Group)=><a href={'#'+g.items[0].path} aria-label={g.label} className={'workspace-group-link'+(g.key===current.group?' active':'')} aria-current={g.key===current.group?'true':undefined} aria-expanded={layout==='desktop'?g.key===current.group:undefined} aria-controls={layout==='desktop'&&g.key===current.group?'workspace-subnav-'+g.key:undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(g.items[0].path);}}>{g.label}</a>;
  return <div className={`workspace-navigation ${layout}-navigation`}>
   <nav className="workspace-nav workspace-groups" aria-label="주요 메뉴">{workspaceGroups.map(g=>layout==='desktop'?<div key={g.key} className={'desktop-menu-group'+(g.key===current.group?' is-current':'')}>{groupLink(g)}{g.key===current.group&&subnav(g)}</div>:<span key={g.key} className="mobile-menu-group">{groupLink(g)}</span>)}</nav>

@@ -1,3 +1,6 @@
+import DayOverDay from './day-over-day';
+import SectorDetail from './sector-detail';
+import {sectorHref,sectorFromPath} from '../shared/sector-analysis.mjs';
 import ChangePct from './change-pct';
 import DataState from './data-state';
 import SectorRotationPanel from './sector-rotation-panel';
@@ -122,11 +125,12 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
 
     {view!=='calendar'&&view!=='drawdown'&&view!=='account'&&error&&<div role="alert" className="error-banner">{error}<button className="text-link" onClick={()=>reload()}>다시 시도</button></div>}
     {view!=='data'&&view!=='data-status'&&view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&<>
-     {['sectors','stocks'].includes(view)&&routeInfo.path!=='stocks/vwma'&&<div className="shared-toolbar"><div className="filters"><select aria-label="시장 선택" value={market} onChange={e=>setMarket(e.target.value)}><option value="ALL">전체 시장</option><option value="KOSPI">코스피</option><option value="KOSDAQ">코스닥</option></select><select aria-label="거래대금 상위 범위" value={topN} onChange={e=>setTopN(Number(e.target.value))}><option value="30">대금 상위 30</option><option value="50">대금 상위 50</option><option value="100">대금 상위 100</option><option value="3000">수집 범위 전체</option></select></div></div>}
+     {['sectors','stocks'].includes(view)&&!sectorFromPath(navPath)&&routeInfo.path!=='stocks/vwma'&&<div className="shared-toolbar"><div className="filters"><select aria-label="시장 선택" value={market} onChange={e=>setMarket(e.target.value)}><option value="ALL">전체 시장</option><option value="KOSPI">코스피</option><option value="KOSDAQ">코스닥</option></select><select aria-label="거래대금 상위 범위" value={topN} onChange={e=>setTopN(Number(e.target.value))}><option value="30">대금 상위 30</option><option value="50">대금 상위 50</option><option value="100">대금 상위 100</option><option value="3000">수집 범위 전체</option></select></div></div>}
 
     </>}
     {view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&!demo&&feed?.failed&&<div className="auto-market-note negative" role="status"><span>{feed.message||'연결 오류 · 마지막 정상 기록 유지'}</span></div>}
     {view==='overview'&&<>
+     <DayOverDay snapshots={active} current={panelSnap} demo={demo}/>
      <MarketHero snap={panelSnap} demo={demo} onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}}/>
      {metricsRow()}
      {layout==='mobile'&&sectorPanel()}
@@ -145,16 +149,16 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
   <Correlation/>
 </div>}
     {view==='strategy'&&<>{routeInfo.path==='strategy/performance'?<KospiPensionSignalPanel url="./kospi-pension-rsi.json"/>:<MarketBreadthPanel url="./market-breadth.json"/>}</>}
-    {view==='sectors'&&<>{routeInfo.path==='sectors/rotation'?<SectorRotationPanel snapshots={active} date={selected} topN={topN} market={market} onDateSelect={setSelected}/>:<>
+    {view==='sectors'&&<>{sectorFromPath(navPath)?<SectorDetail name={sectorFromPath(navPath)} snapshots={active} date={selected} details={panelSnap?.details} demo={demo} onStock={setDetail}/>:routeInfo.path==='sectors/rotation'?<SectorRotationPanel snapshots={active} date={selected} topN={topN} market={market} onDateSelect={setSelected}/>:<>
 
-     <SectorWorkspace hideHeading onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}} snapshots={active.map(s=>({...s,stocks:turnoverLeaders(s.stocks,topN,market,s.etfs)}))} date={selected} onSelect={sector=>{setTheme(sector);setTopN(3000);setStockMode('all');go('stocks');}}/><SectorEtfPanels date={selected} demo={demo}/>
+     <SectorWorkspace hideHeading onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}} snapshots={active.map(s=>({...s,stocks:turnoverLeaders(s.stocks,topN,market,s.etfs)}))} date={selected} onSelect={sector=>navigate(sectorHref(sector).slice(1))}/><SectorEtfPanels date={selected} demo={demo}/>
     </>}</>}
     {view==='stocks'&&<>{routeInfo.path==='stocks/vwma'?<VwmaScanner hideHeading/>:<>
      <div className="stock-toolbar"><div className="stock-scope-tabs" aria-label="거래대금 종목 범위"><button className={stockMode==='all'?'active':''} aria-pressed={stockMode==='all'} onClick={()=>setStockMode('all')}>전체 종목</button><button className={stockMode==='strong'?'active':''} aria-pressed={stockMode==='strong'} onClick={()=>setStockMode('strong')}>+4% 강세</button><button className={watchOnly?'active':''} aria-pressed={watchOnly} onClick={()=>setWatchOnly(!watchOnly)}><Star size={13}/>관심종목</button></div><InfoDisclosure title="테마 필터"><div className="theme-pills"><button className={theme==='ALL'?'active':''} onClick={()=>setTheme('ALL')}>전체 테마</button>{sectors.map(s=><button key={s.name} className={theme===s.name?'active':''} onClick={()=>setTheme(s.name)}>{s.name}</button>)}</div></InfoDisclosure><div className="stock-search"><div className="search"><Search size={16}/><input aria-label="종목·테마 검색" placeholder="종목·코드·테마 검색" value={search} onChange={e=>setSearch(e.target.value)}/></div><select aria-label="종목 정렬" value={sort} onChange={e=>setSort(e.target.value)}><option value="turnover">거래대금 순</option><option value="change">등락률 순</option><option value="name">종목명 순</option></select></div></div>
      {stockTable()}<InfoDisclosure title="KODEX ETF 순위" panel>{etfPanels()}</InfoDisclosure>
     </>}</>}
     {view==='leaders'&&<LeadershipPanel hideHeading snapshots={active} date={selected} demo={demo} onStock={setDetail}/>}
-    {view==='calendar'&&<CloseCalendar hideHeading snapshots={active} registry={classification.registry}/>}
+    {view==='calendar'&&<CloseCalendar hideHeading snapshots={active} registry={classification.registry} onSector={(sector,date)=>{setSelected(date);navigate(sectorHref(sector).slice(1));}}/>}
     {view==='stockmap'&&<StockSectorMap classification={classification} snapshots={active} date={selected} details={panelSnap?.details}/>}
     {view==='drawdown'&&<DrawdownPanel hideHeading/>}
     {view==='data-status'&&<OperationsPanel classification={classification} snapshots={active}/>}
