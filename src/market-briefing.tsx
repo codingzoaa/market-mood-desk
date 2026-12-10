@@ -132,7 +132,7 @@ export default function MarketBriefing({
       if (document.visibilityState === 'hidden') return;
       try {
         const response = await fetch(
-          API_URL + '/api/market-briefing?date=' + encodeURIComponent(date),
+          API_URL + '/api/market-briefing?history=1&date=' + encodeURIComponent(date),
           {
             credentials: 'omit',
             redirect: 'error',
@@ -141,7 +141,7 @@ export default function MarketBriefing({
         );
         if (!response.ok) throw Error('BRIEFING_HTTP');
         const text = await response.text();
-        if (text.length > 1500000) throw Error('SIZE');
+        if (text.length > 5000000) throw Error('SIZE');
         const feed = JSON.parse(text);
         if (
           feed.schemaVersion !== 1 ||
