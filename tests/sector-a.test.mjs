@@ -25,7 +25,7 @@ test('rank, rotation, leadership and stock-average calculations use the same sin
  const snap={date:'2026-12-09',stocks,metrics:{kospiChangePct:0},etfs:[]};
  const sectorRows=rankSectors(stocks);assert.equal(sectorRows.length,1);assert.equal(sectorRows[0].count,3);assert.equal(sectorRows[0].turnoverKRW,3e10);
  assert.deepEqual(rotations([snap],snap.date).rows.map(r=>r.name),['로봇']);
- assert.deepEqual(buildLeadership([snap],snap.date).sectors.map(r=>[r.name,r.count]),[['로봇',3]]);
+ const leadership=buildLeadership([snap],snap.date);assert.deepEqual(leadership.sectors.map(r=>[r.name,r.count]),[['로봇',3]]);assert.equal(leadership.sectors.reduce((n,s)=>n+s.share,0),100);
  assert.deepEqual(sectorPerformance([snap],snap.date).rows.map(r=>[r.name,r.count]),[['로봇',3]]);
 });
 test('three-stock threshold splits insufficient samples without discarding them',()=>{

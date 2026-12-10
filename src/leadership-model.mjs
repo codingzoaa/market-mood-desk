@@ -12,7 +12,7 @@ const pctRank=(values,v)=>v==null||!values.length?null:100*(values.filter(x=>x<v
 export function buildLeadership(snapshots,date){
  const history=snapshots.filter(s=>s.date<=date).sort((a,b)=>a.date.localeCompare(b.date));
  const today=history.at(-1);if(!today||today.date!==date)return {rows:[],sectors:[],count:0,history:history.length};
- const stocks=today.stocks.filter(valid),total=stocks.reduce((s,x)=>s+x.turnoverKRW,0);
+ const stocks=today.stocks.filter(valid),total=stocks.filter(s=>sector(s)).reduce((s,x)=>s+x.turnoverKRW,0);
  const groups=new Map();
  for(const s of stocks){const k=sector(s);if(k){if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s);}}
  const marketTotal=new Map(['KOSPI','KOSDAQ'].map(m=>[m,stocks.filter(s=>s.market===m).reduce((a,s)=>a+s.turnoverKRW,0)]));
