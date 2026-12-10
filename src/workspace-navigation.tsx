@@ -1,4 +1,4 @@
-export type WorkspaceView='leaders'|'overview'|'sectors'|'stocks'|'calendar'|'stockmap'|'signals'|'drawdown'|'strategy'|'account'|'data'|'briefing'|'events'|'watchlist'|'flows';
+export type WorkspaceView='leaders'|'overview'|'sectors'|'stocks'|'calendar'|'stockmap'|'signals'|'drawdown'|'strategy'|'account'|'data'|'briefing'|'events'|'watchlist'|'flows'|'data-status';
 type Item={path:string;label:string;view:WorkspaceView;target?:string;overlay?:'flows';broker?:string};
 type Group={key:string;label:string;items:Item[]};
 export const workspaceGroups:Group[]=[
@@ -15,6 +15,7 @@ export function workspaceRoute(path:string){
  for(const group of workspaceGroups){const item=group.items.find(i=>i.path===key);if(item)return {...item,group:group.key};}
  if(key.startsWith('stockmap/'))return {...workspaceGroups[1].items[3],group:'sector'};
  if(key==='heatmap')return {path:key,label:'업종 히트맵',view:'overview' as WorkspaceView,group:'market',overlay:'heatmap' as const};
+ if(key==='data-status')return {path:key,label:'데이터 상태',view:'data-status' as WorkspaceView,group:null};
  if(key==='data')return {path:key,label:'데이터 관리',view:'data' as WorkspaceView,group:null};
  return {...workspaceGroups[0].items[0],group:'market'};
 }
