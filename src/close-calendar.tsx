@@ -188,6 +188,7 @@ export default function CloseCalendar({
                         averageChange: number | null;
                         averageShare: number | null;
                         metricDays: number;
+                        shareDays: number;
                       }) => (
                         <tr key={row.name}>
                           <td>{row.rank}</td>
@@ -209,6 +210,10 @@ export default function CloseCalendar({
                                   minimumFractionDigits: 2,
                                   maximumFractionDigits: 2,
                                 }) + '%'}
+                            <small>
+                              {' '}
+                              · {row.shareDays}/{row.count}일 확보
+                            </small>
                           </td>
                           <td>
                             {row.previousRank === null
@@ -287,6 +292,7 @@ export default function CloseCalendar({
           <span className="daily">당일 강세</span>
           <span className="returning">재등장</span>
           <span className="consecutive">연속 강세</span>
+          <span className="unknown">비교·검증 부족</span>
         </div>
         <div className="close-weekdays">
           {['월', '화', '수', '목', '금'].map((d) => (
@@ -336,14 +342,19 @@ export default function CloseCalendar({
                   <>
                     {item.sectors.length === 0 && (
                       <small>
-                        {item.pendingSectors.length ? '분류 대기 종목' : '동반 강세 없음'}
+                        {item.pendingSectors.length ? '분류 대기 종목' : '강세 섹터 없음'}
                       </small>
                     )}
                     {item.pendingSectors.length > 0 && (
                       <small>분류 대기 {item.pendingSectors.length}개 묶음 · 순위 제외</small>
                     )}
                     {item.sectors.slice(0, 3).map((s, i) => (
-                      <span key={s.name} className={'close-day-sector tone-' + i}>
+                      <span
+                        key={s.name}
+                        className={
+                          'close-day-sector tone-' + i + ' continuity-' + s.continuity.state
+                        }
+                      >
                         <b>{s.name}</b>
                         <span className="calendar-leader-return">
                           {s.leader.match(/[+-]?[\d,.]+%/)?.[0] || '등락률 미확인'}
@@ -479,7 +490,10 @@ export default function CloseCalendar({
               )}
               <div className="close-sector-list">
                 {review.sectors.map((s, i) => (
-                  <article key={s.name} className={'close-sector tone-' + i}>
+                  <article
+                    key={s.name}
+                    className={'close-sector tone-' + i + ' continuity-' + s.continuity.state}
+                  >
                     <header>
                       <span className="close-rank">{String(i + 1).padStart(2, '0')}</span>
                       <h3>{s.name}</h3>

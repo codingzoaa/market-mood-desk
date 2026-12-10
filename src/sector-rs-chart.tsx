@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState, type RefObject } from 'react';
 import { fmtPct } from '../shared/format.mjs';
 import { niceFiveTicks } from '../shared/investor-chart.mjs';
 const pp = (n: number) => fmtPct(n).replace('%', '%p');
@@ -18,7 +18,7 @@ export default function SectorRsChart({
   rows: any[];
   selected: any;
   onSelect: (symbol: string) => void;
-  chartRef: React.RefObject<SVGSVGElement | null>;
+  chartRef: RefObject<SVGSVGElement | null>;
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const xTicks = niceFiveTicks(

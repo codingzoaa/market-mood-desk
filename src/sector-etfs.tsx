@@ -10,8 +10,6 @@ import {API_URL} from './live';
 
 const pp=(v:number|null)=>pct(v).replace('%','%p');
 const tone=(n:number|null)=>n===null?'':n>=0?'flow-positive':'flow-negative';
-const phase=(r:any)=>r.rs20>=0?(r.rs5>=0?'강세 지속':'둔화'):(r.rs5>=0?'개선 중':'약세 지속');
-const color=(r:any)=>r.rs20>=0?(r.rs5>=0?'#26876d':'#e49a38'):(r.rs5>=0?'#3977e8':'#a5aeb8');
 export function validateSectorPayload(raw:any){
  if(raw?.methodology!=='sector-etf-rs-v1'||raw.total!==20||raw.benchmark?.symbol!=='101'||!Array.isArray(raw.rows)||raw.rows.length!==20||!(raw.date===null||/^\d{4}-\d{2}-\d{2}$/.test(raw.date)))throw Error('INVALID_SECTOR_PAYLOAD');
  const seen=new Set();for(const r of raw.rows){if(r.todayChangePct===undefined)r.todayChangePct=null;if(!SECTOR_ETFS.some(e=>e.symbol===r.symbol)||seen.has(r.symbol))throw Error('INVALID_SECTOR_SYMBOL');seen.add(r.symbol);for(const k of ['todayChangePct','return5','return20','return60','rs5','rs20','rs60','rsComposite','avgTurnover20'])if(r[k]!==null&&(typeof r[k]!=='number'||!Number.isFinite(r[k])))throw Error('INVALID_SECTOR_NUMBER');}

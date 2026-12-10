@@ -40,7 +40,7 @@ test('ETF and leveraged/inverse products are removed before turnover limits and 
  assert.deepEqual(turnoverLeaders(all,2,'ALL',etfs).map(s=>s.symbol),['000660','005930']);
  assert.deepEqual(gainers(all,2,'ALL',etfs).map(s=>s.symbol),['000660']);
  const sectors=rankSectors(all,etfs);assert.equal(sectors.some(s=>s.name==='상품'),false);assert.equal(sectors.reduce((v,s)=>v+s.turnoverKRW,0),270);
- const rotation=rotations([{...snap,stocks:all,etfs}],snap.date,2);assert.deepEqual(rotation.rows.map(s=>s.name),['반도체']);
+ const rotation=rotations([{...snap,stocks:all,etfs}],snap.date,2);assert.deepEqual(rotation.rows.map(s=>s.name),['반도체','전력기기']);assert.deepEqual(rotation.rows.find(s=>s.name==='전력기기').values,[0]);
  assert.equal(all.length,funds.length+4);assert.equal(all[0].turnoverKRW,1e6);
  const parsed=validateSnapshot({...snap,stocks:[funds.at(-2)]});assert.equal(parsed.stocks[0].instrumentType,'ETF');
  assert.throws(()=>validateSnapshot({...snap,stocks:[{...ordinary[0],instrumentType:'unknown'}]}));

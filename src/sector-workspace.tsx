@@ -26,10 +26,14 @@ export default function SectorWorkspace({
     [mode, setMode] = useState('rank'),
     [sort, setSort] = useState('change');
   const available = sectorObservationCount(snapshots, date);
+  const periodData = useMemo(
+    () => new Map([1, 5, 20].map((n) => [n, sectorPerformance(snapshots, date, n)])),
+    [snapshots, date],
+  );
+  const data = periodData.get(period)!;
   useEffect(() => {
-    if (available < period) setPeriod(1);
-  }, [available, period]);
-  const data = useMemo(() => sectorPerformance(snapshots, date, period), [snapshots, date, period]);
+    if (period !== 1 && (available < period || !data.rows.length)) setPeriod(1);
+  }, [available, period, data]);
   const samples = splitSectorSamples(data.rows);
   const ranked = sortSectorPerformance(samples.ranked, sort),
     insufficient = sortSectorPerformance(samples.insufficient, sort);
@@ -83,11 +87,13 @@ export default function SectorWorkspace({
               <button
                 key={value}
                 aria-pressed={period === value}
-                disabled={available < Number(value)}
+                disabled={available < Number(value) || !periodData.get(Number(value))?.rows.length}
                 title={
                   available < Number(value)
                     ? `${value}개 관측일 필요 · ${available}개 확보`
-                    : undefined
+                    : !periodData.get(Number(value))?.rows.length
+                      ? '기간 전체의 공통 종목 자료가 없습니다.'
+                      : undefined
                 }
                 onClick={() => setPeriod(Number(value))}
               >
