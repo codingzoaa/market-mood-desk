@@ -482,3 +482,15 @@ html{scroll-padding-top:68px}body{background:#f3f6f3}.app-shell.mobile-workspace
 .sector-change-meter,.sector-breadth-meter{display:block;height:4px;width:72px;margin-top:4px;background:#e1e7e4;border-radius:3px;overflow:hidden}
 .sector-change-meter i,.sector-breadth-meter i{display:block;height:100%;background:currentColor}
 .sector-breadth-meter i{background:#28775d}.sector-heatmap-actions{display:flex;gap:6px;align-items:center;margin:8px 0;font-size:12px}
+
+/* Sector B10-B12: aligned metric columns and accessible scatter readouts. */
+.sector-etf-top .sector-etf-ranking li{display:grid;grid-template-columns:24px minmax(140px,1fr) minmax(350px,2fr);gap:10px;padding:9px 0}
+.sector-etf-top .sector-etf-return{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:12px;align-items:center;text-align:right;min-width:0}
+.sector-etf-top .sector-etf-return b{display:contents}.sector-etf-top .sector-etf-return small{font-size:11px;line-height:1.5}
+.sector-etf-top .sector-etf-return b>span{font-size:12px}.sector-etf-table th,.sector-etf-table td{padding-top:8px;padding-bottom:8px;font-size:12px}
+.sector-etf-table th small{display:flex;gap:4px;align-items:center;flex-wrap:wrap;font-size:11px}
+.low-liquidity-badge{display:inline-block;margin-left:5px;padding:2px 4px;border-radius:4px;background:#fff2d7;color:#745211;font-size:11px;white-space:nowrap}
+.sector-rs-chart .sector-rotation-svg text{font-size:12px;fill:#43554a}.sector-point-label{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.sector-rs-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px}.sector-rs-legend span{display:flex;gap:5px;align-items:center}.sector-rs-legend i{width:9px;height:9px;border-radius:50%}
+.sector-rs-tooltip{display:flex;flex-wrap:wrap;gap:8px;padding:8px 10px;margin-top:8px;border:1px solid #dce5df;border-radius:6px;font-size:12px;background:#f4f8f5}
+@media(max-width:767px){.sector-etf-top .sector-etf-ranking li{grid-template-columns:22px minmax(0,1fr)}.sector-etf-top .sector-etf-return{grid-column:2;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:left}.sector-rs-chart{overflow-x:auto}.sector-rs-chart svg{min-width:550px}}
