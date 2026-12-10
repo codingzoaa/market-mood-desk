@@ -208,7 +208,7 @@ export default function SectorDetail({
         <div className="section-title">
           <div>
             <a href="#sectors">← 주도 섹터</a>
-            <h2>{name} · 상세</h2>
+            <h2>선택일 섹터 요약</h2>
           </div>
           <span className="badge" title="규칙 기반 참고 단계 · 매수·매도 신호가 아닙니다.">
             {model.stage.label}
@@ -218,7 +218,10 @@ export default function SectorDetail({
           <span>
             표본 평균{' '}
             <strong>
-              <ChangePct value={g.changePct} />
+              <ChangePct
+                value={g.changePct}
+                className={g.changePct > 0 ? 'positive' : g.changePct < 0 ? 'negative' : ''}
+              />
             </strong>
           </span>
           <span>
