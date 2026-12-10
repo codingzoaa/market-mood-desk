@@ -1,3 +1,5 @@
+import { krxCalendar, krxHolidayName } from '../shared/krx-calendar.mjs';
+import { fmtMarketTime } from '../shared/market-time.mjs';
 import { sectorReviewState } from '../shared/sector-review-state.mjs';
 import { separatePendingReviewSectors } from '../shared/sector-classification.mjs';
 import InfoDisclosure from './info-disclosure';
@@ -110,17 +112,7 @@ export default function CloseCalendar({
       pending: reviewStatus?.date === date && reviewStatus.status === 'pending',
       now,
     });
-  const refreshed =
-    reviewStatus?.checkedAt && !Number.isNaN(Date.parse(reviewStatus.checkedAt))
-      ? new Date(reviewStatus.checkedAt).toLocaleString('ko-KR', {
-          timeZone: 'Asia/Seoul',
-          hour12: false,
-        })
-      : null;
-  const holidays: Record<string, string> = {
-    '2026-10-05': '개천절 대체휴일',
-    '2026-10-09': '한글날',
-  };
+  const refreshed = reviewStatus?.checkedAt ? fmtMarketTime(reviewStatus.checkedAt) : null;
   const endDay = new Date(end + 'T12:00:00Z').getUTCDay();
   const friday = shiftDay(end, endDay === 0 ? -2 : 5 - endDay);
   const monday = shiftDay(friday, -25);
@@ -264,6 +256,10 @@ export default function CloseCalendar({
             상세가 닫힙니다. 연속 강세는 직전 거래일 리뷰와 동반 상승 종가를 비교합니다.
           </p>
         </InfoDisclosure>
+        <p className="footnote">
+          휴장일 표: {krxCalendar.coverageYears.join('·')}년 · 확인 {krxCalendar.reviewedAt} · 임시
+          휴장 공지는 별도 반영
+        </p>
         <div className="close-weekdays">
           {['월', '화', '수', '목', '금'].map((d) => (
             <span key={d}>{d}</span>
@@ -285,7 +281,9 @@ export default function CloseCalendar({
                   date +
                   (item
                     ? ' 장 마감 리뷰'
-                    : ['예정', '검증 대기', '리뷰 예정'].includes(statusFor(date))
+                    : ['예정', '검증 대기', '리뷰 예정', '휴장', '휴장 일정 확인 필요'].includes(
+                          statusFor(date),
+                        )
                       ? ' ' + statusFor(date)
                       : ' 리뷰 미등록')
                 }
@@ -327,9 +325,11 @@ export default function CloseCalendar({
                   </>
                 ) : (
                   <small>
-                    {holidays[date]
-                      ? `휴장 · ${holidays[date]}`
-                      : ['예정', '검증 대기', '리뷰 예정'].includes(statusFor(date))
+                    {krxHolidayName(date)
+                      ? `휴장 · ${krxHolidayName(date)}`
+                      : ['예정', '검증 대기', '리뷰 예정', '휴장', '휴장 일정 확인 필요'].includes(
+                            statusFor(date),
+                          )
                         ? statusFor(date)
                         : '리뷰 미등록'}
                   </small>
