@@ -32,8 +32,8 @@ export default function SectorRotationPanel({
         <span className="muted">선택일 기준 최근 4주</span>
       </div>
       <p className="rotation-definition">
-        각 날짜의 +4% 이상 종목 거래대금 중 섹터 구성비(%)입니다. 순매수나 실제 자금 이동을 나타내지
-        않습니다.
+        저장된 날짜의 +4% 이상 종목 거래대금 중 섹터 구성비(%)입니다. 순매수나 실제 자금 이동을
+        나타내지 않습니다.
       </p>
       <p className="footnote">
         행: 최근 4주 전체 수집 표본의 대금 합계 상위 {ROTATION_ROW_LIMIT}개 · 필터와 독립 / 셀: 선택
