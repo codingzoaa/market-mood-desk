@@ -1,3 +1,5 @@
+import ChangePct from './change-pct';
+import DataState from './data-state';
 import { mergeBriefingIssues, selectBriefingSectors } from '../shared/briefing-structure.mjs';
 import { fmtMarketTime } from '../shared/market-time.mjs';
 import { fmtPct as fmt } from '../shared/format.mjs';
@@ -106,7 +108,7 @@ export function BriefingNewsBoard({ issues: inputIssues, date }: { issues: any[]
             ))}
         </section>
       )}
-      {!issues.length && <p className="briefing-empty">확인된 장전 기사 없음</p>}
+      {!issues.length && <DataState kind="empty">확인된 장전 기사 없음</DataState>}
     </div>
   );
 }
@@ -182,7 +184,7 @@ export function BriefingLeaderBoard({
           {(all || week) && <small className="high-close-label">종가 </small>}
           {limit ? (
             <span className="limit-up-tag" title="상한가 확인">
-              {fmt(stock.changePct)}
+              <ChangePct value={stock.changePct} />
             </span>
           ) : (
             fmt(stock.changePct)
@@ -255,7 +257,9 @@ export function BriefingLeaderBoard({
                       대표 {stocks[0]?.name || '없음'}
                     </span>
                   )}
-                  <span className={s.change >= 0 ? 'positive' : 'negative'}>{fmt(s.change)}</span>
+                  <span className={s.change >= 0 ? 'positive' : 'negative'}>
+                    <ChangePct value={s.change} />
+                  </span>
                   <b aria-hidden="true">{full ? '▴' : '▾'}</b>
                 </button>
               </header>
@@ -268,7 +272,7 @@ export function BriefingLeaderBoard({
                     <span>대금</span>
                   </div>
                   <ul>{stocks.map(row)}</ul>
-                  {!stocks.length && <p className="briefing-empty">필터 조건에 맞는 종목 없음</p>}
+                  {!stocks.length && <DataState kind="empty">필터 조건에 맞는 종목 없음</DataState>}
                   <footer>
                     {s.count}종목 ·{' '}
                     {(s.turnover / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 0 })}억
@@ -279,7 +283,7 @@ export function BriefingLeaderBoard({
           );
         })}
       </div>
-      {!ordered.length && <p className="briefing-empty">우선 표시 기준에 맞는 섹터 없음</p>}
+      {!ordered.length && <DataState kind="empty">우선 표시 기준에 맞는 섹터 없음</DataState>}
       {(selection.reference.length > 0 || ordered.length > 6) && (
         <details className="briefing-reference-sectors">
           <summary>
@@ -289,7 +293,7 @@ export function BriefingLeaderBoard({
           {[...ordered.slice(6), ...selection.reference].map((sector) => (
             <section key={sector.name}>
               <h4>
-                {sector.name} · {sector.count}종목 · {fmt(sector.change)}
+                {sector.name} · {sector.count}종목 · <ChangePct value={sector.change} />
               </h4>
               <ul>{sector.leaders.map(row)}</ul>
               {!sector.leaders.length && (

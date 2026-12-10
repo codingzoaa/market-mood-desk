@@ -1,3 +1,5 @@
+import DataState from './data-state';
+import ChangePct from './change-pct';
 import SectorTreemap from './sector-treemap';
 import businessSources from './data/business-sources.json';
 import noteDocument from './data/sector-notes.json';
@@ -496,7 +498,7 @@ function StockSectorMapContent({
                             : ''
                       }
                     >
-                      {fmtPct(quoteFor(item)?.changePct)}
+                      <ChangePct value={quoteFor(item)?.changePct}/>
                     </td>
                     <td data-label="거래대금">{money(quoteFor(item)?.turnoverKRW)}</td>
                     <td data-label="시가총액">{money(quoteFor(item)?.marketCap)}</td>
@@ -504,7 +506,7 @@ function StockSectorMapContent({
                       data-label="20일 수익률"
                       title="선택일을 포함한 최근 20거래일의 일별 등락률 복리 합산 · 누락 시 표시하지 않음"
                     >
-                      {fmtPct(quoteFor(item)?.return20)}
+                      <ChangePct value={quoteFor(item)?.return20}/>
                     </td>
                     <td data-label="분류 근거">
                       <span
@@ -543,7 +545,7 @@ function StockSectorMapContent({
               다음
             </button>
           </nav>
-          {!filtered.length && <p className="sector-map-empty">조건에 맞는 종목이 없습니다.</p>}
+          {!filtered.length && <DataState kind="empty">조건에 맞는 종목이 없습니다.</DataState>}
         </div>
       ) : (
         <div className="sector-group-list">
@@ -638,7 +640,7 @@ function StockSectorMapContent({
             );
           })}
           {!grouped.length && (
-            <section className="panel sector-map-empty">조건에 맞는 섹터가 없습니다.</section>
+            <DataState kind="empty">조건에 맞는 섹터가 없습니다.</DataState>
           )}
         </div>
       )}

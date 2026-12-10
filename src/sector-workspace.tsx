@@ -1,3 +1,4 @@
+import ChangePct from './change-pct';
 import { sortSectorPerformance, sectorObservationCount } from '../shared/sector-presentation.mjs';
 import { useEffect, useMemo, useState } from 'react';
 import type { Snapshot } from './market';
@@ -52,7 +53,7 @@ export default function SectorWorkspace({
         {limited && <span className="badge">표본 부족</span>}
       </div>
       <b className={s.change > 0 ? 'positive' : s.change < 0 ? 'negative' : ''}>
-        {fmtPct(s.change)}
+        <ChangePct value={s.change}/>
         <span className="sector-change-meter" aria-hidden="true">
           <i style={{ width: (Math.abs(s.change) / maxChange) * 100 + '%' }} />
         </span>

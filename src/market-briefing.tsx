@@ -1,3 +1,5 @@
+import ChangePct from './change-pct';
+import DataState from './data-state';
 import { selectBriefingSectors } from '../shared/briefing-structure.mjs';
 import { fmtMarketTime } from '../shared/market-time.mjs';
 import { fmtPct as percent } from '../shared/format.mjs';
@@ -263,7 +265,7 @@ export default function MarketBriefing({
           ))}
         </div>
       ) : (
-        <p className="briefing-empty">오늘 남은 중요 일정 없음</p>
+        <DataState kind="empty">오늘 남은 중요 일정 없음</DataState>
       )}
     </article>
   );
@@ -324,14 +326,16 @@ export default function MarketBriefing({
       {leaderSnapshot ? (
         <p className="briefing-caption">{leaderSnapshot.date} · 평균 등락률 순 · 수집 표본</p>
       ) : (
-        <p className="briefing-empty">직전 저장 거래일 자료가 없습니다.</p>
+        <DataState kind="empty">직전 저장 거래일 자료가 없습니다.</DataState>
       )}
       <ol className="briefing-themes">
         {sectors.slice(0, 5).map((s) => (
           <li key={s.name}>
             <div>
               <strong>{s.name}</strong>
-              <b className={tone(s.change)}>{percent(s.change)}</b>
+              <b className={tone(s.change)}>
+                <ChangePct value={s.change} />
+              </b>
             </div>
             <p>
               {s.count}종목 · {money(s.turnover)}
@@ -339,7 +343,9 @@ export default function MarketBriefing({
             {s.leaders.slice(0, 2).map((stock) => (
               <div className="briefing-theme-stock" key={stock.symbol}>
                 {stockLink(stock, leaderDate, leaderAsOf)}
-                <span className={tone(stock.changePct)}>{percent(stock.changePct)}</span>
+                <span className={tone(stock.changePct)}>
+                  <ChangePct value={stock.changePct} />
+                </span>
               </div>
             ))}
           </li>
@@ -383,13 +389,15 @@ export default function MarketBriefing({
                   <span>
                     {{ nasdaq: '나스닥', sp500: 'S&P500', dow: '다우', sox: 'SOX 반도체' }[r.id]}
                   </span>
-                  <b className={tone(r.changePct)}>{percent(r.changePct)}</b>
+                  <b className={tone(r.changePct)}>
+                    <ChangePct value={r.changePct} />
+                  </b>
                   <small>{dateTime(r.asOf)}</small>
                 </a>
               ))}
             </div>
           ) : (
-            <p className="briefing-empty">장전 기준에 맞는 미국 마감 시세가 없습니다.</p>
+            <DataState kind="empty">장전 기준에 맞는 미국 마감 시세가 없습니다.</DataState>
           )}
         </div>
         <div className="briefing-summary-grid">
@@ -519,7 +527,9 @@ export default function MarketBriefing({
                   ? value!.toLocaleString('ko-KR', { maximumFractionDigits: 2 })
                   : '수집 대기'}
               </strong>{' '}
-              <em className={tone(change)}>{Number.isFinite(change) ? percent(change) : '—'}</em>
+              <em className={tone(change)}>
+                {Number.isFinite(change) ? <ChangePct value={change} /> : '—'}
+              </em>
             </span>
           );
         })}
@@ -528,7 +538,9 @@ export default function MarketBriefing({
           {summaryThemes.map((sector) => (
             <span key={sector.name}>
               {sector.name}{' '}
-              <strong className={tone(sector.change)}>{percent(sector.change)}</strong>
+              <strong className={tone(sector.change)}>
+                <ChangePct value={sector.change} />
+              </strong>
             </span>
           ))}
         </span>
@@ -621,7 +633,7 @@ export default function MarketBriefing({
               stockLink={(stock) => stockLink(stock, leaderDate, leaderAsOf)}
               qualified={new Set(leaderStocks.map((stock) => stock.symbol))}
             />
-            {!sectors.length && <p className="briefing-empty">확인된 강세 섹터 없음</p>}
+            {!sectors.length && <DataState kind="empty">확인된 강세 섹터 없음</DataState>}
             <details className="briefing-card-detail">
               <summary>주도주 전체 보기</summary>
               {leaderStocks.length ? (
@@ -629,13 +641,15 @@ export default function MarketBriefing({
                   {leaderStocks.map((stock) => (
                     <li key={stock.symbol}>
                       {stockLink(stock, leaderDate, leaderAsOf)}
-                      <b className={tone(stock.changePct)}>{percent(stock.changePct)}</b>
+                      <b className={tone(stock.changePct)}>
+                        <ChangePct value={stock.changePct} />
+                      </b>
                       <span>{money(stock.turnoverKRW)}</span>
                     </li>
                   ))}
                 </ol>
               ) : (
-                <p className="briefing-empty">조건에 맞는 종목 없음</p>
+                <DataState kind="empty">조건에 맞는 종목 없음</DataState>
               )}
             </details>
           </article>

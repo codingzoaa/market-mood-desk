@@ -1,3 +1,5 @@
+import {heatTextColor} from '../shared/change-display.mjs';
+import DataState from './data-state';
 import { useMemo } from 'react';
 import { rotations, type Snapshot } from './market';
 import { getSector } from '../shared/sector-classification.mjs';
@@ -44,7 +46,7 @@ export default function SectorRotationPanel({
         날짜별 분류 스냅샷은 사용하지 않습니다.
       </p>
       {!data.rows.length ? (
-        <p className="v2-empty">확인된 섹터 구성비가 없습니다.</p>
+        <DataState kind="empty">확인된 섹터 구성비가 없습니다.</DataState>
       ) : (
         <>
           <p className="rotation-scroll-hint">
@@ -86,7 +88,7 @@ export default function SectorRotationPanel({
                               : {
                                   background:
                                     v === 0 ? '#fafbf9' : `rgba(43,111,79,${rotationOpacity(v)})`,
-                                  color: v >= 30 ? 'white' : '#183c2a',
+                                  color: heatTextColor(v===0?'#fafbf9':`rgba(43,111,79,${rotationOpacity(v)})`),
                                 }
                           }
                         >

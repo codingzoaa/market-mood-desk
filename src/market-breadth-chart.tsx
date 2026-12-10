@@ -1,3 +1,4 @@
+import DataState from './data-state';
 import ChartControls from './chart-controls';
 import {navigateChart} from './chart-navigation.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -234,7 +235,7 @@ export default function MarketBreadthChart({ rows, height = 520, asOf }: MarketB
       <span><span aria-hidden="true" style={{display:'inline-block', width:9, height:9, background:'rgba(228,93,75,0.24)', verticalAlign:'middle', marginRight:5}}/>85% 이상</span>
       <span><span aria-hidden="true" style={{display:'inline-block', width:9, height:9, background:'rgba(228,93,75,0.53)', verticalAlign:'middle', marginRight:5}}/>90% 이상</span>
     </div>
-    {clean.length === 0 && <p className="muted">표시할 검증된 일별 데이터가 없습니다.</p>}
+    {clean.length === 0 && <DataState kind="empty">표시할 검증된 일별 데이터가 없습니다.</DataState>}
     <div ref={host} role="img" aria-label="코스피 종가와 20일선 하락비율 85% 및 90% 이상 구간의 세로 음영 차트"
       style={{width:'100%', height: clean.length ? 'min(65vh, ' + Math.max(390, height) + 'px)' : 0,
         minHeight: clean.length ? 390 : 0}}/>

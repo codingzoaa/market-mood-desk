@@ -1,3 +1,5 @@
+import ChangePct from './change-pct';
+import DataState from './data-state';
 import { fmtPct } from '../shared/format.mjs';
 import InfoDisclosure from './info-disclosure';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -172,7 +174,7 @@ export default function LeadershipPanel({
                     </button>
                   </td>
                   <td data-label="평균 등락" className={tone(s.change)}>
-                    {pct(s.change)}
+                    <ChangePct value={s.change} />
                   </td>
                   <td data-label="거래대금">{money(s.turnover)}</td>
                   <td data-label="표본 비중">{num(s.share)}%</td>
@@ -184,7 +186,7 @@ export default function LeadershipPanel({
             </tbody>
           </table>
         </div>
-        {!data.count && <p className="footnote">저장된 선택일 시세가 없습니다.</p>}
+        {!data.count && <DataState kind="empty">저장된 선택일 시세가 없습니다.</DataState>}
       </InfoDisclosure>
       <section className="panel">
         <div className="section-title">
@@ -304,7 +306,9 @@ export default function LeadershipPanel({
                       {s.symbol} · {s.market}
                     </small>
                   </td>
-                  <td className={tone(s.changePct)}>{pct(s.changePct)}</td>
+                  <td className={tone(s.changePct)}>
+                    <ChangePct value={s.changePct} />
+                  </td>
                   <td>{money(s.turnoverKRW)}</td>
                   <td
                     title={
@@ -363,7 +367,9 @@ export default function LeadershipPanel({
               <dl className="leadership-card-metrics">
                 <div>
                   <dt>등락률</dt>
-                  <dd className={tone(s.changePct)}>{pct(s.changePct)}</dd>
+                  <dd className={tone(s.changePct)}>
+                    <ChangePct value={s.changePct} />
+                  </dd>
                 </div>
                 <div>
                   <dt>거래대금</dt>
@@ -371,7 +377,9 @@ export default function LeadershipPanel({
                 </div>
                 <div>
                   <dt>시장 RS</dt>
-                  <dd className={tone(s.rs1)}>{pct(s.rs1)}</dd>
+                  <dd className={tone(s.rs1)}>
+                    <ChangePct value={s.rs1} />
+                  </dd>
                 </div>
               </dl>
               <details className="leadership-stock-detail">
@@ -396,11 +404,7 @@ export default function LeadershipPanel({
             </li>
           ))}
         </ol>
-        {!shown.length && (
-          <p className="footnote" role="status">
-            조건에 맞는 종목이 없습니다.
-          </p>
-        )}
+        {!shown.length && <DataState kind="empty">조건에 맞는 종목이 없습니다.</DataState>}
         <p className="footnote">
           — 는 자료 없음. 전일 비중 변화는 저장된 직전 관측일 대비이며 장중 누적 대금과 마감 대금의
           시간 차이 및 표본 변경에 영향을 받습니다.
