@@ -13,3 +13,5 @@ export function getSector(stock){
  return null;
 }
 export function splitSectorSamples(rows,minimum=MIN_SECTOR_STOCKS){return {ranked:rows.filter(r=>r.count>=minimum),insufficient:rows.filter(r=>r.count<minimum)};}
+
+export function separatePendingReviewSectors(reviews){return reviews.map(review=>({...review,sectors:review.sectors.filter(s=>canonicalSector(s.name)),pendingSectors:review.sectors.filter(s=>!canonicalSector(s.name))}));}

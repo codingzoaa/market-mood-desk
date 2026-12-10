@@ -1,3 +1,4 @@
+import { separatePendingReviewSectors } from '../shared/sector-classification.mjs';
 import InfoDisclosure from './info-disclosure';
 import { calendarContinuity } from './calendar-continuity.mjs';
 import { useEffect, useMemo, useState } from 'react';
@@ -25,9 +26,11 @@ export default function CloseCalendar({
   const closeReviews = useMemo(
     () =>
       calendarContinuity(
-        classifyReviews(
-          sourceReviews.map((review) => loaded[review.date] || review),
-          registry,
+        separatePendingReviewSectors(
+          classifyReviews(
+            sourceReviews.map((review) => loaded[review.date] || review),
+            registry,
+          ),
         ),
       ),
     [registry, loaded],
@@ -288,7 +291,14 @@ export default function CloseCalendar({
                 </span>
                 {item ? (
                   <>
-                    {item.sectors.length === 0 && <small>동반 강세 없음</small>}
+                    {item.sectors.length === 0 && (
+                      <small>
+                        {item.pendingSectors.length ? '분류 대기 종목' : '동반 강세 없음'}
+                      </small>
+                    )}
+                    {item.pendingSectors.length > 0 && (
+                      <small>분류 대기 {item.pendingSectors.length}개 묶음 · 순위 제외</small>
+                    )}
                     {item.sectors.slice(0, 3).map((s, i) => (
                       <span key={s.name} className={'close-day-sector tone-' + i}>
                         <b>{s.name}</b>
@@ -357,6 +367,40 @@ export default function CloseCalendar({
           ) : (
             <>
               <p className="footnote">{review.summary}</p>
+              {review.pendingSectors.length > 0 && (
+                <details className="calendar-pending-classifications">
+                  <summary>
+                    분류 대기 종목 · 당시 리뷰 {review.pendingSectors.length}개 묶음
+                  </summary>
+                  <p className="footnote">
+                    당시 리뷰의 기타 분류입니다. 현재 자동분류가 완료돼도 과거 기사 근거를 임의로 새
+                    섹터에 소급하지 않으며, 순위·빈도 집계에서 제외합니다.
+                  </p>
+                  {review.pendingSectors.map((s: any, i: number) => (
+                    <article key={i}>
+                      <h3>{s.leader}</h3>
+                      <p>{s.companions}</p>
+                      <p>{s.reason}</p>
+                      <p>{s.outlook}</p>
+                      <p>{s.change}</p>
+                      {s.sourceIds.map(
+                        (id: number) =>
+                          review.sources[id] && (
+                            <p key={id}>
+                              <a
+                                href={review.sources[id].url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                {review.sources[id].title}
+                              </a>
+                            </p>
+                          ),
+                      )}
+                    </article>
+                  ))}
+                </details>
+              )}
               {review.sectors.length === 0 && (
                 <div className="empty-state">
                   <h3>동반 강세 조건을 충족한 섹터가 없습니다.</h3>
