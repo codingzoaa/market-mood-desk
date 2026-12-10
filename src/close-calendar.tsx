@@ -1,3 +1,6 @@
+import ChangePct from './change-pct';
+import { dateDataState } from '../shared/data-state.mjs';
+import DataState from './data-state';
 import { fmtPct } from '../shared/format.mjs';
 import { reviewSectorMetrics, sectorReportReason } from '../shared/sector-review-metrics.mjs';
 import { krxCalendar, krxHolidayName } from '../shared/krx-calendar.mjs';
@@ -198,7 +201,7 @@ export default function CloseCalendar({
                             {row.count}일 <small>(이전 {row.previousCount}일)</small>
                           </td>
                           <td>
-                            {fmtPct(row.averageChange)}
+                            <ChangePct value={row.averageChange} />
                             <small>
                               {' '}
                               · {row.metricDays}/{row.count}일 확보
@@ -232,7 +235,7 @@ export default function CloseCalendar({
               </table>
             </div>
           ) : (
-            <p className="muted">이 기간의 리뷰 자료가 없습니다.</p>
+            <DataState kind="empty">이 기간의 리뷰 자료가 없습니다.</DataState>
           )}
           <p className="footnote">
             등록된 상세 섹터 전체에서 집계하며 미등록일은 제외합니다. 등장 빈도 순위이며 수익률·강도
@@ -359,7 +362,18 @@ export default function CloseCalendar({
                       >
                         <b>{s.name}</b>
                         <span className="calendar-leader-return">
-                          {s.leader.match(/[+-]?[\d,.]+%/)?.[0] || '등락률 미확인'}
+                          {s.leader.match(/[+-]?[\d,.]+%/)?.[0] ? (
+                            <ChangePct
+                              value={Number(
+                                s.leader
+                                  .match(/[+-]?[\d,.]+%/)![0]
+                                  .replace('%', '')
+                                  .replaceAll(',', ''),
+                              )}
+                            />
+                          ) : (
+                            '등락률 미확인'
+                          )}
                         </span>
                         <small>
                           {s.continuity.label} · {s.leader.split(' +')[0]}
@@ -368,15 +382,13 @@ export default function CloseCalendar({
                     ))}
                   </>
                 ) : (
-                  <small>
-                    {krxHolidayName(date)
-                      ? `휴장 · ${krxHolidayName(date)}`
-                      : ['예정', '검증 대기', '리뷰 예정', '휴장', '휴장 일정 확인 필요'].includes(
-                            statusFor(date),
-                          )
-                        ? statusFor(date)
-                        : '리뷰 미등록'}
-                  </small>
+                  <DataState
+                    compact
+                    kind={
+                      dateDataState(date, { pending: statusFor(date) === '검증 대기' }) || 'empty'
+                    }
+                    date={date}
+                  />
                 )}
               </button>
             );
@@ -414,39 +426,24 @@ export default function CloseCalendar({
             </div>
           </div>
           {!review ? (
-            <div className="empty-state">
-              <h3>
-                {statusFor(selected) === '예정'
-                  ? '예정된 리뷰입니다.'
-                  : statusFor(selected) === '검증 대기'
-                    ? '리뷰 검증 대기'
-                    : statusFor(selected) === '리뷰 예정'
-                      ? '장 마감 후 리뷰 예정'
-                      : statusFor(selected) === '휴장'
-                        ? '휴장일입니다.'
-                        : statusFor(selected) === '휴장 일정 확인 필요'
-                          ? '휴장 일정 확인 필요'
-                          : '이 날짜의 리뷰가 없습니다.'}
-              </h3>
-              <p>
-                {['예정', '리뷰 예정', '검증 대기'].includes(statusFor(selected))
-                  ? '장 마감 자료와 근거 검증이 완료되면 표시합니다.'
-                  : '최신 리뷰 버튼으로 등록된 분석을 확인하세요.'}
-              </p>
-            </div>
+            <DataState
+              kind={
+                dateDataState(selected, { pending: statusFor(selected) === '검증 대기' }) || 'empty'
+              }
+              date={selected}
+            >
+              장 마감 자료와 근거 검증이 완료되면 표시합니다.
+            </DataState>
           ) : !loaded[selected] ? (
-            <div className="empty-state" role="status">
-              <p>
-                {loadError
-                  ? '리뷰 본문을 불러오지 못했습니다. 정적 서버 연결을 확인하고 다시 시도하세요.'
-                  : '선택한 날짜의 리뷰 본문을 불러오고 있습니다.'}
+            loadError ? (
+              <DataState kind="error" onRetry={() => setRetry((value) => value + 1)}>
+                리뷰 본문 연결을 확인하지 못했습니다.
+              </DataState>
+            ) : (
+              <p role="status" data-loading="review">
+                선택한 날짜의 리뷰 본문을 불러오고 있습니다.
               </p>
-              {loadError && (
-                <button className="btn small" onClick={() => setRetry((value) => value + 1)}>
-                  다시 불러오기
-                </button>
-              )}
-            </div>
+            )
           ) : (
             <>
               <p className="footnote">{review.summary}</p>
@@ -509,7 +506,7 @@ export default function CloseCalendar({
                         );
                         return (
                           <>
-                            표본 평균 {fmtPct(metrics.change)} · 대금{' '}
+                            표본 평균 <ChangePct value={metrics.change} /> · 대금{' '}
                             {metrics.turnover === null
                               ? '—'
                               : Math.round(metrics.turnover / 1e8).toLocaleString('ko-KR') +

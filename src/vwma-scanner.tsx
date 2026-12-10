@@ -1,3 +1,4 @@
+import ChangePct from './change-pct';
 import {fmtPct} from '../shared/format.mjs';
 import {vwmaChange} from '../shared/vwma-format.mjs';
 import InfoDisclosure from './info-disclosure';
@@ -34,7 +35,7 @@ export default function VwmaScanner({hideHeading=false}:{hideHeading?:boolean}){
   {data?.alerts&&<p className="footnote">텔레그램 전환 알림: {data.alerts.enabled?(data.notificationPolicy?.hourlyEnabled?'매시간 변경 보고 사용 중 · 20시 유형별 전체 보고':'매시간 발송 중단 · 검색기 조회 유지 · 20시 최종 보고 유지'):'서버 설정 필요'} · 검색기 조회 대상 50종목 기준</p>}
   <div className="vwma-table"><table><thead><tr><th>종목 / 거래대금</th>{labels.map(x=><th key={x}>{x}</th>)}<th>유형</th><th>조회 시각</th></tr></thead><tbody>
    {rows.map((r:any)=><tr key={r.symbol}><td className="vwma-stock"><a href={'https://finance.naver.com/item/main.naver?code='+r.symbol} target="_blank" rel="noopener noreferrer">{r.name}</a><div className="vwma-stock-meta"><span>{r.symbol}</span><span className={'vwma-change '+(r.changePct>0?'positive':r.changePct<0?'negative':'')}>{vwmaChange(r.changePct)}</span></div><small>{r.sector} · {Math.round(r.turnoverKRW/1e8).toLocaleString()}억</small></td>
-   {frames.map(f=>{const v=r.frames?.[f];return <td key={f} data-label={labels[frames.indexOf(f)]}><span title={v?'봉 시각 '+format(v.barAt)+' · VWMA '+v.vwma.toFixed(2):r.errors?.[f]||'조회 대기'} style={{display:'inline-block',minWidth:52,padding:'5px 6px',borderRadius:4,textAlign:'center',background:v?colors[v.state]:'#e5e7eb',color:v&&(v.state===0||v.state===3)?'white':'#17202a'}}>{v?fmtPct(v.gap):'—'}</span></td>;})}
+   {frames.map(f=>{const v=r.frames?.[f];return <td key={f} data-label={labels[frames.indexOf(f)]}><span title={v?'봉 시각 '+format(v.barAt)+' · VWMA '+v.vwma.toFixed(2):r.errors?.[f]||'조회 대기'} style={{display:'inline-block',minWidth:52,padding:'5px 6px',borderRadius:4,textAlign:'center',background:v?colors[v.state]:'#e5e7eb',color:v&&(v.state===0||v.state===3)?'white':'#17202a'}}>{v?<ChangePct value={v.gap}/>:'—'}</span></td>;})}
    <td className="vwma-pattern" data-label="유형">{r.pattern}</td><td className="vwma-checked" data-label="조회 시각">{format(r.checkedAt)}{(r.fresh===false||r.checkedAt&&tick-Date.parse(r.checkedAt)>600000)&&<small> · 지연</small>}</td></tr>)}
    {!rows.length&&<tr><td colSpan={7}>{data?'조건에 맞는 저장 결과 없음':'첫 검색 데이터 대기'}</td></tr>}
   </tbody></table></div>

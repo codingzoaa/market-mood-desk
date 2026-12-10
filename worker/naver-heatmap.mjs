@@ -1,3 +1,4 @@
+import {recordDataHealth} from './data-health.mjs';
 import bundled from '../src/data/naver-heatmap-baseline.json' with {type:'json'};
 import {kst} from './ls.mjs';
 export const NAVER_HEATMAP_REVISION='naver-industries-v2-krx-v1';
@@ -53,7 +54,7 @@ export function validateHeatmapCoverage(stocks,categories,{minimumStocks=2000}={
 }
 // One invocation makes at most 20 upstream requests, safely below the Worker's
 // subrequest limit. Progress is durable; only a complete, checked map publishes.
-export async function collectNaverHeatmap(env,date,{fetcher=naverJson,now=new Date(),requestLimit=20,minimumStocks=2000}={}){
+async function collectNaverHeatmapCore(env,date,{fetcher=naverJson,now=new Date(),requestLimit=20,minimumStocks=2000}={}){
  if(!DAY.test(date)||date!==kst(now).date)throw Error('NAVER_CURRENT_DATE_ONLY');
  const session=await env.DB.prepare('SELECT date FROM snapshots WHERE date=?').bind(date).first();
  if(session?.date!==date)throw Error('NAVER_TRADING_DAY_UNVERIFIED');
@@ -104,3 +105,5 @@ export async function safeCollectNaverHeatmap(env,now=new Date()){
   return !result.complete;
  }catch(e){await write(env,'naver-heatmap-status',{date,asOf:now.toISOString(),error:/^NAVER_[A-Z0-9_]+$/.test(e?.message)?e.message:'NAVER_COLLECTION_FAILED',pipeline:'naver-live-v1'});return false;}
 }
+
+export async function collectNaverHeatmap(env,date,options={}){try{const result=await collectNaverHeatmapCore(env,date,options);if(result.complete&&!result.skipped)await recordDataHealth(env,'naver','success');return result;}catch(error){if(error.message!=='NAVER_TRADING_DAY_UNVERIFIED')await recordDataHealth(env,'naver','failure','SOURCE_UNAVAILABLE');throw error;}}

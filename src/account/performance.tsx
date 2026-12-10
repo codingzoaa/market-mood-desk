@@ -1,3 +1,4 @@
+import DataState from '../data-state';
 import React,{useState} from 'react';
 import {performanceDays,performanceMonths} from './performance.mjs';
 const money=(n:number)=>Math.round(n).toLocaleString('ko-KR')+'원';
@@ -13,7 +14,7 @@ export default function AccountPerformance({history=[],state=null}:{history?:any
  {rows.map((r,i)=><g key={r.date} role="button" tabIndex={0} aria-label={r.date+' '+(view==='monthly'?'월별 ':cumulative?'누적 ':'실현 ')+money(r[key])} onClick={()=>setSelected(r.date)} onFocus={()=>setSelected(r.date)} onMouseEnter={()=>setSelected(r.date)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setSelected(r.date);}}}>
  <rect x={x(i)-Math.max(8,barWidth)/2} y="25" width={Math.max(16,barWidth)} height="170" fill="transparent"/>{cumulative?<circle cx={x(i)} cy={y(r[key])} r={point?.date===r.date?5:rows.length===1?4:2.8} fill={r[key]<0?'#3977dd':'#25765b'}/>:<rect x={x(i)-barWidth/2} y={Math.min(zero,y(r[key]))} width={barWidth} height={Math.max(2,Math.abs(zero-y(r[key])))} rx="2" fill={r[key]<0?'#3977dd':'#e96a56'} opacity={point?.date===r.date?1:.7}/>}
  <title>{r.date} · {money(r[key])}</title></g>)}<text x="64" y="223">{rows[0].date}</text>{rows.length>1&&<text x="564" y="223" textAnchor="end">{rows.at(-1)?.date}</text>}
- </svg>:<div className="empty-state account-chart-empty"><p>기록된 손익이 없습니다.</p><small>자동조회로 수집한 손익부터 표시됩니다.</small></div>}</div>;
+ </svg>:<div className="empty-state account-chart-empty"><DataState kind="empty">기록된 손익이 없습니다.</DataState><small>자동조회로 수집한 손익부터 표시됩니다.</small></div>}</div>;
  }
  return <section className="account-performance guard-performance">
  <div className="guard-performance-tabs" role="group" aria-label="손익 보기">{([['daily','일별 손익'],['cumulative','누적손익'],['monthly','월별 손익']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={view===key} onClick={()=>{setView(key);setSelected('');}}>{label}</button>)}</div>

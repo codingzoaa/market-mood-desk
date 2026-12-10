@@ -1,16 +1,266 @@
-import {operationState as state,publicationNote} from './operations-outcome.mjs';
-import {useEffect,useState} from 'react';
-import {API_URL} from './live';
-import {marketSession} from '../shared/market-session.mjs';
-const time=(v?:string|null)=>v&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}):'기록 없음';
-const workflowName:Record<string,string>={'Publish verified sector calendar at 17 KST':'강세 섹터 캘린더','Update KOSPI pension signal data':'연기금 신호','Refresh verified KOSPI breadth':'20일선 하락비율','Verify missing stock classifications':'종목 자동분류','Relay Naver sector news to Cloudflare':'네이버 뉴스 수집','Deploy LS Cloudflare Worker':'수집 서버 배포','Build and deploy dashboard':'사이트 검증·배포','Save shared stock classification':'공통 분류 저장'};
-const phase=(name:string)=>({'build':'테스트·빌드','deploy':'배포','publish':'캘린더 처리','verify':'분류 검증','Generate same-day evidence-gated editorial review':'종가·기사 검증','Validate review or status-only update with full test, type check and build':'테스트·형식 검증','Create reviewed calendar PR':'검토 PR 생성','Run independent calendar CI':'독립 검증','Merge verified calendar PR':'검증 후 병합','Deploy verified calendar to Pages':'운영 사이트 배포 확인','Deploy dashboard':'운영 사이트 배포','Check TypeScript':'코드 형식 검증','Create PR, verify CI, merge and deploy existing Pages':'PR·검증·배포 통합 단계'} as Record<string,string>)[name]||name;
-export default function OperationsPanel({compact=false}:{compact?:boolean}){
- const [data,setData]=useState<any>(null),[sync,setSync]=useState<any>(null),[errors,setErrors]=useState<string[]>([]),[retry,setRetry]=useState(0);
- useEffect(()=>{const ctrl=new AbortController();const load=async()=>{const results=await Promise.allSettled([fetch('./operations-status.json',{cache:'no-store',signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(12000)])}).then(async r=>{if(!r.ok)throw Error();const d=await r.json();if(d.version!==1||!Array.isArray(d.runs)||d.runs.length>100)throw Error();return d;}),fetch(API_URL+'/api/status',{cache:'no-store',signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(12000)])}).then(async r=>{if(!r.ok)throw Error();return r.json();})]);if(ctrl.signal.aborted)return;const failed:string[]=[];if(results[0].status==='fulfilled')setData(results[0].value);else failed.push('자동화 실행 기록 연결 지연');if(results[1].status==='fulfilled')setSync(results[1].value);else failed.push('실시간 수집 상태 연결 지연');setErrors(failed);};void load();const timer=setInterval(load,60000);return()=>{ctrl.abort();clearInterval(timer);};},[retry]);
- const runs=data?.runs||[],calendar=runs.filter((r:any)=>r.name==='Publish verified sector calendar at 17 KST'),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date()),planned=marketSession(today).reviewAt;
- const stale=data?.observedAt&&Date.now()-Date.parse(data.observedAt)>75*60000;
- return <section className="panel operations-panel" aria-label="데이터 수집 검증 배포 상태"><div className="section-title"><div><span className="eyebrow">OPERATIONS</span><h2>{compact?'캘린더 발행·재시도·배포':'데이터 수집 · 검증 · 배포 상태'}</h2></div><button type="button" className="text-link" onClick={()=>setRetry(v=>v+1)}>상태 새로고침</button></div><p>캘린더 예정 시각 {planned.slice(0,2)}:{planned.slice(2)} KST · {today}{planned!=='1700'?' 특별 거래시간 반영':''}</p><p className="footnote">실행 기록 수집 {time(data?.observedAt)} KST{stale?' · 오래된 기록, 최신 상태 재확인 필요':''} · 수집 서버 최근 정상 {time(sync?.lastSuccessAt||sync?.updatedAt)} KST</p>{errors.map(e=><p key={e} className="feature-notice" role="status">{e} · 확인되지 않은 상태는 성공으로 표시하지 않습니다.</p>)}{(sync?.lastError||sync?.error)&&<p role="status" className="feature-notice negative">수집 오류: {String(sync.lastError||sync.error).slice(0,200)}</p>}
- {!compact&&<div className="operations-table"><table><thead><tr><th>작업</th><th>최근 실행</th><th>검증·배포 단계</th><th>완료 시각</th></tr></thead><tbody>{Object.entries(workflowName).map(([name,label])=>{const run=runs.find((r:any)=>r.name===name);return <tr key={name}><th>{label}</th><td>{run?<a href={run.url} target="_blank" rel="noreferrer">{state(run)}</a>:'실행 기록 없음'}</td><td>{publicationNote(run)||run?.jobs?.map((j:any)=><div key={j.name}>{phase(j.name)}: {state(j)}{j.stages?.map((stage:any)=><div key={stage.name}>{phase(stage.name)}: {state(stage)} · {time(stage.completedAt)}</div>)}{j.steps?.length?' · '+j.steps.map(phase).join(', '):''}</div>)||'미확인'}</td><td>{time(run?.completedAt)}</td></tr>;})}</tbody></table></div>}
- <details><summary>캘린더 발행 시도 이력 · 실제 실행별 기록</summary>{calendar.length?<ol className="operation-attempts">{calendar.map((r:any)=><li key={r.id}><a href={r.url} target="_blank" rel="noreferrer">{time(r.startedAt)} · {r.event==='schedule'?'예약 실행':r.event==='workflow_run'?'자료 갱신 후 재시도':r.event==='workflow_dispatch'?'수동 재시도':'코드 반영 후 실행'} · {state(r)}</a><small>{publicationNote(r)}{!publicationNote(r)&&r.jobs?.flatMap((j:any)=>j.stages||[]).map((stage:any)=><div key={stage.name}>{phase(stage.name)}: {state(stage)} · {time(stage.completedAt)}</div>)}{r.jobs?.flatMap((j:any)=>j.steps||[]).map(phase).join(' · ')}</small></li>)}</ol>:<p className="muted">발행 실행 기록을 아직 받지 못했습니다.</p>}<p className="footnote">예약 시각과 실제 시작은 다를 수 있습니다. 예약 대기·변경 없음은 발행·배포 완료와 구분합니다. 배포 완료는 사이트 배포 행의 deploy 성공과 완료 시각을 별도로 확인하세요.</p></details></section>;
+import { useEffect, useMemo, useState } from 'react';
+import { API_URL } from './live';
+import DataState from './data-state';
+import { DATA_STATES } from '../shared/data-state.mjs';
+import { HEALTH_REASONS, HEALTH_LIMITS, observationCoverage } from '../shared/data-health.mjs';
+import { classificationInventory } from '../shared/classification-inventory.mjs';
+import { fmtMarketTime } from '../shared/market-time.mjs';
+import { useStockClassification, type StockClassification } from './use-stock-classification';
+import { STOCK_MAP } from './stock-map';
+import type { Snapshot } from './market';
+
+type Props = { compact?: boolean; classification?: StockClassification; snapshots?: Snapshot[] };
+export default function OperationsPanel(props: Props) {
+  return props.classification ? (
+    <UserDataStatus {...props} classification={props.classification} />
+  ) : (
+    <StandaloneStatus {...props} />
+  );
+}
+function StandaloneStatus(props: Props) {
+  const classification = useStockClassification();
+  return <UserDataStatus {...props} classification={classification} />;
+}
+function UserDataStatus({
+  compact = false,
+  classification,
+  snapshots = [],
+}: Props & { classification: StockClassification }) {
+  const [health, setHealth] = useState<any>(null),
+    [failed, setFailed] = useState(false),
+    [retry, setRetry] = useState(0),
+    [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const load = async () => {
+      try {
+        const r = await fetch(API_URL + '/api/data-health', {
+          credentials: 'omit',
+          cache: 'no-store',
+          redirect: 'error',
+          signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(12000)]),
+        });
+        if (!r.ok) throw Error('health');
+        const d = await r.json();
+        if (
+          d.version !== 1 ||
+          !Array.isArray(d.sources) ||
+          d.sources.length > 20 ||
+          !Array.isArray(d.observations?.missing)
+        )
+          throw Error('schema');
+        if (!ctrl.signal.aborted) {
+          setHealth(d);
+          setFailed(false);
+          setClock(Date.now());
+        }
+      } catch {
+        if (!ctrl.signal.aborted) {
+          setFailed(true);
+          setClock(Date.now());
+        }
+      }
+    };
+    void load();
+    const timer = setInterval(() => {
+      setClock(Date.now());
+      void load();
+    }, 60000);
+    return () => {
+      ctrl.abort();
+      clearInterval(timer);
+    };
+  }, [retry]);
+  const inventory = useMemo(
+    () => classificationInventory(classification.registry, STOCK_MAP),
+    [classification.registry],
+  );
+  const pending = inventory.counts.pending,
+    complete = inventory.total - pending,
+    ratio = inventory.total ? (complete / inventory.total) * 100 : null;
+  const localCoverage = useMemo(
+    () =>
+      observationCoverage(
+        snapshots.map((s) => s.date),
+        new Date(clock),
+      ),
+    [snapshots, clock],
+  );
+  const coverage = health?.observations || localCoverage;
+  const rows = health?.sources || [];
+  const recorded = rows.filter((s) => s.firstObservedAt),
+    failures = recorded.reduce((n, s) => n + (s.failureCount || 0), 0),
+    latestFailure = [...rows]
+      .filter((s) => s.lastFailureAt)
+      .sort((a, b) => b.lastFailureAt.localeCompare(a.lastFailureAt))[0];
+  const refresh = () => setRetry((v) => v + 1);
+  return (
+    <section className="panel operations-panel user-data-status" aria-label="데이터 상태">
+      <div className="section-title">
+        <h2>{compact ? '데이터 수집 상태' : '데이터 상태'}</h2>
+        <button type="button" className="text-link" onClick={refresh}>
+          상태 새로고침
+        </button>
+      </div>
+      {failed && (
+        <DataState kind="error" onRetry={refresh}>
+          수집 상태 연결을 확인하지 못했습니다.
+          {health
+            ? ' 마지막 확인 기록을 함께 표시합니다.'
+            : ' 확인되지 않은 상태는 정상으로 표시하지 않습니다.'}
+        </DataState>
+      )}
+      {!health && !failed && <p role="status">수집 상태를 확인하고 있습니다.</p>}
+      {!compact && (
+        <>
+          <div className="data-status-kpis">
+            <div>
+              <small>분류 대상</small>
+              <strong>{inventory.total}종목</strong>
+            </div>
+            <div>
+              <small>분류 완료</small>
+              <strong>{complete}종목</strong>
+            </div>
+            <div>
+              <small>분류 대기·기타</small>
+              <strong>{pending}종목</strong>
+            </div>
+            <div>
+              <small>완료 비율</small>
+              <strong>{ratio === null ? '—' : ratio.toFixed(2) + '%'}</strong>
+            </div>
+          </div>
+          <p className="footnote">
+            종목 코드 중복 제외 · 완료 = 전체 − 기타·대기 · 완료 비율 = 완료 ÷ 전체 × 100 · 분류
+            근거의 확실성과는 별도입니다.
+            {classification.checkedAt
+              ? ' 분류 기준 ' + fmtMarketTime(classification.checkedAt)
+              : ' 공통 분류 갱신 시각 미확인'}
+          </p>
+          {classification.registryError && (
+            <DataState kind="stale" lastSuccessAt={classification.checkedAt}>
+              마지막 확인 분류를 표시합니다.
+            </DataState>
+          )}
+          <div className="data-status-observations">
+            <h3>저장 관측일 {coverage.count}일</h3>
+            <p>
+              확인 범위 {coverage.first || '—'} ~ {coverage.last || '—'}
+              {!health && ' · 현재 브라우저에 읽힌 자료 기준, 서버 전체 건수 미확인'}
+            </p>
+            <p>
+              최근 {coverage.expected?.length || 0}/20거래일 중 누락 {coverage.missing?.length || 0}
+              일 · 당일은 정규장 마감 후부터 확인
+            </p>
+            {!coverage.calendarComplete && (
+              <DataState kind="pending">
+                휴장일 표의 지원 연도 밖은 누락으로 단정하지 않습니다.
+              </DataState>
+            )}
+            {coverage.missing?.length ? (
+              <ul aria-label="누락 관측일">
+                {coverage.missing.map((date: string) => (
+                  <li key={date}>{date}</li>
+                ))}
+              </ul>
+            ) : coverage.calendarComplete ? (
+              <p>확인한 최근 20거래일에 누락 없음</p>
+            ) : null}
+          </div>
+        </>
+      )}
+      <div className="table-scroll">
+        <table className="data-status-table">
+          <thead>
+            <tr>
+              <th>소스</th>
+              <th>마지막 정상 수집</th>
+              <th>현재 상태</th>
+              <th>관측된 7일 실패</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((source: any) => (
+              <tr key={source.id}>
+                <th>{source.label}</th>
+                <td>
+                  {source.lastSuccessAt ? fmtMarketTime(source.lastSuccessAt) : '확인된 기록 없음'}
+                </td>
+                <td>
+                  {failed ? (
+                    <DataState compact kind="stale" lastSuccessAt={source.lastSuccessAt}>
+                      마지막 확인 상태
+                    </DataState>
+                  ) : source.kind ? (
+                    <DataState compact kind={source.kind} lastSuccessAt={source.lastSuccessAt}>
+                      {source.kind === 'pending'
+                        ? '수집 이력 기록 대기'
+                        : HEALTH_REASONS[source.reason] || undefined}
+                    </DataState>
+                  ) : (
+                    <span className="data-status-ready">✓ 정상</span>
+                  )}
+                </td>
+                <td>
+                  {source.failureCount === null ? '미확인' : `${source.failureCount}건`}
+                  {!source.historyComplete && <small>7일 전체가 아닌 기록 시작 이후</small>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {health && !rows.length && <DataState kind="empty">확인된 소스 기록이 없습니다.</DataState>}
+      {!compact && (
+        <>
+          <h3>수집 실패 기록</h3>
+          <p>
+            {recorded.length
+              ? `${failures}건 · 관측이 시작된 ${recorded.length}개 소스 기준`
+              : '기록 대기 · 과거 실패를 0건으로 표시하지 않습니다.'}
+          </p>
+          {latestFailure && (
+            <p>
+              마지막 사유:{' '}
+              {HEALTH_REASONS[latestFailure.lastFailureReason] || HEALTH_REASONS.COLLECTION_FAILED}{' '}
+              · {fmtMarketTime(latestFailure.lastFailureAt)}
+            </p>
+          )}
+          <p className="footnote">
+            동일 소스의 5분 수집 구간별 실패를 1건으로 집계 · 기록 시작 시각 이전의 실패는 미확인 ·
+            연결 실패로 수신하지 못한 기록은 집계에 포함할 수 없습니다.
+          </p>
+          <details>
+            <summary>계산·지연 기준</summary>
+            <p>
+              장중 기본 {HEALTH_LIMITS.intradayStaleMinutes}분, 마감 기대 수집시각 대비 유예{' '}
+              {HEALTH_LIMITS.afterCloseGraceMinutes}분, 글로벌 지표{' '}
+              {HEALTH_LIMITS.globalStaleMinutes}분 · 브리핑·일정은 장전 최대
+              {HEALTH_LIMITS.briefingMorningMinutes}분·장중{HEALTH_LIMITS.briefingIntradayMinutes}분
+              유예 반영 · 휴장·장전에는 직전 거래일의 마지막 수집시각을 확인합니다. 수집 정상은 원본
+              시세가 실시간이라는 뜻이 아닙니다.
+            </p>
+            <p>참고용 · 투자 권유 아님</p>
+          </details>
+          <details className="data-state-examples">
+            <summary>데이터 상태 표시 예시 · 실제 운영 상태 아님</summary>
+            {Object.keys(DATA_STATES).map((kind) => (
+              <DataState
+                key={kind}
+                kind={kind as any}
+                lastSuccessAt={kind === 'stale' ? '2026-12-09T16:10:00+09:00' : undefined}
+                onRetry={kind === 'error' ? () => {} : undefined}
+              >
+                예시
+              </DataState>
+            ))}
+          </details>
+        </>
+      )}
+      {health?.observedAt && (
+        <p className="footnote">상태 확인 {fmtMarketTime(health.observedAt)}</p>
+      )}
+    </section>
+  );
 }

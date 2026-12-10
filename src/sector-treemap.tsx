@@ -1,3 +1,7 @@
+import DataState from './data-state';
+import {fmtChange} from '../shared/change-display.mjs';
+import {heatTextColor} from '../shared/change-display.mjs';
+import ChangePct from './change-pct';
 import { useMemo, useState } from 'react';
 import { sectorTree, tileRectangles, changeColor } from '../shared/sector-treemap.mjs';
 import { fmtPct } from '../shared/format.mjs';
@@ -43,9 +47,7 @@ export default function SectorTreemap({
         이동
       </p>
       {!tree.count ? (
-        <p role="status">
-          선택한 크기 기준의 확인된 자료가 없습니다. 종목별 보기에서 분류를 확인할 수 있습니다.
-        </p>
+        <DataState kind="empty">선택한 크기 기준의 확인된 자료가 없습니다. 종목별 보기에서 분류를 확인할 수 있습니다.</DataState>
       ) : (
         <div className="sector-treemap-scroll">
           <svg
@@ -113,7 +115,7 @@ export default function SectorTreemap({
                           aria-label={`${cell.node.name} ${fmtPct(cell.node.changePct)} ${money(cell.node.value)} · ${r.node.name} 상세`}
                         >
                           <title>
-                            {cell.node.name} · {sub.node.name} · {fmtPct(cell.node.changePct)} ·{' '}
+                            {cell.node.name} · {sub.node.name} · {fmtChange(cell.node.changePct)} ·{' '}
                             {money(cell.node.value)}
                           </title>
                           <rect
@@ -127,13 +129,13 @@ export default function SectorTreemap({
                           />
                           {cell.width > 72 && cell.height > 32 && (
                             <>
-                              <text x={cell.x + 4} y={cell.y + 14} fontSize="12" fill="#172b22">
+                              <text x={cell.x + 4} y={cell.y + 14} fontSize="12" fill={heatTextColor(changeColor(cell.node.changePct),'#dce7df')}>
                                 {cell.node.name.length > Math.floor(cell.width / 12)
                                   ? cell.node.name.slice(0, Math.floor(cell.width / 12) - 1) + '…'
                                   : cell.node.name}
                               </text>
-                              <text x={cell.x + 4} y={cell.y + 29} fontSize="11" fill="#172b22">
-                                {fmtPct(cell.node.changePct)}
+                              <text x={cell.x + 4} y={cell.y + 29} fontSize="11" fill={heatTextColor(changeColor(cell.node.changePct),'#dce7df')}>
+                                {fmtChange(cell.node.changePct)}
                               </text>
                             </>
                           )}

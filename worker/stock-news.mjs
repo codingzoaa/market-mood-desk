@@ -1,3 +1,4 @@
+import {recordDataHealth} from './data-health.mjs';
 import {createCoordinatedSession} from './ls-session.mjs';
 import {accessToken} from './ls.mjs';
 const ENDPOINT='wss://openapi.ls-sec.co.kr:9443/websocket',API='https://market-note-ls-api.kby0991.workers.dev/api/sector-stock-news';
@@ -26,7 +27,7 @@ export async function collectStockNews(env,{now=new Date(),open=createCoordinate
     const item=parseLSHeadline(payload,date);if(!item)return;accepted=true;items.set(item.id,item);while(items.size>1000)items.delete(items.keys().next().value);chain=chain.then(()=>write(env,key,{date,status:'receiving',checkedAt:new Date().toISOString(),items:[...items.values()]}));chain.catch(()=>finish(Error('LS_NEWS_STORAGE_FAILED')));
    });socket.addEventListener('error',()=>finish(Error('LS_NEWS_CONNECTION_FAILED')));socket.addEventListener('close',()=>finish());
   });
-  await chain;await write(env,key,{date,status:accepted?'received':'no_verified_messages',checkedAt:new Date().toISOString(),items:[...items.values()]});
- }catch{await chain.catch(()=>{});await write(env,key,{date,status:'unavailable',checkedAt:new Date().toISOString(),items:[...items.values()]});}
+  await chain;await write(env,key,{date,status:accepted?'received':'no_verified_messages',checkedAt:new Date().toISOString(),items:[...items.values()]});await recordDataHealth(env,'news','success');
+ }catch{await recordDataHealth(env,'news','failure','SOURCE_UNAVAILABLE');await chain.catch(()=>{});await write(env,key,{date,status:'unavailable',checkedAt:new Date().toISOString(),items:[...items.values()]});}
  finally{await transport?.close();try{socket?.close();}catch{}token=null;}
 }

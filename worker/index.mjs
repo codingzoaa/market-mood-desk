@@ -1,3 +1,4 @@
+import {recordDataHealth,readDataHealth} from './data-health.mjs';
 import {hourlyVwmaEnabled} from './vwma-notification-policy.mjs';
 import {readDailyInvestor,collectDailyInvestor,handleCollectDailyInvestor} from './investor-daily.mjs';
 import {autoClassifyPending,readAutoClassificationStatus,handleAutoClassification} from './auto-classification.mjs';
@@ -89,6 +90,7 @@ export async function collect(env){
   await env.DB.batch([env.DB.prepare('INSERT INTO snapshots(date,payload,updated_at) VALUES(?,?,?) ON CONFLICT(date) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind(snapshot.date,JSON.stringify(snapshot),new Date().toISOString()),env.DB.prepare("DELETE FROM snapshots WHERE date < date('now','-365 day')")]);
   try{await persistBriefingObservation(env,snapshot);}catch{/* Briefing failure never interrupts quote collection. */}
   await state(env,'sync',{checkedAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),error:null,message:'LS증권 KRX · 5분 수집 · 16:10까지 수집 · 시장별 최대100개'});
+  await recordDataHealth(env,'ls','success');
   // Non-destructive LS top-100 registry enrichment. Failed classification never rolls back verified quotes.
   try{await syncStockRegistry(env,snapshot,requestTR,wait);}catch{/* Retain source snapshot and retry on next collector cycle. */}
   await state(env,'progress',{stage:'DONE',completedAt:new Date().toISOString()});
@@ -99,6 +101,7 @@ export async function collect(env){
   if(error instanceof LSFailure&&error.code==='LS_AUTH_FAILED')await env.DB.prepare("DELETE FROM state WHERE id='oauth'").run();
   const prev=await env.DB.prepare("SELECT payload FROM state WHERE id='sync'").first();const old=prev?JSON.parse(prev.payload):{};
   await state(env,'sync',{...old,checkedAt:new Date().toISOString(),error:error instanceof LSFailure?error.code:'COLLECTION_FAILED',stage,message:'LS 수집 실패 · 마지막 정상 기록 유지'});
+  await recordDataHealth(env,'ls','failure','COLLECTION_FAILED');
  }finally{if(session)await session.close();}
 }
 // Normal observations must be post-close and no later than16:15. A verified
@@ -133,6 +136,7 @@ export default {
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
   const path=new URL(request.url).pathname;
+  if(path==='/api/data-health'){try{return reply(await readDataHealth(env));}catch{return reply({error:'HEALTH_UNAVAILABLE'},503);}}
   if(path==='/api/auto-classification-status')return reply(await readAutoClassificationStatus(env));
   if(path==='/api/session-leaders'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);return reply(await readSessionLeaders(env,date));}
   if(path==='/api/session-recovery-status'){const date=new URL(request.url).searchParams.get('date');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{date,status:'not_attempted'});}
