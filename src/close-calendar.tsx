@@ -121,6 +121,7 @@ export default function CloseCalendar({
   const days = Array.from({ length: 20 }, (_, i) =>
     shiftDay(monday, Math.floor(i / 5) * 7 + (i % 5)),
   );
+  const maxEnd = String(krxCalendar.coverageYears.at(-1)) + '-12-31';
   const review = closeReviews.find((r) => r.date === selected);
   return (
     <section className="close-calendar" aria-label="장 마감 강세 섹터 리뷰">
@@ -260,6 +261,7 @@ export default function CloseCalendar({
             </button>
             <button
               className="btn small"
+              disabled={!closeReviews.length}
               onClick={() => {
                 setEnd(latest);
                 setSelected(latest);
@@ -271,8 +273,8 @@ export default function CloseCalendar({
             <button
               className="btn small"
               aria-label="다음 4주"
-              disabled={end >= latest}
-              onClick={() => setEnd(shiftDay(end, 28) > latest ? latest : shiftDay(end, 28))}
+              disabled={end >= maxEnd}
+              onClick={() => setEnd(shiftDay(end, 28) > maxEnd ? maxEnd : shiftDay(end, 28))}
             >
               →
             </button>
@@ -382,7 +384,7 @@ export default function CloseCalendar({
         </div>
         <p className="footnote">
           {closeReviews[0]?.date || '등록된 리뷰 없음'} — {latest} · 거래일 {closeReviews.length}개
-          리뷰 등록 · 휴장일 제외 · 미등록일은 자료 없음
+          리뷰 등록 · 휴장일 제외 · 과거 미등록일은 자료 없음 · 미래 예정·휴장일 별도 표시
         </p>
       </div>
       {expanded && (

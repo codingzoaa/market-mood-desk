@@ -40,6 +40,8 @@ test('latest verified close review preserves TOP3 calendar and variable-size TOP
   assert.ok(card.querySelector('.calendar-key-facts').compareDocumentPosition(card.querySelector('.calendar-news')) & 4);
   assert.match(document.querySelector('.close-review h2').textContent,new RegExp(newest.date));
   assert.equal(document.querySelectorAll('.close-sector').length,newest.sectors.filter(s=>s.name!=='기타').length);assert.ok(document.querySelector('.calendar-pending-classifications')?.textContent.includes('카페24'));
+  await showDate('2026-12-31','휴장');assert.match(document.querySelector('[aria-label="2026-12-31 휴장"]').textContent,/연말 휴장/);assert.match(document.querySelector('[aria-label="2027-01-01 휴장"]').textContent,/신정/);await React.act(async()=>[...document.querySelectorAll('button')].find(x=>x.textContent==='최신 리뷰').click());await settleCloseReview(React,document);
+
   assert.equal(new Set([...document.querySelectorAll('.close-sector h3')].map(x=>x.textContent)).size,document.querySelectorAll('.close-sector').length);
   for(const sector of newest.sectors.slice(0,3))assert.ok(document.querySelector('.close-review').textContent.includes(sector.leader));
   assert.equal(document.querySelector('.calendar-extra'),null);
