@@ -1,3 +1,6 @@
+import SectorLadder from './sector-ladder';
+import ValueChain from './value-chain';
+import type { StockMapEntry } from './stock-map';
 import { useEffect, useMemo, useState } from 'react';
 import type { Snapshot, Stock } from './market';
 import type { MarketDetails } from './market-details';
@@ -101,7 +104,9 @@ export default function SectorDetail({
   details,
   demo,
   onStock,
+  registry = [],
 }: {
+  registry?: StockMapEntry[];
   name: string;
   snapshots: Snapshot[];
   date: string;
@@ -120,7 +125,7 @@ export default function SectorDetail({
   const key = date + ':' + name;
   useEffect(() => {
     setRemote(null);
-    if (demo) return;
+    if (demo || !model.group) return;
     const abort = new AbortController();
     const load = async () => {
       const paths = [
@@ -183,20 +188,30 @@ export default function SectorDetail({
     r = SECTOR_STAGE_RULES;
   if (!model.group)
     return (
-      <section className="panel">
-        <a href="#sectors">← 주도 섹터</a>
-        <h2>{name}</h2>
-        <DataState
-          kind={
-            snapshots.some((s) => s.date === date)
-              ? 'empty'
-              : dateDataState(date, { hasData: false }) || 'empty'
-          }
+      <div className="sector-detail">
+        <section className="panel">
+          <a href="#sectors">← 주도 섹터</a>
+          <h2>{name}</h2>
+          <DataState
+            kind={
+              snapshots.some((s) => s.date === date)
+                ? 'empty'
+                : dateDataState(date, { hasData: false }) || 'empty'
+            }
+            date={date}
+          >
+            선택 날짜에 이 섹터의 수집 보통주가 없습니다.
+          </DataState>
+        </section>
+        <ValueChain
+          name={name}
+          registry={registry}
+          snapshots={snapshots}
           date={date}
-        >
-          선택 날짜에 이 섹터의 수집 보통주가 없습니다.
-        </DataState>
-      </section>
+          details={details}
+          onStock={onStock}
+        />
+      </div>
     );
   const g = model.group,
     series = model.history;
@@ -437,12 +452,15 @@ export default function SectorDetail({
         )}
         <p className="footnote">ETF 수익률은 구성 종목·가중치가 달라 종목 평균과 차이가 납니다.</p>
       </section>
-      <section className="panel">
-        <h3>밸류체인 · 대장주–후발주</h3>
-        <DataState kind="pending">
-          후속 S3·S4 단계에서 검증된 사업 자료와 관측 해상도를 기준으로 연결합니다.
-        </DataState>
-      </section>
+      <SectorLadder snapshots={samples} date={date} name={name} onStock={onStock} />
+      <ValueChain
+        name={name}
+        registry={registry}
+        snapshots={snapshots}
+        date={date}
+        details={details}
+        onStock={onStock}
+      />
     </div>
   );
 }
