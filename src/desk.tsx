@@ -1,3 +1,4 @@
+import MarketTemperature from './market-temperature';
 import DayOverDay from './day-over-day';
 import SectorDetail from './sector-detail';
 import {sectorHref,sectorFromPath} from '../shared/sector-analysis.mjs';
@@ -131,13 +132,14 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
     {view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&!demo&&feed?.failed&&<div className="auto-market-note negative" role="status"><span>{feed.message||'연결 오류 · 마지막 정상 기록 유지'}</span></div>}
     {view==='overview'&&<>
      <DayOverDay snapshots={active} current={panelSnap} demo={demo}/>
+     <MarketTemperature snapshots={active} current={panelSnap} demo={demo}/>
      <MarketHero snap={panelSnap} demo={demo} onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}}/>
      {metricsRow()}
      {layout==='mobile'&&sectorPanel()}
      <OverviewStocks snapshots={active} registry={classification.registry} date={!demo&&selected===lastDate&&today>selected&&![0,6].includes(new Date(today+'T12:00:00+09:00').getDay())?today:selected} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>
 
     </>}
-    {view==='briefing'&&<MarketBriefing hideHeading date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}
+    {view==='briefing'&&<MarketBriefing hideHeading details={panelSnap?.details} date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}
     {view==='flows'&&<DailyInvestorPanel date={selected}/>}
     {view==='events'&&<EventsWorkspace date={selected}/>}
     {view==='watchlist'&&<WatchlistWorkspace hideHeading snapshots={active} date={selected} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>}
@@ -149,7 +151,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
   <Correlation/>
 </div>}
     {view==='strategy'&&<>{routeInfo.path==='strategy/performance'?<KospiPensionSignalPanel url="./kospi-pension-rsi.json"/>:<MarketBreadthPanel url="./market-breadth.json"/>}</>}
-    {view==='sectors'&&<>{sectorFromPath(navPath)?<SectorDetail name={sectorFromPath(navPath)} snapshots={active} date={selected} details={panelSnap?.details} demo={demo} onStock={setDetail}/>:routeInfo.path==='sectors/rotation'?<SectorRotationPanel snapshots={active} date={selected} topN={topN} market={market} onDateSelect={setSelected}/>:<>
+    {view==='sectors'&&<>{sectorFromPath(navPath)?<SectorDetail registry={classification.registry} name={sectorFromPath(navPath)} snapshots={active} date={selected} details={panelSnap?.details} demo={demo} onStock={setDetail}/>:routeInfo.path==='sectors/rotation'?<SectorRotationPanel snapshots={active} date={selected} topN={topN} market={market} onDateSelect={setSelected}/>:<>
 
      <SectorWorkspace hideHeading onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}} snapshots={active.map(s=>({...s,stocks:turnoverLeaders(s.stocks,topN,market,s.etfs)}))} date={selected} onSelect={sector=>navigate(sectorHref(sector).slice(1))}/><SectorEtfPanels date={selected} demo={demo}/>
     </>}</>}

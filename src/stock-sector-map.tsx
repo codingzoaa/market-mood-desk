@@ -1,3 +1,4 @@
+import valueChains from './data/value-chains.json';
 import {sectorHref} from '../shared/sector-analysis.mjs';
 import DataState from './data-state';
 import ChangePct from './change-pct';
@@ -189,7 +190,7 @@ function StockSectorMapContent({
 
   const pagination = pageWindow(filtered.length, page, 50);
   const visible = filtered.slice(pagination.start, pagination.end);
-  const noteSectors = uniq(['로봇', ...noteDocument.entries.map((n: any) => n.sector)]);
+  const noteSectors = uniq([...valueChains.sectors.map(s=>s.sector), ...noteDocument.entries.map((n: any) => n.sector)]);
   const resetSub = (next: string) => {
     setSector(next);
     setSubSector('ALL');
@@ -202,9 +203,7 @@ function StockSectorMapContent({
           <a key={name} className="panel sector-note-entry" href={sectorNoteHref(name)}>
             <strong>{name === '로봇' ? '로봇 · 휴머노이드' : name}</strong>
             <small>
-              {name === '로봇'
-                ? '기업별 로드맵 · 관심 종목 · 핵심 부품'
-                : `등록 자료 ${noteDocument.entries.filter((n: any) => n.sector === name).length}건`}
+              {valueChains.sectors.some(s=>s.sector===name)?'사업영역·공식 출처 · 검토 자료':`등록 자료 ${noteDocument.entries.filter((n: any) => n.sector === name).length}건`}
             </small>
           </a>
         ))}

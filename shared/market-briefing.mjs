@@ -1,3 +1,4 @@
+import {getSector} from './sector-classification.mjs';
 const dayFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'});
 export const briefingDay=value=>dayFormat.format(new Date(value));
 const stamp=value=>Number.isFinite(Date.parse(value))?Date.parse(value):0;
@@ -5,10 +6,10 @@ export const safeLink=value=>{try{const u=new URL(value);return u.protocol==='ht
 const fund=/^(?:KODEX|TIGER|ACE|RISE|PLUS|SOL|HANARO|KIWOOM|KOSEF|TIMEFOLIO|1Q|WOORI|HK|BNK)|ETF|ETN|스팩|SPAC|레버리지|인버스/i;
 export function briefingStocks(snap){const funds=new Set((snap?.etfs||[]).map(s=>s.symbol));return (snap?.stocks||[]).filter(s=>/^\d{6}$/.test(s.symbol)&&!funds.has(s.symbol)&&!['ETF','ETN'].includes(s.instrumentType)&&!fund.test(s.name)&&!/(?:우|우B|우C|우선주)$/.test(s.name)&&Number.isFinite(s.changePct)&&Number.isFinite(s.turnoverKRW)&&s.turnoverKRW>=0);}
 export function briefingSectors(snap){
- const groups=new Map();for(const stock of briefingStocks(snap)){const name=stock.sector||stock.themes?.[0]||'미분류';if(/미분류|분류 대기/.test(name))continue;const g=groups.get(name)||[];g.push(stock);groups.set(name,g);}
+ const groups=new Map();for(const stock of briefingStocks(snap)){const name=getSector(stock);if(!name)continue;const g=groups.get(name)||[];g.push(stock);groups.set(name,g);}
  return [...groups].map(([name,items])=>({name,count:items.length,change:items.reduce((n,s)=>n+s.changePct,0)/items.length,turnover:items.reduce((n,s)=>n+s.turnoverKRW,0),leaders:items.sort((a,b)=>b.turnoverKRW-a.turnoverKRW).slice(0,3)})).sort((a,b)=>b.change-a.change||b.turnover-a.turnover).map((s,i)=>({...s,rank:i+1}));
 }
-export function briefingObservation(snap){if(!snap||!stamp(snap.stockAsOf||snap.asOf))return null;return {date:snap.date,asOf:snap.stockAsOf||snap.asOf,leaders:briefingStocks(snap).sort((a,b)=>b.turnoverKRW-a.turnoverKRW).slice(0,10),sectors:briefingSectors(snap).slice(0,10)};}
+export function briefingObservation(snap){if(!snap||!stamp(snap.stockAsOf||snap.asOf))return null;return {date:snap.date,asOf:snap.stockAsOf||snap.asOf,metrics:Object.fromEntries(['kospi','kosdaq','kospiChangePct','kosdaqChangePct'].filter(k=>typeof snap.metrics?.[k]==='number'&&Number.isFinite(snap.metrics[k])).map(k=>[k,snap.metrics[k]])),leaders:briefingStocks(snap).sort((a,b)=>b.turnoverKRW-a.turnoverKRW).slice(0,10),sectors:briefingSectors(snap).slice(0,10)};}
 export function observationChanges(previous,current){
  if(!previous||!current||previous.date!==current.date||stamp(previous.asOf)>=stamp(current.asOf))return null;
  const old=new Map(previous.leaders.map((s,i)=>[s.symbol,{...s,rank:i+1}]));const priorSectors=new Map(previous.sectors.map(s=>[s.name,s]));

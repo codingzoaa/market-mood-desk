@@ -1,3 +1,5 @@
+import DayNarrative from './day-narrative';
+import type { MarketDetails } from './market-details';
 import ChangePct from './change-pct';
 import DataState from './data-state';
 import { selectBriefingSectors } from '../shared/briefing-structure.mjs';
@@ -85,8 +87,10 @@ export default function MarketBriefing({
   registry,
   onStock,
   hideHeading = false,
+  details,
 }: {
   hideHeading?: boolean;
+  details?: MarketDetails;
   date: string;
   snapshots: Snapshot[];
   demo: boolean;
@@ -128,7 +132,7 @@ export default function MarketBriefing({
       if (document.visibilityState === 'hidden') return;
       try {
         const response = await fetch(
-          API_URL + '/api/market-briefing?date=' + encodeURIComponent(date),
+          API_URL + '/api/market-briefing?history=1&date=' + encodeURIComponent(date),
           {
             credentials: 'omit',
             redirect: 'error',
@@ -137,7 +141,7 @@ export default function MarketBriefing({
         );
         if (!response.ok) throw Error('BRIEFING_HTTP');
         const text = await response.text();
-        if (text.length > 1500000) throw Error('SIZE');
+        if (text.length > 5000000) throw Error('SIZE');
         const feed = JSON.parse(text);
         if (
           feed.schemaVersion !== 1 ||
@@ -466,6 +470,11 @@ export default function MarketBriefing({
             15:30 이후 시세와 당일 신고가 검증 자료가 수집되면 표시합니다.
           </p>
         )}
+        <DayNarrative
+          date={date}
+          observations={feed?.observations || (feed?.observation ? [feed.observation] : [])}
+          details={details}
+        />
       </Fold>
     ),
   };

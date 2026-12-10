@@ -1,3 +1,4 @@
+import {publicDayObservation,NARRATIVE_RULES} from '../shared/day-narrative.mjs';
 import {recordDataHealth} from './data-health.mjs';
 import {briefingObservation,halfHourlyBriefingChanges,briefingDay,safeLink} from '../shared/market-briefing.mjs';
 const PREFIX='market-briefing:v1:',encoder=new TextEncoder();
@@ -10,12 +11,12 @@ export async function persistBriefingObservation(env,snapshot){
  const observation=briefingObservation(snapshot);if(!observation||briefingDay(observation.asOf)!==snapshot.date)return;
  const id=PREFIX+'observation:'+snapshot.date,old=await read(env,id);if(old&&Date.parse(old.current.asOf)>=Date.parse(observation.asOf))return;
  const current=observation,previous=old?.current||null;
- const history=[...new Map([...(old?.history||[]),old?.previous,previous,current].filter(p=>p?.date===current.date&&Number.isFinite(Date.parse(p.asOf))&&Date.parse(p.asOf)<=Date.parse(current.asOf)&&Date.parse(current.asOf)-Date.parse(p.asOf)<=90*60000).map(p=>[p.asOf,p])).values()].sort((a,b)=>Date.parse(a.asOf)-Date.parse(b.asOf)).slice(-100);
+ const history=[...new Map([...(old?.history||[]),old?.previous,previous,current].filter(p=>p?.date===current.date&&Number.isFinite(Date.parse(p.asOf))&&Date.parse(p.asOf)<=Date.parse(current.asOf)).map(p=>[p.asOf,p])).values()].sort((a,b)=>Date.parse(a.asOf)-Date.parse(b.asOf)).slice(-NARRATIVE_RULES.maxObservations);
  await save(env,id,{updatedAt:current.asOf,current,previous,history,comparisonMinutes:30,changes:halfHourlyBriefingChanges(history,current)});
 }
-export async function readMarketBriefing(env,date){
+export async function readMarketBriefing(env,date,includeHistory=false){
  const [news,observation]=await Promise.all([read(env,PREFIX+'news:'+date),read(env,PREFIX+'observation:'+date)]);
- return {schemaVersion:1,highlightCapacity:3000,closingHighlightVersion:1,date,news:news?.news||[],stockHighlights:news?.stockHighlights||[],stockHighlightsUpdatedAt:news?.stockHighlightsUpdatedAt||null,events:news?.events||[],newsUpdatedAt:news?.newsUpdatedAt||null,eventsUpdatedAt:news?.eventsUpdatedAt||null,sourceStatus:news?.sourceStatus||{news:'waiting',events:'waiting'},observation:observation?.current||null,comparisonMinutes:30,changes:halfHourlyBriefingChanges(observation?.history||[],observation?.current)};
+ return {schemaVersion:1,highlightCapacity:3000,closingHighlightVersion:1,date,news:news?.news||[],stockHighlights:news?.stockHighlights||[],stockHighlightsUpdatedAt:news?.stockHighlightsUpdatedAt||null,events:news?.events||[],newsUpdatedAt:news?.newsUpdatedAt||null,eventsUpdatedAt:news?.eventsUpdatedAt||null,sourceStatus:news?.sourceStatus||{news:'waiting',events:'waiting'},observation:observation?.current||null,...(includeHistory?{observations:[...new Map([...(observation?.history||[]),observation?.current].map(publicDayObservation).filter(p=>p?.date===date).map(p=>[p.asOf,p])).values()].sort((a,b)=>Date.parse(a.asOf)-Date.parse(b.asOf)).slice(-NARRATIVE_RULES.maxObservations)}:{}),observationRetention:'same-day-max-192',comparisonMinutes:30,changes:halfHourlyBriefingChanges(observation?.history||[],observation?.current)};
 }
 export async function handleMarketBriefing(request,env,now=new Date()){
  const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
