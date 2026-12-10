@@ -1,4 +1,5 @@
-const key=name=>({'제약·바이오':'바이오','엔터테인먼트':'엔터·콘텐츠'}[name]||name).replace(/\s+/g,'');
+import {canonicalSector} from '../shared/sector-classification.mjs';
+const key=name=>(canonicalSector(name)||'기타').replace(/\s+/g,'');
 const shift=(date,n)=>new Date(Date.parse(date+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 export function previousTradingDay(date,holidays=[]){let d=shift(date,-1);while([0,6].includes(new Date(d+'T12:00:00Z').getUTCDay())||holidays.includes(d))d=shift(d,-1);return d;}
 export function verifiedCoRise(sector){const names=new Set();for(const text of [sector.leader,sector.companions].join(' · ').split(' · ')){const m=text.match(/^(.+?)\s+\+([\d,.]+)%/);if(m&&Number(m[2].replaceAll(',',''))>0)names.add(m[1].trim());}return names.size>=2;}

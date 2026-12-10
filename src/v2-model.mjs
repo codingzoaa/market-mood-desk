@@ -1,8 +1,9 @@
+import {getSector} from '../shared/sector-classification.mjs';
 import {briefingStocks} from '../shared/market-briefing.mjs';
 export function sectorPerformance(snapshots,date,observations=1){
  const history=snapshots.filter(s=>s.date<=date).sort((a,b)=>a.date.localeCompare(b.date)).slice(-observations),latest=history.at(-1);if(!latest||latest.date!==date||history.length<observations)return {rows:[],available:history.length,required:observations};
  const maps=history.map(s=>new Map(briefingStocks(s).map(x=>[x.symbol,x]))),groups=new Map();
- for(const stock of briefingStocks(latest)){const sector=stock.sector||stock.themes?.[0];if(!sector||/미분류|분류 대기/.test(sector)||maps.some(map=>!map.has(stock.symbol)))continue;const change=(maps.reduce((v,map)=>v*(1+map.get(stock.symbol).changePct/100),1)-1)*100;if(!Number.isFinite(change))continue;const row={...stock,periodChange:change};const list=groups.get(sector)||[];list.push(row);groups.set(sector,list);}
+ for(const stock of briefingStocks(latest)){const sector=getSector(stock);if(!sector||maps.some(map=>!map.has(stock.symbol)))continue;const change=(maps.reduce((v,map)=>v*(1+map.get(stock.symbol).changePct/100),1)-1)*100;if(!Number.isFinite(change))continue;const row={...stock,periodChange:change};const list=groups.get(sector)||[];list.push(row);groups.set(sector,list);}
  const rows=[...groups].map(([name,stocks])=>({name,change:stocks.reduce((n,s)=>n+s.periodChange,0)/stocks.length,turnover:stocks.reduce((n,s)=>n+s.turnoverKRW,0),count:stocks.length,up:stocks.filter(s=>s.periodChange>0).length,leaders:stocks.sort((a,b)=>b.turnoverKRW-a.turnoverKRW).slice(0,3)})).sort((a,b)=>b.change-a.change||b.turnover-a.turnover);
  return {rows,available:history.length,required:observations,from:history[0].date,to:latest.date};
 }

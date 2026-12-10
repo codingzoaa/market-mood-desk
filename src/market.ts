@@ -1,3 +1,4 @@
+import {getSector} from '../shared/sector-classification.mjs';
 import {shareClass} from '../shared/share-class.mjs';
 import {validateDetails,type MarketDetails} from './market-details.ts';
 export type Stock = { shareClass?:'preferred'|'common'; symbol: string; name: string; market: 'KOSPI' | 'KOSDAQ'; themes: string[]; sector?:string; subSector?:string; price: number; changePct: number; turnoverKRW: number; instrumentType?: 'STOCK' | 'ETF' | 'ETN' };
@@ -25,7 +26,7 @@ export function rankKodex(etfs: Etf[] = [], by:'turnover'|'change'='turnover') {
 }
 export function rankSectors(stocks: Stock[],etfs:Etf[]=[]) {
  const map=new Map<string,{name:string;turnoverKRW:number;weighted:number;count:number;leaders:Stock[]}>();
- for(const s of eligibleStocks(stocks,etfs)) {const labels=s.sector?[s.sector]:(s.themes.length?s.themes:['미분류']);for(const theme of labels) { const group=map.get(theme)||{name:theme,turnoverKRW:0,weighted:0,count:0,leaders:[]}; const amount=s.turnoverKRW/labels.length;group.turnoverKRW+=amount;group.weighted+=s.changePct*amount;group.count++;group.leaders.push(s);map.set(theme,group); }}
+ for(const s of eligibleStocks(stocks,etfs)) {const name=getSector(s);if(!name)continue;const labels=[name];for(const theme of labels) { const group=map.get(theme)||{name:theme,turnoverKRW:0,weighted:0,count:0,leaders:[]}; const amount=s.turnoverKRW/labels.length;group.turnoverKRW+=amount;group.weighted+=s.changePct*amount;group.count++;group.leaders.push(s);map.set(theme,group); }}
  const total=[...map.values()].reduce((a,b)=>a+b.turnoverKRW,0);
  return [...map.values()].map(s=>({...s,changePct:s.turnoverKRW?s.weighted/s.turnoverKRW:0,share:total?s.turnoverKRW/total*100:0,leaders:s.leaders.sort((a,b)=>b.turnoverKRW-a.turnoverKRW)})).sort((a,b)=>b.turnoverKRW-a.turnoverKRW);
 }
