@@ -48,7 +48,7 @@ const server=createServer(async(request,response)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port,results=[];
 try{
- for(const width of [1440,390])for(const [route,title] of [['overview','오늘의 시장'],['briefing','시장 브리핑'],['flows','투자자 수급'],['events','통합 일정'],['calendar','강세 섹터 캘린더'],['sectors','주도 섹터'],['sectors/rotation','섹터 순환매'],['stockmap','종목 섹터맵']]){
+ for(const width of [1440,390])for(const [route,title] of [['overview','오늘의 시장'],['briefing','시장 브리핑'],['flows','투자자 수급'],['events','통합 일정'],['calendar','강세 섹터 캘린더'],['sectors','주도 섹터'],['sectors/rotation','섹터 순환매'],['stockmap','종목 섹터맵'],['stockmap/treemap','종목 섹터맵'],['leaders','주도주 분석']]){
   const name=route.replaceAll('/','-')+'-'+width;
   const {stdout}=await exec(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--no-proxy-server','--disable-background-networking','--user-data-dir='+resolve(directory,name+'-profile'),'--virtual-time-budget=6000','--window-size='+width+',1000','--screenshot='+resolve(directory,name+'.png'),'--dump-dom',origin+'/#'+route],{timeout:45000,maxBuffer:8000000});
   const doc=new JSDOM(stdout).window.document,checks=JSON.parse(doc.documentElement.dataset.browserCheck||'{}');
@@ -63,6 +63,8 @@ try{
    assert.ok(doc.querySelector('[aria-label="섹터 정렬"]'),name+' sorting controls');assert.ok(doc.querySelector('[aria-label="섹터 순위"] .v2-sector-tile'),name+' qualified sector');assert.equal(doc.querySelectorAll('.sector-rs-legend span').length,4,name+' scatter legend');assert.ok(doc.querySelector('.sector-rs-chart'),name+' ETF chart');assert.ok(doc.querySelector('.low-liquidity-badge'),name+' low liquidity badge');
   }
   if(route==='sectors/rotation'){assert.ok(doc.querySelector('.rotation-matrix button'),name+' composition matrix');assert.match(doc.querySelector('.rotation-definition').textContent,/구성비/);assert.match(doc.querySelector('.rotation-panel').textContent,/현재 공통 분류/);}
+  if(route==='leaders'){assert.equal(doc.querySelectorAll('.leadership-rank-desktop th').length,5,name+' five default columns');assert.ok(doc.querySelector('.leadership-settings'),name+' weight settings');}
+  if(route==='stockmap/treemap'){assert.ok(doc.querySelector('.sector-treemap svg rect'),name+' real treemap rectangles');assert.ok(doc.querySelector('svg a[href^="#stockmap/"]'),name+' sector detail links');}
   if(route==='stockmap'){assert.ok(doc.querySelector('.sector-map-table tbody tr'),name+' stock map');const inventory=doc.querySelector('.sector-map-page [role="status"]').textContent.match(/합계 (\d+)\/(\d+)종목/);assert.ok(inventory,name+' inventory ledger');assert.equal(inventory[1],inventory[2],name+' inventory totals');}
   results.push({name,...checks});
  }
@@ -71,5 +73,5 @@ try{
  assert.equal(doc.documentElement.dataset.browserError,undefined,'demo runtime');
  assert.equal(doc.querySelector('.demo-data-badge')?.textContent,'가상 데이터');
  await writeFile(resolve(directory,'results.json'),JSON.stringify({fixtureOnly:true,results,demoBadge:true},null,2));
- console.log('Chrome: 8 routes × 2 viewports + demo header passed');
+ console.log('Chrome: 10 routes × 2 viewports + demo header passed');
 }finally{server.close();}

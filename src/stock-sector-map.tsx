@@ -1,3 +1,4 @@
+import SectorTreemap from './sector-treemap';
 import businessSources from './data/business-sources.json';
 import noteDocument from './data/sector-notes.json';
 import {
@@ -22,7 +23,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { Search, Layers3, ListFilter, ChevronDown } from 'lucide-react';
 import { STOCK_MAP, type StockMapEntry } from './stock-map';
 
-type Mode = 'stocks' | 'sectors';
+type Mode = 'stocks' | 'sectors' | 'treemap';
 type QuotesProps = { snapshots?: Snapshot[]; date?: string; details?: MarketDetails };
 const money = (v: number | null | undefined) =>
   typeof v === 'number' && Number.isFinite(v)
@@ -115,7 +116,23 @@ function StockSectorMapContent({
   };
   const [page, setPage] = useState(1);
 
-  const [mode, setMode] = useState<Mode>('stocks');
+  const [mode, setMode] = useState<Mode>(() =>
+    typeof window !== 'undefined' && window.location.hash === '#stockmap/treemap'
+      ? 'treemap'
+      : 'stocks',
+  );
+  const chooseMode = (next: Mode) => {
+    setMode(next);
+    if (next === 'treemap') window.location.hash = 'stockmap/treemap';
+    else if (window.location.hash === '#stockmap/treemap') window.location.hash = 'stockmap';
+  };
+  useEffect(() => {
+    const update = () => {
+      if (window.location.hash === '#stockmap/treemap') setMode('treemap');
+    };
+    window.addEventListener('hashchange', update);
+    return () => window.removeEventListener('hashchange', update);
+  }, []);
   const [query, setQuery] = useState('');
   const [sector, setSector] = useState('ALL');
   const [subSector, setSubSector] = useState('ALL');
@@ -293,7 +310,7 @@ function StockSectorMapContent({
           <button
             className={mode === 'stocks' ? 'active' : ''}
             aria-pressed={mode === 'stocks'}
-            onClick={() => setMode('stocks')}
+            onClick={() => chooseMode('stocks')}
           >
             <ListFilter size={13} />
             종목별 보기
@@ -301,12 +318,19 @@ function StockSectorMapContent({
           <button
             className={mode === 'sectors' ? 'active' : ''}
             aria-pressed={mode === 'sectors'}
-            onClick={() => setMode('sectors')}
+            onClick={() => chooseMode('sectors')}
           >
             <Layers3 size={13} />
             섹터별 보기
           </button>
         </div>
+        <button
+          className={mode === 'treemap' ? 'active' : ''}
+          aria-pressed={mode === 'treemap'}
+          onClick={() => chooseMode('treemap')}
+        >
+          트리맵 보기
+        </button>
         <label className="sector-pending-toggle">
           <input
             type="checkbox"
@@ -360,7 +384,9 @@ function StockSectorMapContent({
         </div>
       </div>
 
-      {mode === 'stocks' ? (
+      {mode === 'treemap' ? (
+        <SectorTreemap stocks={filtered} quotes={quotes} date={date} />
+      ) : mode === 'stocks' ? (
         <div className="panel sector-map-table-panel">
           <p className="sector-map-ledger">
             시세 기준 {date || '자료 없음'} · 금액 단위 억원 · 같은 날짜·시장·종목명이 확인된 자료만
