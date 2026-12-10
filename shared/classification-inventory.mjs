@@ -1,5 +1,5 @@
 import {getSector,isPendingSector} from './sector-classification.mjs';
-const identity=row=>`${row.market}:${row.symbol}`;
+const identity=row=>row.symbol;
 export function classificationInventory(registry,original=[]){
  const unique=new Map(registry.map(row=>[identity(row),row])),curated=new Set(original.map(identity));
  const counts={original:0,verified:0,manual:0,unverified:0,pending:0};

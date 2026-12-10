@@ -8,7 +8,7 @@ import {useEffect,useMemo,useState} from 'react';
 import type {Snapshot,Stock} from './market';
 import {dayKey,shiftDay,turnoverLeaders} from './market';
 import {API_URL} from './live';
-import {marketSummary,readJournal,writeJournal,sectorPerformance} from './v2-model.mjs';
+import {marketSummary,readJournal,writeJournal} from './v2-model.mjs';
 import {safeLink,briefingDay} from '../shared/market-briefing.mjs';
 import verifiedCalendar from './data/market-events.json';
 const n=(v:number)=>v.toLocaleString('ko-KR',{maximumFractionDigits:0});const tone=(v:number)=>v>0?'positive':v<0?'negative':'';const amount=(v:number)=>n(v/1e8)+'억';

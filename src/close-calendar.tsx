@@ -166,7 +166,7 @@ export default function CloseCalendar({
           </div>
           <p className="footnote">
             {comparison.start} ~ {comparison.end} · 리뷰 {comparison.reviewDays}일 · 직전 동일 기간
-            대비 · 같은 섹터명 기준, 하루 한 번 집계
+            대비 · 공통 대분류·별칭 통합, 하루 한 번 집계
           </p>
           {comparison.rows.length ? (
             <div className="calendar-frequency">
