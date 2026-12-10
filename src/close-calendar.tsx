@@ -371,8 +371,20 @@ export default function CloseCalendar({
           </div>
           {!review ? (
             <div className="empty-state">
-              <h3>이 날짜의 리뷰가 없습니다.</h3>
-              <p>최신 리뷰 버튼으로 등록된 분석을 확인하세요.</p>
+              <h3>
+                {statusFor(selected) === '예정'
+                  ? '예정된 리뷰입니다.'
+                  : statusFor(selected) === '검증 대기'
+                    ? '리뷰 검증 대기'
+                    : statusFor(selected) === '리뷰 예정'
+                      ? '장 마감 후 리뷰 예정'
+                      : '이 날짜의 리뷰가 없습니다.'}
+              </h3>
+              <p>
+                {['예정', '리뷰 예정', '검증 대기'].includes(statusFor(selected))
+                  ? '장 마감 자료와 근거 검증이 완료되면 표시합니다.'
+                  : '최신 리뷰 버튼으로 등록된 분석을 확인하세요.'}
+              </p>
             </div>
           ) : !loaded[selected] ? (
             <div className="empty-state" role="status">
