@@ -615,3 +615,24 @@ html[data-theme=dark] .marketnote-v2 .event-kind-all{--event-color:#becdd7;--eve
 @media(max-width:767px){.data-status-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.data-status-table{min-width:570px}}
 
 html[data-theme=dark] .sector-map-page .theme-tags span{background:var(--v2-subtle);color:var(--v2-text)}
+
+/* Phase 2: compact comparisons and a consistent, accessible sector hub. */
+.day-over-day ul{margin:8px 0;padding-left:20px;display:grid;gap:5px;font-size:13px}
+.day-over-day details,.sector-detail details{font-size:12px;margin-top:10px;line-height:1.6}
+.sector-detail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sector-detail>.panel:first-child,.sector-detail>.panel:nth-child(3){grid-column:1/-1}
+.sector-detail>.panel{margin:0;min-width:0;height:auto;align-self:start}
+.sector-detail h2{margin:5px 0}.sector-detail h3{margin:0 0 10px}
+.sector-detail-summary{display:flex;flex-wrap:wrap;gap:14px 30px;font-size:13px}
+.sector-detail-summary strong{display:block;font-size:19px;margin-top:4px}
+.sector-detail table{width:100%;font-size:13px;border-collapse:collapse}
+.sector-detail th,.sector-detail td{padding:7px 9px;text-align:right;border-bottom:1px solid #e4e9e7;white-space:nowrap}
+.sector-detail th:first-child{text-align:left}.sector-detail small{font-size:11px;color:#52645e}
+.sector-detail-news{padding-left:18px;display:grid;gap:10px;font-size:13px}
+.sector-detail-news small{display:block;margin-top:3px}
+.sector-history{height:150px;display:flex;gap:4px;padding-bottom:24px;border-bottom:1px solid #bdcbc5;margin:12px 0 24px}
+.sector-history>div{position:relative;flex:1;min-width:16px;display:flex;align-items:flex-end;height:100%;background:repeating-linear-gradient(to top,#f2f5f3 0,#f2f5f3 1px,transparent 1px,transparent 25%)}
+.sector-history span{display:block;width:100%;background:#286657}.sector-history small{position:absolute;bottom:-23px;left:50%;transform:translateX(-50%) rotate(-35deg);font-size:11px;white-space:nowrap}
+.sector-detail .table-scroll,.sector-history{overflow-x:auto}
+@media(max-width:767px){.sector-detail{grid-template-columns:minmax(0,1fr)}.sector-detail>.panel{grid-column:1}.sector-history{gap:3px}.sector-detail-summary{gap:12px 20px}.sector-detail-summary strong{font-size:17px}}
+.sector-rs-history{display:block;width:100%;min-height:170px;margin:10px 0}.sector-rs-history text{font-size:12px;fill:#42584e}
