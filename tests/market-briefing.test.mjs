@@ -48,3 +48,17 @@ test('signed high-only refresh preserves news, calendar and their verification s
  const r=await handleMarketBriefing(new Request('https://worker.test/internal/market-briefing',{method:'POST',headers:{'X-Market-Time':time,'X-Market-Nonce':nonce,'X-Market-Signature':await briefingSignature(env.TELEGRAM_BOT_TOKEN,time,nonce,body)},body}),env,now);assert.equal(r.status,200);
  const report=await readMarketBriefing(env,snap.date);assert.equal(report.stockHighlights.length,101);assert.equal(report.news[0].headline,'기존 뉴스');assert.equal(report.events[0].title,'기존 일정');assert.equal(report.sourceStatus.news,'ready');assert.equal(report.stockHighlightsUpdatedAt,now.toISOString());
 });
+
+test('day history survives beyond ninety minutes and exports only bounded public observation fields',async()=>{
+ const env={DB:database()};
+ for(const time of ['09:00','09:05','10:40','14:35','15:35'])await persistBriefingObservation(env,{...snap,asOf:'2026-12-03T'+time+':00+09:00',metrics:{kospiChangePct:2,kosdaqChangePct:1,privateToken:'do-not-export'}});
+ const result=await readMarketBriefing(env,snap.date);
+ assert.equal(result.observations.length,5);assert.equal(result.observations[0].asOf,'2026-12-03T09:00:00+09:00');assert.equal(result.observationRetention,'same-day-max-192');assert.doesNotMatch(JSON.stringify(result.observations),/do-not-export/);
+ assert.equal(result.observations[0].metrics.kospiChangePct,2);
+});
+
+test('same-day retention is bounded at 192 observations and never emits a prior trading date',async()=>{
+ const env={DB:database()},start=Date.parse(snap.date+'T00:00:00+09:00');
+ for(let i=0;i<194;i++)await persistBriefingObservation(env,{...snap,asOf:new Date(start+i*300000).toISOString()});
+ const result=await readMarketBriefing(env,snap.date);assert.equal(result.observations.length,192);assert.ok(result.observations.every(p=>p.date===snap.date));assert.equal(result.observations[0].asOf,new Date(start+2*300000).toISOString());
+});
