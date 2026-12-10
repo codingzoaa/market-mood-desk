@@ -153,7 +153,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
     </>}</>}
     {view==='leaders'&&<LeadershipPanel hideHeading snapshots={active} date={selected} demo={demo} onStock={setDetail}/>}
     {view==='calendar'&&<CloseCalendar hideHeading snapshots={active} registry={classification.registry}/>}
-    {view==='stockmap'&&<StockSectorMap classification={classification}/>}
+    {view==='stockmap'&&<StockSectorMap classification={classification} snapshots={active} date={selected} details={panelSnap?.details}/>}
     {view==='drawdown'&&<DrawdownPanel hideHeading/>}
     {view==='data'&&dataPage()}
     {view!=='overview'&&view!=='calendar'&&<footer><span>MARKETNOTE</span><span>{view==='account'?'LS 실현손익 · 기록된 날짜 기준 · KST':view==='drawdown'?'LS 수정종가 · 선택 기간 고점 기준':`KRX · 수급·시장 신호 ${marketSession(selected).flowEnd.slice(0,2)}:${marketSession(selected).flowEnd.slice(2)} 마감 · KST`}</span></footer>}

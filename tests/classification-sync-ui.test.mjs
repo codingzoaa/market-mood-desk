@@ -22,7 +22,7 @@ test('only published common classifications propagate to all views; browser draf
  let root=createRoot(document.getElementById('root'));
  try{
   await act(async()=>root.render(React.createElement(Desk)));
-  await click(document.querySelector('[aria-label="삼양식품 분류 수정"]'));
+  await input('섹터맵 검색','삼양식품');await click(document.querySelector('[aria-label="삼양식품 분류 수정"]'));
   await input('수정할 대분류','검증용 식품');await input('수정할 세부 섹터','검증용 라면');await input('수정할 투자 테마','수출 검증');
   await act(async()=>document.querySelector('[role=dialog] form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
   await navigate('stocks');assert.doesNotMatch(document.querySelector('.turnover-list').textContent,/검증용/);
@@ -31,7 +31,7 @@ test('only published common classifications propagate to all views; browser draf
   await navigate('sectors');assert.match(document.querySelector('.sector-insufficient').textContent,/검증용 식품/);
   await navigate('stocks');assert.match(document.querySelector('.turnover-list').textContent,/검증용 식품.*검증용 라면.*수출 검증/);
   await navigate('calendar');if(document.querySelector('[aria-label="2026-11-16 장 마감 리뷰"]').getAttribute('aria-expanded')!=='true')await click(document.querySelector('[aria-label="2026-11-16 장 마감 리뷰"]'));assert.match(document.querySelector('.close-sector-list').textContent,/검증용 식품/);assert.match(document.querySelector('.calendar-classification').textContent,/검증용 라면.*수출 검증/);assert.match(document.querySelector('.close-sector-list').textContent,/삼양식품 \+6.20%/);
-  await navigate('stockmap');await click(document.querySelector('[aria-label="삼양식품 분류 수정"]'));await click([...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='초안 삭제'));
+  await navigate('stockmap');await input('섹터맵 검색','삼양식품');await click(document.querySelector('[aria-label="삼양식품 분류 수정"]'));await click([...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='초안 삭제'));
   shared=[];await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(Desk)));
   await navigate('stocks');assert.doesNotMatch(document.querySelector('.turnover-list').textContent,/검증용/);
   await navigate('calendar');if(document.querySelector('[aria-label="2026-11-16 장 마감 리뷰"]').getAttribute('aria-expanded')!=='true')await click(document.querySelector('[aria-label="2026-11-16 장 마감 리뷰"]'));assert.doesNotMatch(document.querySelector('.close-sector-list').textContent,/검증용/);
