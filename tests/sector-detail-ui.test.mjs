@@ -121,6 +121,8 @@ test('hub renders same-date quotes, incomplete history, metadata-only news, safe
     assert.equal(selected.symbol, '000001');
     await render('반도체');
     assert.match(document.body.textContent, /수집 보통주가 없습니다/);
+    assert.ok(document.querySelector('.data-state-empty'));
+    assert.equal(document.querySelector('.data-state-pending'), null);
     assert.doesNotMatch(document.body.textContent, /기업0 공시/);
     stale = true;
     await render('로봇');

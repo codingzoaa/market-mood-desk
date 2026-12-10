@@ -186,7 +186,14 @@ export default function SectorDetail({
       <section className="panel">
         <a href="#sectors">← 주도 섹터</a>
         <h2>{name}</h2>
-        <DataState kind={dateDataState(date, { hasData: false }) || 'empty'} date={date}>
+        <DataState
+          kind={
+            snapshots.some((s) => s.date === date)
+              ? 'empty'
+              : dateDataState(date, { hasData: false }) || 'empty'
+          }
+          date={date}
+        >
           선택 날짜에 이 섹터의 수집 보통주가 없습니다.
         </DataState>
       </section>
