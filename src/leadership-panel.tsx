@@ -3,7 +3,7 @@ import InfoDisclosure from './info-disclosure';
 import React, { useEffect, useMemo, useState } from 'react';
 import { eligibleStocks, type Snapshot, type Stock } from './market';
 import { closeReviewIndex, loadCloseReview, type CloseReview } from './close-reviews';
-import { buildLeadership } from './leadership-model.mjs';
+import { createLeadershipBuilder, LEADERSHIP_WEIGHTS } from './leadership-model.mjs';
 const pct = (n: number | null | undefined, suffix = '%') => fmtPct(n).replace('%', suffix);
 const num = (n: number | null | undefined) =>
   n == null || !Number.isFinite(n) ? '—' : n.toFixed(1);
@@ -36,15 +36,18 @@ export default function LeadershipPanel({
       })),
     [snapshots],
   );
-  const data = useMemo(() => buildLeadership(clean, date), [clean, date]);
+  const [weights, setWeights] = useState<Record<string, number>>({ ...LEADERSHIP_WEIGHTS });
+  const [columns, setColumns] = useState<string[]>([]);
+  const builder = useMemo(() => createLeadershipBuilder(clean, weights), [clean, weights]);
+  const data = useMemo(() => builder(date), [builder, date]);
   const history = useMemo(
     () =>
       clean
         .filter((s) => s.date <= date)
         .sort((a, b) => a.date.localeCompare(b.date))
         .slice(-10)
-        .map((s) => ({ date: s.date, rows: buildLeadership(clean, s.date).rows })),
-    [clean, date],
+        .map((s) => ({ date: s.date, rows: builder(s.date).rows })),
+    [clean, date, builder],
   );
   const [evidenceOpen, setEvidenceOpen] = useState(false),
     [retry, setRetry] = useState(0),
@@ -69,6 +72,17 @@ export default function LeadershipPanel({
     };
   }, [date, registered, evidenceOpen, retry]);
   const review = archive?.date === date && !demo ? archive.review : undefined;
+  const optionalColumns = [
+    '섹터',
+    '시장 RS',
+    '5일 RS',
+    '20일 RS',
+    '섹터 RS',
+    '시장 비중',
+    '비중 변화',
+    '섹터 비중',
+    '동반 상승',
+  ];
   const shown = data.rows
     .filter(
       (s) =>
@@ -127,9 +141,11 @@ export default function LeadershipPanel({
             여부에 따라 실제 거래일 수익률과 다를 수 있습니다.
           </p>
           <p className="footnote">
-            가격·거래대금 잠정 점수: 당일 시장 RS 30%, 시장 내 표본 대금 비중 25%, 자기 제외 섹터 RS
-            20%, 섹터 대금 비중 15%, 자기 제외 동반 상승 비율 10%. 각 지표는 표본 내 백분위. 결측 시
-            점수 미산출. 뉴스·실적·분봉 선행성은 점수에 포함하지 않음.
+            기본 가격·거래대금 가중치: 당일 시장 RS 30%, 시장 내 표본 대금 비중 25%, 자기 제외 섹터
+            RS 20%, 섹터 대금 비중 15%, 자기 제외 동반 상승 비율 10%. 각 지표는 표본 내 백분위. 결측
+            요인의 가중치를 제외하고 나머지를 재정규화합니다. 일부 지표만 반영된 점수는 반영 비율을
+            함께 표시하며 전체 지표 점수와 비교에 주의하세요. 기타 분류는 순위에서 제외합니다.
+            뉴스·실적·분봉 선행성은 점수에 포함하지 않음.
           </p>
         </InfoDisclosure>
       </section>
@@ -210,6 +226,56 @@ export default function LeadershipPanel({
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+        <details className="leadership-settings">
+          <summary>표 열·점수 가중치 설정</summary>
+          <fieldset>
+            <legend>추가 표시 열</legend>
+            {optionalColumns.map((label) => (
+              <label key={label}>
+                <input
+                  type="checkbox"
+                  checked={columns.includes(label)}
+                  onChange={(e) =>
+                    setColumns((old) =>
+                      e.target.checked ? [...old, label] : old.filter((x) => x !== label),
+                    )
+                  }
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset>
+            <legend>점수 가중치 · 합계에 맞춰 자동 정규화</legend>
+            {Object.entries(weights).map(([key, value]) => (
+              <label key={key}>
+                {
+                  {
+                    rs1: '당일 시장 RS',
+                    marketShare: '시장 대금 비중',
+                    sectorRS: '섹터 RS',
+                    sectorShare: '섹터 대금 비중',
+                    breadth: '동반 상승',
+                  }[key]
+                }
+                <input
+                  aria-label={key + ' 가중치'}
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="5"
+                  value={value}
+                  onChange={(e) =>
+                    setWeights((old) => ({
+                      ...old,
+                      [key]: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                    }))
+                  }
+                />
+              </label>
+            ))}
+          </fieldset>
+        </details>
         <div className="table-scroll leadership-rank-desktop">
           <table className="leadership-table">
             <thead>
@@ -217,18 +283,10 @@ export default function LeadershipPanel({
                 {[
                   '순위',
                   '종목',
-                  '섹터',
                   '등락률',
                   '거래대금',
-                  '시장 RS',
-                  '5일 RS',
-                  '20일 RS',
-                  '섹터 RS',
-                  '시장 비중',
-                  '비중 변화',
-                  '섹터 비중',
-                  '동반 상승',
                   '점수',
+                  ...optionalColumns.filter((x) => columns.includes(x)),
                 ].map((h) => (
                   <th key={h}>{h}</th>
                 ))}
@@ -236,7 +294,7 @@ export default function LeadershipPanel({
             </thead>
             <tbody>
               {shown.map((s) => (
-                <tr key={s.symbol}>
+                <tr key={s.market + ':' + s.symbol}>
                   <td>{s.rank ?? '—'}</td>
                   <td>
                     <button className="text-link" onClick={() => onStock(s)}>
@@ -246,30 +304,36 @@ export default function LeadershipPanel({
                       {s.symbol} · {s.market}
                     </small>
                   </td>
-                  <td>{s.sector || '미분류'}</td>
                   <td className={tone(s.changePct)}>{pct(s.changePct)}</td>
                   <td>{money(s.turnoverKRW)}</td>
-                  {[s.rs1, s.rs5, s.rs20, s.sectorRS].map((v, i) => (
-                    <td key={i} className={tone(v)}>
-                      {pct(v)}
-                    </td>
-                  ))}
-                  <td>
-                    {num(s.marketShare)}
-                    {s.marketShare != null ? '%' : ''}
-                  </td>
-                  <td className={tone(s.shareDelta)}>{pct(s.shareDelta, '%p')}</td>
-                  <td>
-                    {num(s.sectorShare)}
-                    {s.sectorShare != null ? '%' : ''}
-                  </td>
-                  <td>
-                    {num(s.breadth)}
-                    {s.breadth != null ? '%' : ''}
-                  </td>
-                  <td>
+                  <td
+                    title={
+                      '반영 가중치 ' +
+                      num(s.scoreCoverage) +
+                      '% · 결측: ' +
+                      (s.missingFactors.join(', ') || '없음')
+                    }
+                  >
                     <strong>{num(s.score)}</strong>
+                    {s.score != null && s.scoreCoverage < 100 && (
+                      <small>일부 지표 · {num(s.scoreCoverage)}% 반영</small>
+                    )}
                   </td>
+                  {[
+                    ['섹터', s.sector || '기타'],
+                    ['시장 RS', pct(s.rs1)],
+                    ['5일 RS', pct(s.rs5)],
+                    ['20일 RS', pct(s.rs20)],
+                    ['섹터 RS', pct(s.sectorRS)],
+                    ['시장 비중', pct(s.marketShare)],
+                    ['비중 변화', pct(s.shareDelta, '%p')],
+                    ['섹터 비중', pct(s.sectorShare)],
+                    ['동반 상승', pct(s.breadth)],
+                  ]
+                    .filter(([label]) => columns.includes(label))
+                    .map(([label, value]) => (
+                      <td key={label}>{value}</td>
+                    ))}
                 </tr>
               ))}
             </tbody>
@@ -291,6 +355,9 @@ export default function LeadershipPanel({
                 <div className="leadership-score">
                   <small>잠정 점수</small>
                   <strong>{num(s.score)}</strong>
+                  {s.score != null && s.scoreCoverage < 100 && (
+                    <small>일부 지표 · {num(s.scoreCoverage)}% 반영</small>
+                  )}
                 </div>
               </div>
               <dl className="leadership-card-metrics">
