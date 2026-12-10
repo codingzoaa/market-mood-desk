@@ -1,3 +1,4 @@
+import { sectorReviewState } from '../shared/sector-review-state.mjs';
 import { separatePendingReviewSectors } from '../shared/sector-classification.mjs';
 import InfoDisclosure from './info-disclosure';
 import { calendarContinuity } from './calendar-continuity.mjs';
@@ -10,7 +11,7 @@ import {
 } from './close-reviews';
 import { classifyReviews } from './classification-sync.mjs';
 import type { StockMapEntry } from './stock-map';
-import { shiftDay, type Snapshot } from './market';
+import { dayKey, shiftDay, type Snapshot } from './market';
 export default function CloseCalendar({
   snapshots = [],
   registry = [],
@@ -35,7 +36,12 @@ export default function CloseCalendar({
       ),
     [registry, loaded],
   );
-  const latest = closeReviews.at(-1)!.date;
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const latest = closeReviews.at(-1)?.date || dayKey(now);
   const [selected, setSelected] = useState(latest),
     [end, setEnd] = useState(latest),
     [expanded, setExpanded] = useState(true);
@@ -99,11 +105,11 @@ export default function CloseCalendar({
   const [comparisonDays, setComparisonDays] = useState(7);
   const comparison = sectorFrequency(closeReviews, end, comparisonDays);
   const statusFor = (date: string) =>
-    closeReviews.some((r) => r.date === date)
-      ? '마감 확정'
-      : reviewStatus?.date === date && reviewStatus.status === 'pending'
-        ? '검증 중'
-        : '자료 없음';
+    sectorReviewState(date, {
+      registered: closeReviews.some((r) => r.date === date),
+      pending: reviewStatus?.date === date && reviewStatus.status === 'pending',
+      now,
+    });
   const refreshed =
     reviewStatus?.checkedAt && !Number.isNaN(Date.parse(reviewStatus.checkedAt))
       ? new Date(reviewStatus.checkedAt).toLocaleString('ko-KR', {
@@ -270,8 +276,19 @@ export default function CloseCalendar({
               <button
                 key={date}
                 type="button"
-                className={'close-day ' + (date === selected && expanded ? 'selected' : '')}
-                aria-label={date + (item ? ' 장 마감 리뷰' : ' 리뷰 미등록')}
+                className={
+                  'close-day ' +
+                  (date === selected && expanded ? 'selected ' : '') +
+                  (statusFor(date) === '예정' ? 'calendar-day-future' : '')
+                }
+                aria-label={
+                  date +
+                  (item
+                    ? ' 장 마감 리뷰'
+                    : ['예정', '검증 대기', '리뷰 예정'].includes(statusFor(date))
+                      ? ' ' + statusFor(date)
+                      : ' 리뷰 미등록')
+                }
                 aria-pressed={date === selected && expanded}
                 aria-expanded={date === selected && expanded}
                 aria-controls="close-review-detail"
@@ -284,7 +301,7 @@ export default function CloseCalendar({
                 <span
                   className={
                     'calendar-day-status ' +
-                    (item ? 'confirmed' : statusFor(date) === '검증 중' ? 'pending' : 'empty')
+                    (item ? 'confirmed' : statusFor(date) === '검증 대기' ? 'pending' : 'empty')
                   }
                 >
                   {statusFor(date)}
@@ -309,15 +326,21 @@ export default function CloseCalendar({
                     ))}
                   </>
                 ) : (
-                  <small>{holidays[date] ? `휴장 · ${holidays[date]}` : '리뷰 미등록'}</small>
+                  <small>
+                    {holidays[date]
+                      ? `휴장 · ${holidays[date]}`
+                      : ['예정', '검증 대기', '리뷰 예정'].includes(statusFor(date))
+                        ? statusFor(date)
+                        : '리뷰 미등록'}
+                  </small>
                 )}
               </button>
             );
           })}
         </div>
         <p className="footnote">
-          {closeReviews[0].date} — {latest} · 거래일 {closeReviews.length}개 리뷰 등록 · 휴장일 제외
-          · 미등록일은 자료 없음
+          {closeReviews[0]?.date || '등록된 리뷰 없음'} — {latest} · 거래일 {closeReviews.length}개
+          리뷰 등록 · 휴장일 제외 · 미등록일은 자료 없음
         </p>
       </div>
       {expanded && (

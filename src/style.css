@@ -468,3 +468,9 @@ html{scroll-padding-top:68px}body{background:#f3f6f3}.app-shell.mobile-workspace
 @media(max-width:760px){.market-indicator-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.indicator-heading>small{font-size:10px}.market-indicator-card{padding:10px 12px}.market-indicator-value.index-value{font-size:19px!important}.indicator-name{font-size:12px}}
 @media(min-width:1100px){.app-shell.mobile-workspace:has(main[data-workspace="overview"]){max-width:1280px}.market-indicator-grid{grid-template-columns:repeat(8,minmax(0,1fr))}.mobile-workspace main[data-workspace="overview"]{padding-inline:18px}}
 @media(max-width:374px){.market-indicator-value.index-value{font-size:18px!important}.indicator-name{font-size:11px}.market-indicator-card{padding:9px 10px}.indicator-change b{font-size:10px}.indicator-change>span{font-size:9px}}
+
+/* Sector A: scheduled review days stay readable without resembling missing data. */
+.close-calendar .close-day.calendar-day-future{background:#f6f7f6;color:#647069;box-shadow:none}
+.close-calendar .calendar-day-future .calendar-day-status{color:#647069}
+.sector-insufficient{margin-top:16px;border-top:1px solid #dce5de;padding-top:12px}
+.sector-insufficient h3,.calendar-pending-classifications summary,.sector-pending-classifications summary{font-size:var(--fs-base,13px)}
