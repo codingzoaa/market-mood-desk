@@ -1,3 +1,9 @@
+import { fmtPct } from '../shared/format.mjs';
+import { reviewSectorMetrics, sectorReportReason } from '../shared/sector-review-metrics.mjs';
+import { krxCalendar, krxHolidayName } from '../shared/krx-calendar.mjs';
+import { fmtMarketTime } from '../shared/market-time.mjs';
+import { sectorReviewState } from '../shared/sector-review-state.mjs';
+import { separatePendingReviewSectors } from '../shared/sector-classification.mjs';
 import InfoDisclosure from './info-disclosure';
 import { calendarContinuity } from './calendar-continuity.mjs';
 import { useEffect, useMemo, useState } from 'react';
@@ -9,7 +15,7 @@ import {
 } from './close-reviews';
 import { classifyReviews } from './classification-sync.mjs';
 import type { StockMapEntry } from './stock-map';
-import { shiftDay, type Snapshot } from './market';
+import { dayKey, shiftDay, type Snapshot } from './market';
 export default function CloseCalendar({
   snapshots = [],
   registry = [],
@@ -25,14 +31,21 @@ export default function CloseCalendar({
   const closeReviews = useMemo(
     () =>
       calendarContinuity(
-        classifyReviews(
-          sourceReviews.map((review) => loaded[review.date] || review),
-          registry,
+        separatePendingReviewSectors(
+          classifyReviews(
+            sourceReviews.map((review) => loaded[review.date] || review),
+            registry,
+          ),
         ),
       ),
     [registry, loaded],
   );
-  const latest = closeReviews.at(-1)!.date;
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const latest = closeReviews.at(-1)?.date || dayKey(now);
   const [selected, setSelected] = useState(latest),
     [end, setEnd] = useState(latest),
     [expanded, setExpanded] = useState(true);
@@ -94,30 +107,21 @@ export default function CloseCalendar({
     return () => abort.abort();
   }, []);
   const [comparisonDays, setComparisonDays] = useState(7);
-  const comparison = sectorFrequency(closeReviews, end, comparisonDays);
+  const comparison = sectorFrequency(closeReviews, end, comparisonDays, snapshots);
   const statusFor = (date: string) =>
-    closeReviews.some((r) => r.date === date)
-      ? '마감 확정'
-      : reviewStatus?.date === date && reviewStatus.status === 'pending'
-        ? '검증 중'
-        : '자료 없음';
-  const refreshed =
-    reviewStatus?.checkedAt && !Number.isNaN(Date.parse(reviewStatus.checkedAt))
-      ? new Date(reviewStatus.checkedAt).toLocaleString('ko-KR', {
-          timeZone: 'Asia/Seoul',
-          hour12: false,
-        })
-      : null;
-  const holidays: Record<string, string> = {
-    '2026-10-05': '개천절 대체휴일',
-    '2026-10-09': '한글날',
-  };
+    sectorReviewState(date, {
+      registered: closeReviews.some((r) => r.date === date),
+      pending: reviewStatus?.date === date && reviewStatus.status === 'pending',
+      now,
+    });
+  const refreshed = reviewStatus?.checkedAt ? fmtMarketTime(reviewStatus.checkedAt) : null;
   const endDay = new Date(end + 'T12:00:00Z').getUTCDay();
   const friday = shiftDay(end, endDay === 0 ? -2 : 5 - endDay);
   const monday = shiftDay(friday, -25);
   const days = Array.from({ length: 20 }, (_, i) =>
     shiftDay(monday, Math.floor(i / 5) * 7 + (i % 5)),
   );
+  const maxEnd = String(krxCalendar.coverageYears.at(-1)) + '-12-31';
   const review = closeReviews.find((r) => r.date === selected);
   return (
     <section className="close-calendar" aria-label="장 마감 강세 섹터 리뷰">
@@ -157,7 +161,7 @@ export default function CloseCalendar({
           </div>
           <p className="footnote">
             {comparison.start} ~ {comparison.end} · 리뷰 {comparison.reviewDays}일 · 직전 동일 기간
-            대비 · 같은 섹터명 기준, 하루 한 번 집계
+            대비 · 공통 대분류·별칭 통합, 하루 한 번 집계
           </p>
           {comparison.rows.length ? (
             <div className="calendar-frequency">
@@ -167,6 +171,8 @@ export default function CloseCalendar({
                     <th>순위</th>
                     <th>섹터</th>
                     <th>등장</th>
+                    <th>표본 평균 등락률</th>
+                    <th>표본 평균 대금 비중</th>
                     <th>순위 변화</th>
                   </tr>
                 </thead>
@@ -180,12 +186,35 @@ export default function CloseCalendar({
                         rank: number;
                         previousRank: number | null;
                         previousCount: number;
+                        averageChange: number | null;
+                        averageShare: number | null;
+                        metricDays: number;
+                        shareDays: number;
                       }) => (
                         <tr key={row.name}>
                           <td>{row.rank}</td>
                           <th scope="row">{row.name}</th>
                           <td>
                             {row.count}일 <small>(이전 {row.previousCount}일)</small>
+                          </td>
+                          <td>
+                            {fmtPct(row.averageChange)}
+                            <small>
+                              {' '}
+                              · {row.metricDays}/{row.count}일 확보
+                            </small>
+                          </td>
+                          <td>
+                            {row.averageShare === null
+                              ? '—'
+                              : row.averageShare.toLocaleString('ko-KR', {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2,
+                                }) + '%'}
+                            <small>
+                              {' '}
+                              · {row.shareDays}/{row.count}일 확보
+                            </small>
                           </td>
                           <td>
                             {row.previousRank === null
@@ -207,7 +236,8 @@ export default function CloseCalendar({
           )}
           <p className="footnote">
             등록된 상세 섹터 전체에서 집계하며 미등록일은 제외합니다. 등장 빈도 순위이며 수익률·강도
-            순위가 아닙니다. 공동 순위 적용, 신규는 직전 기간에 미등장했다는 뜻입니다.
+            순위가 아닙니다. 동률은 표본 평균 등락률·평균 대금 비중 순으로 정렬합니다. 미확보 값은
+            —이며 확보한 날짜만 평균합니다. 신규는 직전 기간에 미등장했다는 뜻입니다.
           </p>
         </section>
       </InfoDisclosure>
@@ -231,6 +261,7 @@ export default function CloseCalendar({
             </button>
             <button
               className="btn small"
+              disabled={!closeReviews.length}
               onClick={() => {
                 setEnd(latest);
                 setSelected(latest);
@@ -242,8 +273,8 @@ export default function CloseCalendar({
             <button
               className="btn small"
               aria-label="다음 4주"
-              disabled={end >= latest}
-              onClick={() => setEnd(shiftDay(end, 28) > latest ? latest : shiftDay(end, 28))}
+              disabled={end >= maxEnd}
+              onClick={() => setEnd(shiftDay(end, 28) > maxEnd ? maxEnd : shiftDay(end, 28))}
             >
               →
             </button>
@@ -255,6 +286,16 @@ export default function CloseCalendar({
             상세가 닫힙니다. 연속 강세는 직전 거래일 리뷰와 동반 상승 종가를 비교합니다.
           </p>
         </InfoDisclosure>
+        <p className="footnote">
+          휴장일 표: {krxCalendar.coverageYears.join('·')}년 · 확인 {krxCalendar.reviewedAt} · 임시
+          휴장 공지는 별도 반영
+        </p>
+        <div className="calendar-continuity-legend" aria-label="강세 상태 범례">
+          <span className="daily">당일 강세</span>
+          <span className="returning">재등장</span>
+          <span className="consecutive">연속 강세</span>
+          <span className="unknown">비교·검증 부족</span>
+        </div>
         <div className="close-weekdays">
           {['월', '화', '수', '목', '금'].map((d) => (
             <span key={d}>{d}</span>
@@ -267,8 +308,21 @@ export default function CloseCalendar({
               <button
                 key={date}
                 type="button"
-                className={'close-day ' + (date === selected && expanded ? 'selected' : '')}
-                aria-label={date + (item ? ' 장 마감 리뷰' : ' 리뷰 미등록')}
+                className={
+                  'close-day ' +
+                  (date === selected && expanded ? 'selected ' : '') +
+                  (['예정', '휴장'].includes(statusFor(date)) ? 'calendar-day-future' : '')
+                }
+                aria-label={
+                  date +
+                  (item
+                    ? ' 장 마감 리뷰'
+                    : ['예정', '검증 대기', '리뷰 예정', '휴장', '휴장 일정 확인 필요'].includes(
+                          statusFor(date),
+                        )
+                      ? ' ' + statusFor(date)
+                      : ' 리뷰 미등록')
+                }
                 aria-pressed={date === selected && expanded}
                 aria-expanded={date === selected && expanded}
                 aria-controls="close-review-detail"
@@ -281,17 +335,32 @@ export default function CloseCalendar({
                 <span
                   className={
                     'calendar-day-status ' +
-                    (item ? 'confirmed' : statusFor(date) === '검증 중' ? 'pending' : 'empty')
+                    (item ? 'confirmed' : statusFor(date) === '검증 대기' ? 'pending' : 'empty')
                   }
                 >
                   {statusFor(date)}
                 </span>
                 {item ? (
                   <>
-                    {item.sectors.length === 0 && <small>동반 강세 없음</small>}
+                    {item.sectors.length === 0 && (
+                      <small>
+                        {item.pendingSectors.length ? '분류 대기 종목' : '강세 섹터 없음'}
+                      </small>
+                    )}
+                    {item.pendingSectors.length > 0 && (
+                      <small>분류 대기 {item.pendingSectors.length}개 묶음 · 순위 제외</small>
+                    )}
                     {item.sectors.slice(0, 3).map((s, i) => (
-                      <span key={s.name} className={'close-day-sector tone-' + i}>
+                      <span
+                        key={s.name}
+                        className={
+                          'close-day-sector tone-' + i + ' continuity-' + s.continuity.state
+                        }
+                      >
                         <b>{s.name}</b>
+                        <span className="calendar-leader-return">
+                          {s.leader.match(/[+-]?[\d,.]+%/)?.[0] || '등락률 미확인'}
+                        </span>
                         <small>
                           {s.continuity.label} · {s.leader.split(' +')[0]}
                         </small>
@@ -299,15 +368,23 @@ export default function CloseCalendar({
                     ))}
                   </>
                 ) : (
-                  <small>{holidays[date] ? `휴장 · ${holidays[date]}` : '리뷰 미등록'}</small>
+                  <small>
+                    {krxHolidayName(date)
+                      ? `휴장 · ${krxHolidayName(date)}`
+                      : ['예정', '검증 대기', '리뷰 예정', '휴장', '휴장 일정 확인 필요'].includes(
+                            statusFor(date),
+                          )
+                        ? statusFor(date)
+                        : '리뷰 미등록'}
+                  </small>
                 )}
               </button>
             );
           })}
         </div>
         <p className="footnote">
-          {closeReviews[0].date} — {latest} · 거래일 {closeReviews.length}개 리뷰 등록 · 휴장일 제외
-          · 미등록일은 자료 없음
+          {closeReviews[0]?.date || '등록된 리뷰 없음'} — {latest} · 거래일 {closeReviews.length}개
+          리뷰 등록 · 휴장일 제외 · 과거 미등록일은 자료 없음 · 미래 예정·휴장일 별도 표시
         </p>
       </div>
       {expanded && (
@@ -338,8 +415,24 @@ export default function CloseCalendar({
           </div>
           {!review ? (
             <div className="empty-state">
-              <h3>이 날짜의 리뷰가 없습니다.</h3>
-              <p>최신 리뷰 버튼으로 등록된 분석을 확인하세요.</p>
+              <h3>
+                {statusFor(selected) === '예정'
+                  ? '예정된 리뷰입니다.'
+                  : statusFor(selected) === '검증 대기'
+                    ? '리뷰 검증 대기'
+                    : statusFor(selected) === '리뷰 예정'
+                      ? '장 마감 후 리뷰 예정'
+                      : statusFor(selected) === '휴장'
+                        ? '휴장일입니다.'
+                        : statusFor(selected) === '휴장 일정 확인 필요'
+                          ? '휴장 일정 확인 필요'
+                          : '이 날짜의 리뷰가 없습니다.'}
+              </h3>
+              <p>
+                {['예정', '리뷰 예정', '검증 대기'].includes(statusFor(selected))
+                  ? '장 마감 자료와 근거 검증이 완료되면 표시합니다.'
+                  : '최신 리뷰 버튼으로 등록된 분석을 확인하세요.'}
+              </p>
             </div>
           ) : !loaded[selected] ? (
             <div className="empty-state" role="status">
@@ -357,21 +450,76 @@ export default function CloseCalendar({
           ) : (
             <>
               <p className="footnote">{review.summary}</p>
+              {review.pendingSectors.length > 0 && (
+                <details className="calendar-pending-classifications">
+                  <summary>
+                    분류 대기 종목 · 당시 리뷰 {review.pendingSectors.length}개 묶음
+                  </summary>
+                  <p className="footnote">
+                    당시 리뷰의 기타 분류입니다. 현재 자동분류가 완료돼도 과거 기사 근거를 임의로 새
+                    섹터에 소급하지 않으며, 순위·빈도 집계에서 제외합니다.
+                  </p>
+                  {review.pendingSectors.map((s: any, i: number) => (
+                    <article key={i}>
+                      <h3>{s.leader}</h3>
+                      <p>{s.companions}</p>
+                      <p>{s.reason}</p>
+                      <p>{s.outlook}</p>
+                      <p>{s.change}</p>
+                      {s.sourceIds.map(
+                        (id: number) =>
+                          review.sources[id] && (
+                            <p key={id}>
+                              <a
+                                href={review.sources[id].url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                {review.sources[id].title}
+                              </a>
+                            </p>
+                          ),
+                      )}
+                    </article>
+                  ))}
+                </details>
+              )}
               {review.sectors.length === 0 && (
                 <div className="empty-state">
                   <h3>동반 강세 조건을 충족한 섹터가 없습니다.</h3>
-                  <p>{review.coverageNote}</p>
+                  <p>{review.emptyReason || review.coverageNote}</p>
                 </div>
               )}
               <div className="close-sector-list">
                 {review.sectors.map((s, i) => (
-                  <article key={s.name} className={'close-sector tone-' + i}>
+                  <article
+                    key={s.name}
+                    className={'close-sector tone-' + i + ' continuity-' + s.continuity.state}
+                  >
                     <header>
                       <span className="close-rank">{String(i + 1).padStart(2, '0')}</span>
                       <h3>{s.name}</h3>
                       <span className="badge">{s.continuity.label}</span>
                     </header>
-                    <p className="calendar-reason">{s.reason}</p>
+                    <p className="calendar-sector-metrics">
+                      {(() => {
+                        const metrics = reviewSectorMetrics(
+                          snapshots.find((x) => x.date === selected),
+                          s.name,
+                        );
+                        return (
+                          <>
+                            표본 평균 {fmtPct(metrics.change)} · 대금{' '}
+                            {metrics.turnover === null
+                              ? '—'
+                              : Math.round(metrics.turnover / 1e8).toLocaleString('ko-KR') +
+                                '억'}{' '}
+                            · {metrics.count}종목 확보
+                          </>
+                        );
+                      })()}
+                    </p>
+                    <p className="calendar-reason">{sectorReportReason(s, review.sources)}</p>
                     {s.originalSectors.some((name) => name !== s.name) && (
                       <p className="footnote">
                         원문 분류: {s.originalSectors.join(' · ')} · 현재 섹터맵 분류로 표시

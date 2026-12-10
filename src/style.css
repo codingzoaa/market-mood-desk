@@ -468,3 +468,42 @@ html{scroll-padding-top:68px}body{background:#f3f6f3}.app-shell.mobile-workspace
 @media(max-width:760px){.market-indicator-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.indicator-heading>small{font-size:10px}.market-indicator-card{padding:10px 12px}.market-indicator-value.index-value{font-size:19px!important}.indicator-name{font-size:12px}}
 @media(min-width:1100px){.app-shell.mobile-workspace:has(main[data-workspace="overview"]){max-width:1280px}.market-indicator-grid{grid-template-columns:repeat(8,minmax(0,1fr))}.mobile-workspace main[data-workspace="overview"]{padding-inline:18px}}
 @media(max-width:374px){.market-indicator-value.index-value{font-size:18px!important}.indicator-name{font-size:11px}.market-indicator-card{padding:9px 10px}.indicator-change b{font-size:10px}.indicator-change>span{font-size:9px}}
+
+/* Sector A: scheduled review days stay readable without resembling missing data. */
+.close-calendar .close-day.calendar-day-future{background:#f6f7f6;color:#647069;box-shadow:none}
+.close-calendar .calendar-day-future .calendar-day-status{color:#647069}
+.sector-insufficient{margin-top:16px;border-top:1px solid #dce5de;padding-top:12px}
+.sector-insufficient h3,.calendar-pending-classifications summary,.sector-pending-classifications summary{font-size:var(--fs-base,13px)}
+
+/* Sector B: dense rows retain readable values and separate return/breadth encodings. */
+.v2-sector-workspace .v2-sector-tile{min-height:48px;padding:8px 10px;gap:10px}
+.v2-sector-workspace .v2-sector-tile strong,.v2-sector-workspace .v2-sector-tile b{font-size:var(--fs-base,13px)}
+.v2-sector-workspace .v2-sector-tile small{font-size:var(--fs-xs,11px);color:#596960}
+.sector-change-meter,.sector-breadth-meter{display:block;height:4px;width:72px;margin-top:4px;background:#e1e7e4;border-radius:3px;overflow:hidden}
+.sector-change-meter i,.sector-breadth-meter i{display:block;height:100%;background:currentColor}
+.sector-breadth-meter i{background:#28775d}.sector-heatmap-actions{display:flex;gap:6px;align-items:center;margin:8px 0;font-size:12px}
+
+/* Sector B10-B12: aligned metric columns and accessible scatter readouts. */
+.sector-etf-top .sector-etf-ranking li{display:grid;grid-template-columns:24px minmax(140px,1fr) minmax(350px,2fr);gap:10px;padding:9px 0}
+.sector-etf-top .sector-etf-return{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:12px;align-items:center;text-align:right;min-width:0}
+.sector-etf-top .sector-etf-return b{display:contents}.sector-etf-top .sector-etf-return small{font-size:11px;line-height:1.5}
+.sector-etf-top .sector-etf-return b>span{font-size:12px}.sector-etf-table th,.sector-etf-table td{padding-top:8px;padding-bottom:8px;font-size:12px}
+.sector-etf-table th small{display:flex;gap:4px;align-items:center;flex-wrap:wrap;font-size:11px}
+.low-liquidity-badge{display:inline-block;margin-left:5px;padding:2px 4px;border-radius:4px;background:#fff2d7;color:#745211;font-size:11px;white-space:nowrap}
+.sector-rs-chart .sector-rotation-svg text{font-size:12px;fill:#43554a}.sector-point-label{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.sector-rs-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px}.sector-rs-legend span{display:flex;gap:5px;align-items:center}.sector-rs-legend i{width:9px;height:9px;border-radius:50%}
+.sector-rs-tooltip{display:flex;flex-wrap:wrap;gap:8px;padding:8px 10px;margin-top:8px;border:1px solid #dce5df;border-radius:6px;font-size:12px;background:#f4f8f5}
+@media(max-width:767px){.sector-etf-top .sector-etf-ranking li{grid-template-columns:22px minmax(0,1fr)}.sector-etf-top .sector-etf-return{grid-column:2;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:left}}
+/* Sector C: composition is explicitly distinct from net investor flows. */
+.rotation-definition{font-size:13px;line-height:1.6;color:#304e3e;margin:8px 0}.rotation-scroll{overflow-x:auto;overscroll-behavior-x:contain}.rotation-matrix{width:100%;border-collapse:separate;border-spacing:2px}
+.rotation-matrix th,.rotation-matrix td{font-size:12px;padding:2px;text-align:center}.rotation-matrix tr>th:first-child{position:sticky;left:0;background:#f3f7f4;z-index:1;text-align:left;min-width:140px;max-width:170px;white-space:normal}
+.rotation-matrix button{font-size:12px;width:100%;min-width:42px;height:32px;border:1px solid transparent;border-radius:4px}.rotation-matrix .rotation-missing{background:#fafbf9;border:1px dashed #d7dfd9;color:#78857c}.rotation-matrix .rotation-zero{border:1px solid #e6ebe7}
+.rotation-scroll-hint{display:none;font-size:11px;color:#53685a}@media(max-width:767px){.rotation-scroll-hint{display:block}}
+
+/* Sector D: explicit coverage, persistent continuity legend and aligned comparison columns. */
+.calendar-frequency table th,.calendar-frequency table td{text-align:left;font-size:12px;padding:8px 10px}.calendar-frequency tbody th{background:transparent;text-align:left}.calendar-frequency td small{display:block;font-size:11px;color:#53675a}
+.calendar-continuity-legend{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0;font-size:12px}.calendar-continuity-legend span{border-left:3px solid;padding-left:6px}.calendar-continuity-legend .daily{border-color:#477ab5}.calendar-continuity-legend .returning{border-color:#319b93}.calendar-continuity-legend .consecutive{border-color:#d58b50}
+.close-calendar .close-day-sector b{font-size:12px}.close-calendar .close-day-sector small{font-size:11px;color:#53675a}.calendar-leader-return{font-size:12px;color:#334f40}.calendar-sector-metrics{font-size:12px;color:#496253;margin:6px 0}.close-calendar .close-day>small{color:#596b60;font-size:11px}
+
+.close-calendar .continuity-daily{--sector-color:#477ab5}.close-calendar .continuity-returning{--sector-color:#319b93}.close-calendar .continuity-consecutive{--sector-color:#d58b50}.close-calendar .continuity-unknown,.close-calendar .continuity-unverified{--sector-color:#7b8492}.calendar-continuity-legend .unknown{border-color:#7b8492}
+.sector-rs-chart{overflow-x:auto}.sector-rs-chart svg{min-width:650px}

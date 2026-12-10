@@ -1,3 +1,4 @@
+import {getSector} from '../shared/sector-classification.mjs';
 // All denominators are explicitly the captured ordinary-stock sample.
 export function relativeReturn(stock,market){
  return Number.isFinite(stock)&&Number.isFinite(market)&&market>-100?100*((1+stock/100)/(1+market/100)-1):null;
@@ -6,12 +7,12 @@ const avg=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 const share=(v,t)=>t>0?100*v/t:null;
 const index=(snap,market)=>market==='KOSPI'?snap.metrics.kospiChangePct:snap.metrics.kosdaqChangePct;
 const valid=s=>Number.isFinite(s.changePct)&&Number.isFinite(s.turnoverKRW)&&s.turnoverKRW>=0;
-const sector=s=>s.sector&&s.sector!=='미분류'?s.sector:null;
+const sector=getSector;
 const pctRank=(values,v)=>v==null||!values.length?null:100*(values.filter(x=>x<v).length+0.5*values.filter(x=>x===v).length)/values.length;
 export function buildLeadership(snapshots,date){
  const history=snapshots.filter(s=>s.date<=date).sort((a,b)=>a.date.localeCompare(b.date));
  const today=history.at(-1);if(!today||today.date!==date)return {rows:[],sectors:[],count:0,history:history.length};
- const stocks=today.stocks.filter(valid),total=stocks.reduce((s,x)=>s+x.turnoverKRW,0);
+ const stocks=today.stocks.filter(valid),total=stocks.filter(s=>sector(s)).reduce((s,x)=>s+x.turnoverKRW,0);
  const groups=new Map();
  for(const s of stocks){const k=sector(s);if(k){if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s);}}
  const marketTotal=new Map(['KOSPI','KOSDAQ'].map(m=>[m,stocks.filter(s=>s.market===m).reduce((a,s)=>a+s.turnoverKRW,0)]));

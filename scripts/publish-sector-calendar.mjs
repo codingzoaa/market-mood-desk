@@ -1,3 +1,4 @@
+import {krxDayStatus} from '../shared/krx-calendar.mjs';
 import {createHash} from 'node:crypto';
 import {reviewPreview} from '../shared/close-review-archive.mjs';
 import {marketSession,sessionRecoveryAllowed,minutes,timeOf} from '../shared/market-session.mjs';
@@ -19,7 +20,7 @@ const currentDay=()=>day(new Date());
 export function reviewTargetDate(now=new Date()){
  const parsed=new Date(now);if(!Number.isFinite(+parsed))throw Error('INVALID_REVIEW_CLOCK');
  let date=day(new Date(+parsed-17*3600000));
- while([0,6].includes(new Date(date+'T00:00:00Z').getUTCDay()))date=new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+ while(['holiday','weekend'].includes(krxDayStatus(date)))date=new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10);
  return date;
 }
 export function reviewNewsUrl(date){
@@ -127,6 +128,7 @@ async function checkedFetch(url,mode='json'){
 }
 export async function main({date=reviewTargetDate(),readData=checkedFetch,readNews=checkedFetch,readNaver=collectNaverSectorNews,rebuild=process.env.REVIEW_REBUILD==='true'}={}){
  if(!iso.test(date)||date>currentDay())throw Error('INVALID_OR_FUTURE_DATE');
+ const calendarStatus=krxDayStatus(date);if(calendarStatus!=='trading')return {status:calendarStatus==='unknown'?'calendar_unverified':'market_closed',date,changed:false};
  const clock=dateParts(new Date()),time=clock.hour+clock.minute;
  if(process.env.GITHUB_EVENT_NAME==='workflow_run'&&time>='0900'&&time<marketSession(currentDay()).reviewAt)return {status:'not_due',date,changed:false,reason:'17:00 KST 검증 시작 전 · 다음 완료 이벤트에서 재확인'};
  const indexPath=path('src/data/close-review-index.json'),index=readFileSync(indexPath,'utf8');

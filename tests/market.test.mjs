@@ -3,7 +3,7 @@ import {gainers,rankSectors,fourWeeks,rotations,validateImport,validateSnapshot,
 const stock=(symbol,amount,change=5,themes=['반도체'])=>({symbol,name:'종목 '+symbol,market:'KOSPI',themes,price:50000,changePct:change,turnoverKRW:amount});
 const date=dayKey();const snap={date,asOf:date+'T15:30:00+09:00',source:'테스트 실제 입력',stocks:[stock('000660',3e11)],metrics:{},note:''};
 test('거래대금 상위 종목군을 먼저 자르고 +4% 조건을 적용한다',()=>{const stocks=[stock('000001',500,3.99),stock('000002',400,4),stock('000003',300,15)];assert.deepEqual(gainers(stocks,2).map(x=>x.symbol),['000002']);assert.equal(stocks[0].changePct,3.99);});
-test('시장 구분·미분류·다중 테마의 대금 보존',()=>{const result=rankSectors([stock('000001',200,6,['A','B']),stock('000002',100,9,['A']),stock('000003',50,4,[])]);assert.equal(result.reduce((n,s)=>n+s.turnoverKRW,0),350);assert.equal(result[0].name,'A');assert.equal(result[0].changePct,7.5);assert.equal(gainers([{...stock('000004',800),market:'KOSDAQ'}],50,'KOSPI').length,0);});
+test('시장 구분과 단일 대분류 집계는 분류 대기를 제외하고 다중 태그를 중복 합산하지 않는다',()=>{const result=rankSectors([stock('000001',200,6,['로봇','사이버보안']),stock('000002',100,9,['피지컬 AI/휴머노이드 로봇']),stock('000003',50,4,[])]);assert.equal(result.reduce((n,s)=>n+s.turnoverKRW,0),300);assert.equal(result.length,1);assert.equal(result[0].name,'로봇');assert.equal(result[0].changePct,7);assert.equal(gainers([{...stock('000004',800),market:'KOSDAQ'}],50,'KOSPI').length,0);});
 test('최근 4주는 윤년·월 경계에서도 정확히 28일이다',()=>{const dates=fourWeeks('2024-03-01');assert.equal(dates.length,28);assert.equal(dates[0],'2024-02-03');assert.ok(dates.includes('2024-02-29'));});
 test('섹터 로테이션은 선택일 이후 데이터를 사용하지 않는다',()=>{const records=[{...snap,date:'2026-10-01'},{...snap,date:'2026-10-03',stocks:[stock('000001',100,6,['미래'])]}];assert.deepEqual(rotations(records,'2026-10-01').dates,['2026-10-01']);assert.equal(rotations(records,'2026-10-01').rows.some(x=>x.name==='미래'),false);});
 test('CSV의 BOM·따옴표·쉼표·6자리 코드와 원 단위를 유지한다',()=>{const content='\uFEFFdate,asOf,symbol,name,market,themes,price,changePct,turnoverKRW\r\n'+date+','+date+'T15:30:00+09:00,000660,"회사, 이름",KOSPI,반도체|AI,"50,000",4,"100,000,000"\r\n';const [parsed]=parseCSV(content);assert.equal(parsed.stocks[0].symbol,'000660');assert.equal(parsed.stocks[0].name,'회사, 이름');assert.equal(parsed.stocks[0].turnoverKRW,1e8);assert.equal(parsed.stocks[0].price,50000);});
@@ -40,7 +40,7 @@ test('ETF and leveraged/inverse products are removed before turnover limits and 
  assert.deepEqual(turnoverLeaders(all,2,'ALL',etfs).map(s=>s.symbol),['000660','005930']);
  assert.deepEqual(gainers(all,2,'ALL',etfs).map(s=>s.symbol),['000660']);
  const sectors=rankSectors(all,etfs);assert.equal(sectors.some(s=>s.name==='상품'),false);assert.equal(sectors.reduce((v,s)=>v+s.turnoverKRW,0),270);
- const rotation=rotations([{...snap,stocks:all,etfs}],snap.date,2);assert.deepEqual(rotation.rows.map(s=>s.name),['반도체']);
+ const rotation=rotations([{...snap,stocks:all,etfs}],snap.date,2);assert.deepEqual(rotation.rows.map(s=>s.name),['반도체','전력기기']);assert.deepEqual(rotation.rows.find(s=>s.name==='전력기기').values,[0]);
  assert.equal(all.length,funds.length+4);assert.equal(all[0].turnoverKRW,1e6);
  const parsed=validateSnapshot({...snap,stocks:[funds.at(-2)]});assert.equal(parsed.stocks[0].instrumentType,'ETF');
  assert.throws(()=>validateSnapshot({...snap,stocks:[{...ordinary[0],instrumentType:'unknown'}]}));
