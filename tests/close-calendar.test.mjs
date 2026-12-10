@@ -1,3 +1,4 @@
+import {canonicalSector} from '../shared/sector-classification.mjs';
 import {closeReviews,mockCloseReviewFetch,settleCloseReview} from './helpers/close-review-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,6 +9,7 @@ await build({entryPoints:['src/close-calendar.tsx'],bundle:true,platform:'node',
 const {default:Calendar}=await import('../work/close-calendar.js');
 
 const newest=closeReviews.at(-1);
+const rankedLatest=newest.sectors.filter(s=>canonicalSector(s.name)),pendingLatest=newest.sectors.filter(s=>!canonicalSector(s.name));
 globalThis.fetch=mockCloseReviewFetch();
 
 test('latest verified close review preserves TOP3 calendar and variable-size TOP5 detail toggle',async()=>{
@@ -39,7 +41,7 @@ test('latest verified close review preserves TOP3 calendar and variable-size TOP
   assert.deepEqual([...card.querySelectorAll('dt')].map(n=>n.textContent),['대표 종목','동반 종목']);
   assert.ok(card.querySelector('.calendar-key-facts').compareDocumentPosition(card.querySelector('.calendar-news')) & 4);
   assert.match(document.querySelector('.close-review h2').textContent,new RegExp(newest.date));
-  assert.equal(document.querySelectorAll('.close-sector').length,newest.sectors.filter(s=>s.name!=='기타').length);assert.ok(document.querySelector('.calendar-pending-classifications')?.textContent.includes('카페24'));
+  assert.equal(document.querySelectorAll('.close-sector').length,rankedLatest.length);if(pendingLatest.length)assert.ok(document.querySelector('.calendar-pending-classifications')?.textContent.includes(pendingLatest[0].leader));
   await showDate('2026-12-31','휴장');assert.match(document.querySelector('[aria-label="2026-12-31 휴장"]').textContent,/연말 휴장/);assert.match(document.querySelector('[aria-label="2027-01-01 휴장"]').textContent,/신정/);await React.act(async()=>[...document.querySelectorAll('button')].find(x=>x.textContent==='최신 리뷰').click());await settleCloseReview(React,document);
 
   assert.equal(new Set([...document.querySelectorAll('.close-sector h3')].map(x=>x.textContent)).size,document.querySelectorAll('.close-sector').length);
@@ -52,7 +54,7 @@ test('latest verified close review preserves TOP3 calendar and variable-size TOP
   assert.equal(document.querySelector('.close-market'),null);
   assert.equal(document.querySelector('.close-market'),null); // No index-summary header; provenance may mention the index.
   assert.equal(document.querySelector('.close-market-flow'),null); // No market-index summary above detail cards.
-  assert.equal(document.querySelector('[aria-label="'+newest.date+' 장 마감 리뷰"]').querySelectorAll('.close-day-sector').length,Math.min(3,newest.sectors.length));
+  assert.equal(document.querySelector('[aria-label="'+newest.date+' 장 마감 리뷰"]').querySelectorAll('.close-day-sector').length,Math.min(3,rankedLatest.length));
   await showDate('2026-11-04');
   assert.equal(document.querySelector('[aria-label="2026-11-04 장 마감 리뷰"]').querySelectorAll('.close-day-sector').length,3);
   await showDate('2026-11-02');
@@ -104,7 +106,7 @@ test('latest verified close review preserves TOP3 calendar and variable-size TOP
   assert.equal(document.querySelectorAll('.close-sector').length,0);
   assert.match(document.querySelector('.close-review').textContent,/2026-09-28/);
   await React.act(async()=>[...document.querySelectorAll('button')].find(x=>x.textContent==='최신 리뷰').click());await settleCloseReview(React,document);
-  assert.equal(document.querySelectorAll('.close-sector').length,newest.sectors.filter(s=>s.name!=='기타').length);assert.ok(document.querySelector('.calendar-pending-classifications')?.textContent.includes('카페24'));
+  assert.equal(document.querySelectorAll('.close-sector').length,rankedLatest.length);if(pendingLatest.length)assert.ok(document.querySelector('.calendar-pending-classifications')?.textContent.includes(pendingLatest[0].leader));
   assert.match(document.querySelector('.close-review').textContent,new RegExp(newest.date));
  }finally{await React.act(async()=>root.unmount());}
 });
