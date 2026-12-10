@@ -68,7 +68,7 @@ export default function SectorTreemap({
                   <title>
                     {r.node.name} · {money(r.node.value)}
                   </title>
-                  {r.width > 75 && r.height > 22 && (
+                  {r.width > 75 && r.height > 50 && (
                     <text x={r.x + 5} y={r.y + 15} fontSize="12" fontWeight="700" fill="#173c32">
                       {r.node.name}
                     </text>
@@ -76,10 +76,10 @@ export default function SectorTreemap({
                 </a>
                 {tileRectangles(
                   r.node.children,
-                  r.x + 2,
-                  r.y + 22,
-                  Math.max(0, r.width - 4),
-                  Math.max(0, r.height - 24),
+                  r.x + Math.min(2, r.width / 10),
+                  r.y + (r.height > 50 ? 22 : 0),
+                  r.width - Math.min(4, r.width / 5),
+                  Math.max(0, r.height - (r.height > 50 ? 24 : 0)),
                 )
                   .filter((s) => s.width > 0 && s.height > 0)
                   .map((sub) => (

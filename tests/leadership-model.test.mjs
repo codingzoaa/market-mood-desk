@@ -80,3 +80,14 @@ test('all-zero weights disable scores and unknown classifications remain unranke
     }).rows.every((x) => x.score === null),
   );
 });
+
+test('indexed previous-day lookup still rejects invalid stock records', () => {
+  const ds = [
+    day('2026-12-01', [s('A', 2, -10), s('B', 2, 100)]),
+    day('2026-12-02', [s('A', 4, 50), s('B', 2, 50)]),
+  ];
+  assert.equal(
+    buildLeadership(ds, '2026-12-02').rows.find((x) => x.symbol === 'A').shareDelta,
+    null,
+  );
+});

@@ -125,7 +125,7 @@ function calculateLeadership(snapshots, date, factors, totalWeight, stockMaps) {
     const groupTotal = peers?.turnover || 0;
     const marketShare = share(s.turnoverKRW, marketTotal.get(s.market));
     const p = prev && stockMaps.get(prev).get(key(s));
-    const priorShare = p ? share(p.turnoverKRW, prevTotals.get(s.market)) : null;
+    const priorShare = p && valid(p) ? share(p.turnoverKRW, prevTotals.get(s.market)) : null;
     return {
       ...s,
       sector: sector(s),
