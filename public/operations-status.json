@@ -1,20 +1,20 @@
 {
   "version": 1,
-  "observedAt": "2026-12-14T10:52:53.933Z",
+  "observedAt": "2026-12-14T10:53:09.969Z",
   "repository": "codingzoaa/market-mood-desk",
   "runs": [
     {
-      "publicationStatus": null,
+      "publicationStatus": "unchanged",
       "id": 49268614747,
       "name": "Publish verified sector calendar at 17 KST",
       "event": "workflow_run",
       "branch": "main",
       "sha": "fbad96d5c85661a53224607249a59a27ba91dd3f",
-      "status": "in_progress",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "createdAt": "2026-12-14T10:47:19Z",
       "startedAt": "2026-12-14T10:47:19Z",
-      "completedAt": null,
+      "completedAt": "2026-12-14T10:52:49Z",
       "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/49268614747",
       "jobs": [
         {
@@ -591,6 +591,39 @@
     },
     {
       "publicationStatus": null,
+      "id": 49269582299,
+      "name": "Build and deploy dashboard",
+      "event": "workflow_dispatch",
+      "branch": "main",
+      "sha": "b3135df599ba6282e0f18f97bca26adf502c384f",
+      "status": "in_progress",
+      "conclusion": null,
+      "createdAt": "2026-12-14T10:52:56Z",
+      "startedAt": "2026-12-14T10:52:56Z",
+      "completedAt": null,
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/49269582299",
+      "jobs": [
+        {
+          "name": "build",
+          "status": "in_progress",
+          "conclusion": null,
+          "startedAt": "2026-12-14T10:53:00Z",
+          "completedAt": null,
+          "stages": [
+            {
+              "name": "Check TypeScript",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            }
+          ],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 49268984143,
       "name": "Build and deploy dashboard",
       "event": "workflow_dispatch",
@@ -633,56 +666,6 @@
               "conclusion": "success",
               "startedAt": "2026-12-14T10:52:24Z",
               "completedAt": "2026-12-14T10:52:30Z"
-            }
-          ],
-          "steps": []
-        }
-      ]
-    },
-    {
-      "publicationStatus": null,
-      "id": 49268654885,
-      "name": "Build and deploy dashboard",
-      "event": "workflow_dispatch",
-      "branch": "main",
-      "sha": "317da0b94d8dca2ec6d44bad21f562035d4694af",
-      "status": "completed",
-      "conclusion": "success",
-      "createdAt": "2026-12-14T10:47:34Z",
-      "startedAt": "2026-12-14T10:47:34Z",
-      "completedAt": "2026-12-14T10:50:30Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/49268654885",
-      "jobs": [
-        {
-          "name": "build",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-14T10:48:41Z",
-          "completedAt": "2026-12-14T10:50:07Z",
-          "stages": [
-            {
-              "name": "Check TypeScript",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2026-12-14T10:49:11Z",
-              "completedAt": "2026-12-14T10:49:15Z"
-            }
-          ],
-          "steps": []
-        },
-        {
-          "name": "deploy",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-14T10:50:12Z",
-          "completedAt": "2026-12-14T10:50:29Z",
-          "stages": [
-            {
-              "name": "Deploy dashboard",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2026-12-14T10:50:21Z",
-              "completedAt": "2026-12-14T10:50:27Z"
             }
           ],
           "steps": []
