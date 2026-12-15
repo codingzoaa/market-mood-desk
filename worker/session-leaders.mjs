@@ -1,9 +1,12 @@
+import {marketSession} from '../shared/market-session.mjs';
+import {krxDayStatus} from '../shared/krx-calendar.mjs';
 import {kst,accessToken,tr,normalizeStock} from './ls.mjs';
 import {createCoordinatedSession} from './ls-session.mjs';
 import {attachStockSectors,readStockRegistry} from './stock-registry.mjs';
 export function leaderSession(now=new Date()){
- const k=kst(now);if(['Sat','Sun'].includes(k.weekday))return null;
- return k.time>='0800'&&k.time<'0900'?'pre':k.time>='0900'&&k.time<'1500'?'regular':k.time>='1600'&&k.time<='2000'?'after':null;
+ const k=kst(now);if(['weekend','holiday'].includes(krxDayStatus(k.date)))return null;
+ const {open,close}=marketSession(k.date);
+ return k.time>='0800'&&k.time<open?'pre':k.time>=open&&(k.time<'1600'||k.time<=close)?'regular':k.time>='1600'&&k.time<='2000'?'after':null;
 }
 export async function readSessionLeaders(env,date){const sessions={};for(const key of ['pre','regular','after']){const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-leaders:'+date+':'+key).first();if(row)sessions[key]=JSON.parse(row.payload);}const status=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-leaders-status:'+date).first();const saved=await env.DB.prepare('SELECT payload FROM state WHERE id LIKE ? ORDER BY id').bind('session-leaders-hour:'+date+':%').all();return {date,sessions,history:saved.results.map(row=>JSON.parse(row.payload)).sort((a,b)=>a.asOf.localeCompare(b.asOf)),collection:status?JSON.parse(status.payload):null};}
 export async function archiveSessionLeader(env,payload){

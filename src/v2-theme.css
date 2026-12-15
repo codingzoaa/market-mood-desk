@@ -691,3 +691,39 @@ html[data-theme=dark] .sector-map-page .theme-tags span{background:var(--v2-subt
 .marketnote-v2.mobile-workspace .mn32-korea-grid .market-summary{grid-template-columns:minmax(0,1fr)}
 .marketnote-v2.mobile-workspace .mn32-korea-grid .session-leader-pair{grid-template-columns:minmax(0,1fr)}
 @media(max-width:380px){.mn32-mode-bar button{font-size:11px}.mn32-us-quote{padding:8px}}
+
+.mn32-opening{grid-column:1/-1;order:-2;padding:12px}
+.mn32-opening h3{margin:0;font-size:16px}
+.mn32-opening .mn32-us-quotes{margin-top:8px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.mn32-opening .mn32-us-quote strong{font-size:18px}
+.mn32-opening small{font-size:12px;color:var(--v2-muted)}
+.mn32-fold>summary,.mn32-us-grid details>summary{cursor:pointer;font-size:14px;font-weight:700}
+.mn32-fold>summary{background:var(--v2-paper);padding:14px;border-radius:10px}
+.mn32-overview[data-market-mode=pre] .mn32-briefing-slot{order:-1}
+.mn32-overview .briefing-jump-tabs{display:none}
+.mn32-overview .mn32-mode-bar button:last-child{font-size:12px}
+.mn32-overview .mn32-mode-bar button:last-child[aria-pressed=true]{background:var(--v2-accent);color:white}
+.mn32-overview .mn32-us-grid{align-items:start}
+@media(min-width:1024px){
+ .desktop-workspace .mn32-overview .mn32-us-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .desktop-workspace .mn32-us-grid details{grid-column:1/-1}
+ .desktop-workspace .mn32-overview[data-market-mode=live] .mn32-flow-slot{grid-column:span 7}
+ .desktop-workspace .mn32-overview[data-market-mode=live] .mn32-stock-slot{grid-column:span 5}
+ .desktop-workspace [data-market-mode=live] .mn32-stock-slot .session-leader-pair,
+ .desktop-workspace [data-market-mode=live] .mn32-flow-slot .market-summary{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:1023px){
+ .mn32-opening .mn32-us-quotes{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mn32-opening .mn32-us-quote{padding:7px;gap:2px}
+ .mn32-overview .mn32-mode-bar{margin-bottom:6px;gap:1px}
+ .mn32-overview .mn32-mode-bar button{padding:2px}
+ .mn32-overview .mn32-korea-grid{gap:8px}
+}
+@media(min-width:1024px){
+ .marketnote-v2.desktop-workspace [data-market-mode=live] .mn32-flow-slot .market-summary>.today-flow-card,
+ .marketnote-v2.desktop-workspace [data-market-mode=live] .mn32-flow-slot .market-summary>.market-side-summary{
+  grid-column:1;grid-row:auto;min-width:0;width:100%;height:auto
+ }
+ .marketnote-v2.desktop-workspace [data-market-mode=live] .today-flow-card .flow-charts{flex:auto;overflow:visible}
+ .marketnote-v2.desktop-workspace [data-market-mode=live] .session-leader-pair>.panel{height:auto}
+}

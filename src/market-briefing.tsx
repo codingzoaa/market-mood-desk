@@ -513,22 +513,24 @@ export default function MarketBriefing({
             : ' · 주도 테마 표본 확인 중'}
         </p>
       )}
-      {!embeddedSession && <div className="briefing-session-tabs v2-segment" role="group" aria-label="브리핑 시간대">
-        {[
-          ['premarket', '장전'],
-          ['intraday', '장중'],
-          ['close', '마감'],
-        ].map(([key, label]) => (
-          <button
-            key={key}
-            aria-pressed={activeSession === key}
-            onClick={() => setSessionChoice(key)}
-          >
-            {label}
-          </button>
-        ))}
-        {sessionChoice && <button onClick={() => setSessionChoice(null)}>현재 시간대</button>}
-      </div>}
+      {!embeddedSession && (
+        <div className="briefing-session-tabs v2-segment" role="group" aria-label="브리핑 시간대">
+          {[
+            ['premarket', '장전'],
+            ['intraday', '장중'],
+            ['close', '마감'],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              aria-pressed={activeSession === key}
+              onClick={() => setSessionChoice(key)}
+            >
+              {label}
+            </button>
+          ))}
+          {sessionChoice && <button onClick={() => setSessionChoice(null)}>현재 시간대</button>}
+        </div>
+      )}
       {!embeddedSession && (
         <div className="briefing-summary-bar" aria-label="시장 요약">
           {(['kospi', 'kosdaq'] as const).map((key) => {
@@ -626,12 +628,19 @@ export default function MarketBriefing({
                 ? '장중 포함 주요 뉴스'
                 : '장전 주요 뉴스'}
             </h3>
-            <BriefingNewsBoard
-              issues={
-                embeddedSession && embeddedSession !== 'premarket' ? selectMorningIssues(allNews) : morning
-              }
-              date={date}
-            />
+            <BriefingFold
+              folded={!!embeddedSession && embeddedSession !== 'premarket'}
+              title="테마별 뉴스 보기"
+            >
+              <BriefingNewsBoard
+                issues={
+                  embeddedSession && embeddedSession !== 'premarket'
+                    ? selectMorningIssues(allNews)
+                    : morning
+                }
+                date={date}
+              />
+            </BriefingFold>
             <details className="briefing-card-detail">
               <summary>전체 수집 뉴스 보기 · 장중 포함</summary>
               {newsList(allNews)}
@@ -647,36 +656,38 @@ export default function MarketBriefing({
           {eventRows.length >= 3 && schedule}
           <article id="briefing-sectors" className="briefing-overview-card briefing-leaders-card">
             <h3>주도 섹터·주도주</h3>
-            <p className="briefing-caption">
-              {leaderDate === date ? '오늘 정규장 마감' : '최근 정규장 마감'}{' '}
-              {leaderDate?.slice(5) || '미확인'} · 섹터 평균 상승률 순
-            </p>
-            <BriefingLeaderBoard
-              marketCaps={marketCaps}
-              highlights={leaderDate === feed?.date ? feed?.stockHighlights || [] : []}
-              sectors={sectors}
-              stockLink={(stock) => stockLink(stock, leaderDate, leaderAsOf)}
-              qualified={new Set(leaderStocks.map((stock) => stock.symbol))}
-            />
-            {!sectors.length && <DataState kind="empty">확인된 강세 섹터 없음</DataState>}
-            <details className="briefing-card-detail">
-              <summary>주도주 전체 보기</summary>
-              {leaderStocks.length ? (
-                <ol className="briefing-change-list">
-                  {leaderStocks.map((stock) => (
-                    <li key={stock.symbol}>
-                      {stockLink(stock, leaderDate, leaderAsOf)}
-                      <b className={tone(stock.changePct)}>
-                        <ChangePct value={stock.changePct} />
-                      </b>
-                      <span>{money(stock.turnoverKRW)}</span>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <DataState kind="empty">조건에 맞는 종목 없음</DataState>
-              )}
-            </details>
+            <BriefingFold folded={embeddedSession === 'premarket'} title="최근 마감 주도 섹터 보기">
+              <p className="briefing-caption">
+                {leaderDate === date ? '오늘 정규장 마감' : '최근 정규장 마감'}{' '}
+                {leaderDate?.slice(5) || '미확인'} · 섹터 평균 상승률 순
+              </p>
+              <BriefingLeaderBoard
+                marketCaps={marketCaps}
+                highlights={leaderDate === feed?.date ? feed?.stockHighlights || [] : []}
+                sectors={sectors}
+                stockLink={(stock) => stockLink(stock, leaderDate, leaderAsOf)}
+                qualified={new Set(leaderStocks.map((stock) => stock.symbol))}
+              />
+              {!sectors.length && <DataState kind="empty">확인된 강세 섹터 없음</DataState>}
+              <details className="briefing-card-detail">
+                <summary>주도주 전체 보기</summary>
+                {leaderStocks.length ? (
+                  <ol className="briefing-change-list">
+                    {leaderStocks.map((stock) => (
+                      <li key={stock.symbol}>
+                        {stockLink(stock, leaderDate, leaderAsOf)}
+                        <b className={tone(stock.changePct)}>
+                          <ChangePct value={stock.changePct} />
+                        </b>
+                        <span>{money(stock.turnoverKRW)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <DataState kind="empty">조건에 맞는 종목 없음</DataState>
+                )}
+              </details>
+            </BriefingFold>
           </article>
         </aside>
       </div>
@@ -720,5 +731,24 @@ export default function MarketBriefing({
         </p>
       </details>
     </section>
+  );
+}
+
+function BriefingFold({
+  folded,
+  title,
+  children,
+}: {
+  folded: boolean;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return folded ? (
+    <details className="briefing-card-detail">
+      <summary>{title}</summary>
+      {children}
+    </details>
+  ) : (
+    <>{children}</>
   );
 }

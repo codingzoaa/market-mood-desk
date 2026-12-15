@@ -12,3 +12,18 @@ test('10-year yield is already in percent and must never be treated as a futures
 test('signed snapshot endpoint rejects altered bodies, stale signatures, browser writes, and duplicate nonces',async()=>{const{db,env}=fixture();try{const data=batch([normalized('nasdaq')]),req=await signed(env,data);assert.equal((await handleMarketIndicators(new Request(req.clone(),{body:JSON.stringify({...data,rows:[]})}),env,now)).status,401);assert.equal((await handleMarketIndicators(await signed(env,data,new Date(+now-600000)),env,now)).status,401);const browser=await signed(env,data);browser.headers.set('Origin','https://example.test');assert.equal((await handleMarketIndicators(browser,env,now)).status,403);assert.equal((await handleMarketIndicators(req.clone(),env,now)).status,200);assert.equal((await handleMarketIndicators(req.clone(),env,now)).status,409);const saved=await readMarketIndicators(env,data.observationDate);assert.equal(saved.rows[0].value,110);assert.equal(saved.automatic,true);assert.equal(saved.rows[0].source,'Yahoo Finance');assert.doesNotMatch(JSON.stringify(saved),/synthetic-secret/);}finally{db.close();}});
 test('a failed refresh retains prior values with their original quote and collection times and marks them delayed',async()=>{const{db,env}=fixture();try{await handleMarketIndicators(await signed(env,batch([normalized('nasdaq'),normalized('gold')])),env,now);const later=new Date(+now+900000),newData={...batch([normalized('gold')]),retrievedAt:later.toISOString()};await handleMarketIndicators(await signed(env,newData,later),env,later);const saved=await readMarketIndicators(env,'2026-12-03'),old=saved.rows.find(r=>r.id==='nasdaq');assert.equal(old.value,110);assert.equal(old.collectedAt,now.toISOString());assert.equal(old.collectionError,true);assert.equal(saved.rows.find(r=>r.id==='gold').collectionError,undefined);assert.equal(saved.status,'partial');assert.equal((await readMarketIndicators(env,'2026-12-02')).rows.length,0);}finally{db.close();}});
 test('off-domain sources, unknown symbols and contradictory daily changes never enter public storage',async()=>{const{db,env}=fixture();try{for(const mutate of [r=>({...r,sourceUrl:'https://attacker.test'}),r=>({...r,symbol:'WRONG'}),r=>({...r,changePct:1000}),r=>({...r,value:-1})])assert.equal((await handleMarketIndicators(await signed(env,batch([mutate(normalized('nasdaq'))])),env,now)).status,400);assert.equal((await readMarketIndicators(env,'2026-12-03')).rows.length,0);}finally{db.close();}});
+
+import {recoverGlobalFeed} from '../worker/market-indicators.mjs';
+test('fallback only fills a missed collection slot, retains actual quote time and survives provider failure',async()=>{
+ const {env}=fixture();let calls=0;
+ const collect=async()=>{calls++;return {rows:[normalized('nasdaq')]};};
+ await recoverGlobalFeed(env,new Date(+now+60000),collect);
+ assert.equal(calls,0);
+ await recoverGlobalFeed(env,now,collect);
+ await recoverGlobalFeed(env,now,collect);
+ assert.equal(calls,1);
+ await recoverGlobalFeed(env,new Date(+now+900000),async()=>({rows:[]}));
+ const saved=await readMarketIndicators(env,'2026-12-03');
+ assert.equal(saved.retrievedAt,now.toISOString());
+ assert.equal(saved.rows[0].asOf,normalized('nasdaq').asOf);
+});

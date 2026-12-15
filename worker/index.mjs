@@ -4,7 +4,7 @@ import {readDailyInvestor,collectDailyInvestor,handleCollectDailyInvestor} from 
 import {autoClassifyPending,readAutoClassificationStatus,handleAutoClassification} from './auto-classification.mjs';
 import {collectSessionLeaders,readSessionLeaders} from './session-leaders.mjs';
 import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
-import {readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
+import {recoverGlobalFeed,readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
 import {deliverVwmaScheduled,handleVwmaRelay} from './vwma-relay.mjs';
 import {handleVwmaBootstrap} from './vwma-bootstrap.mjs';
@@ -240,6 +240,7 @@ export default {
  },
  scheduled(event,env,ctx){
   ctx.waitUntil(autoClassifyPending(env));
+  if(event.cron==='*/5 * * * *')ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));
   ctx.waitUntil(collectDailyInvestor(env));
   // The all-day classification tick only reuses the former 08–15 quote slots.
   // Existing briefing cron strings and market collectors retain their schedule.
