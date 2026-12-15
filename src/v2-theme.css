@@ -719,3 +719,11 @@ html[data-theme=dark] .sector-map-page .theme-tags span{background:var(--v2-subt
  .mn32-overview .mn32-mode-bar button{padding:2px}
  .mn32-overview .mn32-korea-grid{gap:8px}
 }
+@media(min-width:1024px){
+ .marketnote-v2.desktop-workspace [data-market-mode=live] .mn32-flow-slot .market-summary>.today-flow-card,
+ .marketnote-v2.desktop-workspace [data-market-mode=live] .mn32-flow-slot .market-summary>.market-side-summary{
+  grid-column:1;grid-row:auto;min-width:0;width:100%;height:auto
+ }
+ .marketnote-v2.desktop-workspace [data-market-mode=live] .today-flow-card .flow-charts{flex:auto;overflow:visible}
+ .marketnote-v2.desktop-workspace [data-market-mode=live] .session-leader-pair>.panel{height:auto}
+}
