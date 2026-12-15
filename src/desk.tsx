@@ -19,7 +19,7 @@ import {MarketHero,OverviewStocks,SectorWorkspace,WatchlistWorkspace,EventsWorks
 import FlowChart from './flow-chart';
 import MarketBriefing from './market-briefing';
 import USMarketOverview from './us-market-overview';
-import {workspaceMode} from '../shared/workspace-mode.mjs';
+import {workspaceMode,zonedClock} from '../shared/workspace-mode.mjs';
 import {krxDayStatus} from '../shared/krx-calendar.mjs';
 import useWorkspaceLayout from './use-workspace-layout';
 import WorkspaceNavigation,{workspaceRoute,type WorkspaceView} from './workspace-navigation';
@@ -103,6 +103,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
  const autoMode=isLatestSelection?workspaceMode(workspaceNow):'after';
  const mode32=modeChoice||autoMode;
  const activeMarketDate=!demo&&isLatestSelection&&!['weekend','holiday'].includes(krxDayStatus(today))?today:selected;
+ const koreanMinute=zonedClock(workspaceNow,'Asia/Seoul').minute;
  const embeddedSession=mode32==='pre'?'premarket':mode32==='live'?'intraday':'close';
  const showGlobalDate=!['data','data-status','calendar','stockmap','drawdown','account'].includes(view);
  const dateControl=<div className="header-date"><div className="date-control"><button className="icon-btn" aria-label="이전 저장일" disabled={!dates.some(d=>d<selected)} onClick={()=>setSelected(dates.filter(d=>d<selected).at(-1)!)}><ChevronLeft size={17}/></button><input type="date" aria-label="조회 기준일" value={selected} max={today} onChange={e=>{if(e.target.value){setSelected(e.target.value);if(e.target.value>end||e.target.value<shiftDay(end,-27))setEnd(e.target.value);}}}/><button className="icon-btn" aria-label="다음 저장일" disabled={!dates.some(d=>d>selected)} onClick={()=>setSelected(dates.find(d=>d>selected)!)}><ChevronRight size={17}/></button></div></div>;
@@ -135,7 +136,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
     <WorkspaceNavigation layout={layout} path={navPath} onNavigate={navigate}/>
    </header>
    <main id="main" data-workspace={view} tabIndex={-1}>
-    <div className="v2-workspace-heading"><h1>{routeInfo.label}</h1><span className="workspace-asof" role="status"><time dateTime={headerAsOf}>{fmtMarketTime(headerAsOf)}</time><b>{marketStateAt(headerAsOf,snap?.source)}</b></span></div>
+    <div className="v2-workspace-heading"><h1>{routeInfo.label}</h1><span className="workspace-asof" role="status"><time dateTime={headerAsOf}>{fmtMarketTime(headerAsOf)}</time><b>국내 {marketStateAt(headerAsOf,snap?.source)}</b></span></div>
 
     {view!=='calendar'&&view!=='drawdown'&&view!=='account'&&error&&<div role="alert" className="error-banner">{error}<button className="text-link" onClick={()=>reload()}>다시 시도</button></div>}
     {view!=='data'&&view!=='data-status'&&view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&<>
@@ -146,18 +147,21 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
     {view==='overview'&&<section className="mn32-overview" data-market-mode={mode32}>
      <div className="mn32-mode-bar" role="group" aria-label="시장 시간대">
       {([['pre','장전'],['live','장중'],['after','장후·리뷰'],['us','미국']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={mode32===key} onClick={()=>setModeChoice(key)}>{label}</button>)}
-      <button type="button" aria-pressed={modeChoice===null} onClick={()=>setModeChoice(null)}>자동</button>
+      <button type="button" aria-pressed={modeChoice===null} onClick={()=>setModeChoice(null)}>자동전환</button>
      </div>
      {mode32==='us'?<>
+      {isLatestSelection&&!demo&&koreanMinute>=1200&&koreanMinute<1230&&<OverviewStocks preview snapshots={active} registry={classification.registry} date={activeMarketDate} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>}
       <USMarketOverview date={isLatestSelection?today:selected} demo={demo} now={workspaceNow}/>
       <section className="panel mn32-review"><h3>국내 시장 최종 리뷰</h3><p className="v2-caption">최근 국내 관측일 {selected} · 마감 검증 상태는 각 자료 기준</p><button className="btn" aria-expanded={showDomesticReview} onClick={()=>setShowDomesticReview(v=>!v)}>{showDomesticReview?'국내 리뷰 접기':'국내 리뷰 보기'}</button>{showDomesticReview&&<MarketBriefing hideHeading embeddedSession="close" details={panelSnap?.details} date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}</section>
       <section className="panel mn32-review"><h3>예정 일정</h3><button className="text-link" onClick={()=>go('events')}>경제지표·실적·종목 일정 보기 →</button></section>
      </>:<>
       <div className="mn32-korea-grid">
+       {mode32==='pre'&&<USMarketOverview compact date={isLatestSelection?today:selected} demo={demo} now={workspaceNow}/>}
+
        <div className="mn32-hero-slot"><MarketHero snap={panelSnap} demo={demo} onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}}/></div>
-       <div className="mn32-flow-slot">{metricsRow()}{layout==='mobile'&&sectorPanel()}</div>
-       <div className="mn32-stock-slot"><OverviewStocks snapshots={active} registry={classification.registry} date={activeMarketDate} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/></div>
-       <div className="mn32-briefing-slot"><MarketBriefing hideHeading embeddedSession={embeddedSession} details={panelSnap?.details} date={activeMarketDate} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/></div>
+       <div className="mn32-flow-slot"><OverviewFold folded={layout==='mobile'&&mode32!=='live'} title="현물 수급 · 섹터 상세">{metricsRow()}{layout==='mobile'&&sectorPanel()}</OverviewFold></div>
+       <div className="mn32-stock-slot"><OverviewFold folded={layout==='mobile'&&mode32==='after'} title="거래대금 TOP10 · 주도주"><OverviewStocks snapshots={active} registry={classification.registry} date={activeMarketDate} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/></OverviewFold></div>
+       <div className="mn32-briefing-slot"><OverviewFold folded={layout==='mobile'&&mode32==='live'} title="장중 주도주 · 뉴스 · 일정"><MarketBriefing hideHeading embeddedSession={embeddedSession} details={panelSnap?.details} date={activeMarketDate} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/></OverviewFold></div>
        <details className="panel mn32-context-slot"><summary>전일 대비 · 시장 온도 상세</summary><DayOverDay snapshots={active} current={panelSnap} demo={demo}/><MarketTemperature snapshots={active} current={panelSnap} demo={demo}/></details>
       </div>
      </>}
@@ -199,3 +203,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
 
 
 
+
+function OverviewFold({folded,title,children}:{folded:boolean;title:string;children:React.ReactNode}){
+ return folded?<details className="mn32-fold"><summary>{title}</summary>{children}</details>:<>{children}</>;
+}

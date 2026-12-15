@@ -84,6 +84,8 @@ try{
   const doc=new JSDOM(stdout).window.document;
   assert.equal(doc.documentElement.dataset.browserError,undefined,name+' runtime');
   assert.equal(doc.querySelector('.mn32-overview')?.dataset.marketMode,mode,name+' selected mode');
+  if(mode==='pre')assert.ok(doc.querySelector('.mn32-opening'),name+' premarket global summary');
+  if(mode==='after')assert.equal(!!doc.querySelector('.mn32-stock-slot .mn32-fold'),width<1024,name+' mobile secondary stocks');
   assert.equal(doc.querySelectorAll('.mn32-bottom-nav a').length,width<1024?4:0,name+' device navigation');
   if(mode==='us'){assert.ok(doc.querySelector('.mn32-us'),name+' US workspace');assert.equal(doc.querySelectorAll('.mn32-us-sectors li').length,11,name+' sector availability');assert.match(doc.querySelector('.mn32-us').textContent,/6,000\.00/,name+' sourced fixture quote');assert.equal(doc.querySelector('.market-summary'),null,name+' domestic panels hidden');assert.ok(doc.querySelector('.mn32-review button'),name+' domestic review access');}
   else{assert.ok(doc.querySelector('.mn32-briefing-slot .market-briefing'),name+' embedded briefing');assert.equal(doc.querySelector('.mn32-briefing-slot .briefing-summary-bar'),null,name+' duplicate summary removed');}
