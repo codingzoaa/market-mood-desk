@@ -66,7 +66,8 @@ try{
   assert.equal(checks.layout,width>=1024?'desktop':'mobile',name+' layout');assert.equal(checks.debug,false,name+' debug hidden');
   if(route==='overview'){assert.equal(doc.querySelector('.mn32-overview')?.dataset.marketMode,'live',name+' fixed live mode');assert.ok(doc.querySelector('.market-temperature meter'),name+' evidence based temperature gauge');assert.match(doc.querySelector('.market-temperature').textContent,/3\/4개 요소/);assert.ok(doc.querySelector('.mn32-briefing-slot .market-briefing'),name+' integrated briefing');assert.equal(doc.querySelectorAll('.mn32-bottom-nav a').length,width<1024?4:0,name+' device navigation');}
   if(route==='briefing'){assert.ok(doc.querySelector('.day-narrative'),name+' time ordered narrative');assert.match(doc.querySelector('.day-narrative').textContent,/코스피/);}
-  if(route==='explorer')assert.ok(doc.querySelector('.mn4-scroll tbody button'),name+' stock action');
+  if(route==='explorer'){assert.ok(doc.querySelector('.mn4-scroll tbody button'),name+' stock action');assert.ok(doc.querySelector('.mn4-stock-subtitle'),name+' stock identity');assert.ok(doc.querySelector('.mn4-explorer-controls button'),name+' reset filter action');assert.equal(doc.querySelector('.mn4-explorer-scroll').getAttribute('aria-label'),'종목 탐색 결과');}
+  if(width>=1024){assert.equal(doc.querySelector('.mn4-quick'),null,name+' no duplicated quick navigation');assert.ok(doc.querySelector('.mn4-utility-nav a[href="#data-status"]'),name+' data status access');}
   if(route==='radar')assert.equal(doc.querySelectorAll('.mn4-quads article').length,4,name+' quadrants');
   if(route==='lab')assert.ok(doc.querySelector('[aria-label="실험 규칙"]'),name+' strategy selection');
   if(route==='calendar')assert.ok(doc.querySelector('.close-sector-list'),name+' selected archive loaded');
