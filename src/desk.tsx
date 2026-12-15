@@ -1,3 +1,5 @@
+import {HomeLayout} from './home-layout';
+import StrategyLab from './strategy4';
 import Explorer from './explorer';
 import MarketTemperature from './market-temperature';
 import DayOverDay from './day-over-day';
@@ -100,7 +102,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
  const headerAsOf=signalStamp||snap?.asOf;
  const asOf=headerAsOf?fmtMarketTime(headerAsOf):'';
  const lastDate=dates.at(-1);
- const isLatestSelection=!lastDate||selected===lastDate||selected===today;
+ const isLatestSelection=selected===today||(end===today&&selected===lastDate);
  const autoMode=isLatestSelection?workspaceMode(workspaceNow):'after';
  const mode32=modeChoice||autoMode;
  const activeMarketDate=!demo&&isLatestSelection&&!['weekend','holiday'].includes(krxDayStatus(today))?today:selected;
@@ -150,13 +152,12 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
       {([['pre','장전'],['live','장중'],['after','장후·리뷰'],['us','미국']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={mode32===key} onClick={()=>setModeChoice(key)}>{label}</button>)}
       <button type="button" aria-pressed={modeChoice===null} onClick={()=>setModeChoice(null)}>자동전환</button>
      </div>
-     {mode32==='us'?<>
+     {mode32==='us'?<HomeLayout key='us' mode='us'>
       {isLatestSelection&&!demo&&koreanMinute>=1200&&koreanMinute<1230&&<OverviewStocks preview snapshots={active} registry={classification.registry} date={activeMarketDate} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>}
       <USMarketOverview date={isLatestSelection?today:selected} demo={demo} now={workspaceNow}/>
-      <section className="panel mn32-review"><h3>국내 시장 최종 리뷰</h3><p className="v2-caption">최근 국내 관측일 {selected} · 마감 검증 상태는 각 자료 기준</p><button className="btn" aria-expanded={showDomesticReview} onClick={()=>setShowDomesticReview(v=>!v)}>{showDomesticReview?'국내 리뷰 접기':'국내 리뷰 보기'}</button>{showDomesticReview&&<MarketBriefing hideHeading embeddedSession="close" details={panelSnap?.details} date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}</section>
-      <section className="panel mn32-review"><h3>예정 일정</h3><button className="text-link" onClick={()=>go('events')}>경제지표·실적·종목 일정 보기 →</button></section>
-     </>:<>
-      <div className="mn32-korea-grid">
+      <section data-card="review" className="panel mn32-review"><h3>국내 시장 최종 리뷰</h3><p className="v2-caption">최근 국내 관측일 {selected} · 마감 검증 상태는 각 자료 기준</p><button className="btn" aria-expanded={showDomesticReview} onClick={()=>setShowDomesticReview(v=>!v)}>{showDomesticReview?'국내 리뷰 접기':'국내 리뷰 보기'}</button>{showDomesticReview&&<MarketBriefing hideHeading embeddedSession="close" details={panelSnap?.details} date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}</section>
+      <section data-card="events" className="panel mn32-review"><h3>예정 일정</h3><button className="text-link" onClick={()=>go('events')}>경제지표·실적·종목 일정 보기 →</button></section>
+     </HomeLayout>:<HomeLayout key={mode32} mode={mode32}>
        {mode32==='pre'&&<USMarketOverview compact date={isLatestSelection?today:selected} demo={demo} now={workspaceNow}/>}
 
        <div className="mn32-hero-slot"><MarketHero snap={panelSnap} demo={demo} onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}}/></div>
@@ -164,8 +165,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
        <div className="mn32-stock-slot"><OverviewFold folded={layout==='mobile'&&mode32==='after'} title="거래대금 TOP10 · 주도주"><OverviewStocks snapshots={active} registry={classification.registry} date={activeMarketDate} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/></OverviewFold></div>
        <div className="mn32-briefing-slot"><OverviewFold folded={layout==='mobile'&&mode32==='live'} title="장중 주도주 · 뉴스 · 일정"><MarketBriefing hideHeading embeddedSession={embeddedSession} details={panelSnap?.details} date={activeMarketDate} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/></OverviewFold></div>
        <details className="panel mn32-context-slot"><summary>전일 대비 · 시장 온도 상세</summary><DayOverDay snapshots={active} current={panelSnap} demo={demo}/><MarketTemperature snapshots={active} current={panelSnap} demo={demo}/></details>
-      </div>
-     </>}
+     </HomeLayout>}
     </section>}
     {view==='briefing'&&<MarketBriefing hideHeading details={panelSnap?.details} date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}
     {view==='flows'&&<DailyInvestorPanel date={selected}/>}
@@ -178,6 +178,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
   <PutKospiPanel/>
   <Correlation/>
 </div>}
+    {view==='lab'&&<StrategyLab/>}
     {view==='strategy'&&<>{routeInfo.path==='strategy/performance'?<KospiPensionSignalPanel url="./kospi-pension-rsi.json"/>:<MarketBreadthPanel url="./market-breadth.json"/>}</>}
     {view==='sectors'&&<>{sectorFromPath(navPath)?<SectorDetail registry={classification.registry} name={sectorFromPath(navPath)} snapshots={active} date={selected} details={panelSnap?.details} demo={demo} onStock={setDetail}/>:routeInfo.path==='sectors/rotation'?<SectorRotationPanel snapshots={active} date={selected} topN={topN} market={market} onDateSelect={setSelected}/>:<>
 
