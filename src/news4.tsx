@@ -43,6 +43,8 @@ export function Radar({ date, stocks, demo }: { date: string; stocks: Stock[]; d
   }, [date, demo]);
   const { radar, feed } = !demo && data?.date === date ? data : {};
   const issues = feed?.newsUpdatedAt ? issuesAt(feed.news || [], feed.newsUpdatedAt, stocks) : [];
+  const visibleIssues = issues.filter((x: any) => (x.title + x.theme).includes(q));
+  const comparableRows = (radar?.rows || []).filter((r: any) => Number.isFinite(r.a) && Number.isFinite(r.v));
   return (
     <section className="mn4-panel">
       <h2>거래대금 × 뉴스 관심도</h2>
@@ -67,6 +69,7 @@ export function Radar({ date, stocks, demo }: { date: string; stocks: Stock[]; d
           </label>
         ))}
       </div>
+      {!comparableRows.length && <p role="status">{demo ? '가상 모드에서는 관심도 데이터를 표시하지 않습니다.' : !data || data.date !== date ? '레이더 자료 확인 중…' : !radar ? '레이더 자료를 아직 불러오지 못했습니다.' : '비교 가능한 뉴스·거래대금 표본이 없습니다.'}</p>}
       <div className="mn4-quads">
         {['뉴스·대금 동반', '뉴스 중심', '대금 중심', '기준 미만'].map((label, i) => (
           <article key={label}>
@@ -102,9 +105,7 @@ export function Radar({ date, stocks, demo }: { date: string; stocks: Stock[]; d
           onChange={(e) => search(e.target.value)}
         />
       </div>
-      {issues
-        .filter((x: any) => (x.title + x.theme).includes(q))
-        .map((x: any) => (
+      {visibleIssues.map((x: any) => (
           <article key={x.id}>
             <p>
               <button className="text-link" onClick={() => search(x.theme)}>
@@ -119,7 +120,7 @@ export function Radar({ date, stocks, demo }: { date: string; stocks: Stock[]; d
             ))}
           </article>
         ))}
-      {!issues.length && <p>확인된 이슈 없음</p>}
+      {!visibleIssues.length && <p role="status">{!feed?.newsUpdatedAt ? '뉴스 수집 기록 미확인' : issues.length ? '검색 조건과 일치하는 이슈 없음' : '확인된 이슈 없음'}</p>}
     </section>
   );
 }
