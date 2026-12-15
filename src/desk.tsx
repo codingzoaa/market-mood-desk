@@ -64,7 +64,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
  const [modeChoice,setModeChoice]=useState<'pre'|'live'|'after'|'us'|null>(null);
  const [showDomesticReview,setShowDomesticReview]=useState(false);
  useEffect(()=>{const tick=()=>setWorkspaceNow(Date.now());const timer=setInterval(tick,15000);window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);};},[]);
- useEffect(()=>{setModeChoice(null);setShowDomesticReview(false);},[selected]);
+ useEffect(()=>{setShowDomesticReview(false);},[selected]);
  const [marketDetail,setMarketDetail]=useState<{date:string;details:any;failed:boolean}|null>(null);
  useEffect(()=>{if(demo)return;const abort=new AbortController();liveMarketDetails(selected,abort.signal).then(details=>{if(!abort.signal.aborted)setMarketDetail({date:selected,details,failed:false});}).catch(()=>{if(!abort.signal.aborted)setMarketDetail(old=>old?.date===selected?{...old,failed:true}:{date:selected,details:null,failed:true});});return()=>abort.abort();},[demo,selected,clock]);
 
