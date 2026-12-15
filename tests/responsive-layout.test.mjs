@@ -17,3 +17,20 @@ test('each desktop category places its submenu directly below its own heading an
  for(const label of ['시장','섹터','종목','전략','계좌']){const link=[...document.querySelectorAll('.workspace-group-link')].find(a=>a.textContent===label);await React.act(async()=>link.dispatchEvent(new window.MouseEvent('click',{bubbles:true,cancelable:true})));const group=link.closest('.desktop-menu-group'),submenu=group.querySelector('.workspace-subnav');assert.ok(submenu);assert.equal(link.nextElementSibling,submenu);assert.equal(link.getAttribute('aria-expanded'),'true');assert.equal(submenu.id,link.getAttribute('aria-controls'));assert.equal(document.querySelectorAll('.workspace-subnav').length,1);assert.equal(document.querySelectorAll('.desktop-menu-group:not(.is-current) .workspace-subnav').length,0);assert.ok(submenu.querySelector('[aria-current="page"]'));}
  await React.act(async()=>root.unmount());
 });
+
+test('desktop uses one navigation hierarchy and mobile does not duplicate the market briefing',async()=>{
+ const root=createRoot(document.getElementById('root'));
+ const mount=async(layout,path)=>React.act(async()=>root.render(React.createElement(Navigation,{layout,path,onNavigate:()=>{}})));
+ await mount('desktop','explorer');
+ assert.equal(document.querySelector('.mn4-quick'),null);
+ assert.equal(document.querySelectorAll('a[href="#explorer"]').length,1);
+ assert.ok(document.querySelector('.mn4-utility-nav a[href="#data-status"]'));
+ assert.ok(document.querySelector('.mn4-utility-nav a[href="#data"]'));
+ await mount('mobile','flows');
+ assert.equal(document.querySelector('.workspace-subnav a[href="#briefing"]'),null);
+ assert.ok(document.querySelector('.workspace-subnav a[href="#events"]'));
+ await mount('mobile','explorer');
+ assert.equal(document.querySelector('.mn32-bottom-nav a[aria-current="true"]').textContent,'주도주');
+ assert.equal(document.querySelector('.workspace-subnav a[aria-current="page"]').getAttribute('href'),'#explorer');
+ await React.act(async()=>root.unmount());
+});
