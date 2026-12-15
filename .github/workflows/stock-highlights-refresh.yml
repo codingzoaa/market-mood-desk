@@ -15,6 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
+    if: false # temporary market collection pause
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

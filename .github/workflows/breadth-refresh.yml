@@ -15,6 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
+    if: false # temporary market collection pause
     runs-on: ubuntu-latest
     timeout-minutes: 55
     outputs:
@@ -78,7 +79,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   deploy:
-    if: needs.refresh.outputs.deploy == 'true'
+    if: false && (needs.refresh.outputs.deploy == 'true') # temporary market collection pause
     needs: refresh
     concurrency:
       group: pages-refs/heads/main

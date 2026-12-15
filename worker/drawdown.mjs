@@ -19,7 +19,8 @@ export async function stockSearch(env,query){
  const indexMatches=Object.entries(INDEX_TARGETS).filter(([symbol,x])=>[symbol,x.name,'지수'].some(v=>v.toLowerCase().includes(query.replaceAll(' ','').toLowerCase()))).map(([symbol,x])=>({symbol,name:x.name,market:symbol,kind:'INDEX'}));
  if(indexMatches.length)return indexMatches;
  let master=await get(env,'drawdown:master');
- if(master?.date!==kst().date){let session;try{
+ if(env.MARKET_COLLECTION_PAUSED==='1'&&!master)return [];
+ if(env.MARKET_COLLECTION_PAUSED!=='1'&&master?.date!==kst().date){let session;try{
   session=await createSession(env);const token=await accessToken(env,session.fetch,Date.now(),false);
   const raw=(await tr(token,'t8436',{gubun:'0'},undefined,session.fetch)).data.t8436OutBlock;
   if(!Array.isArray(raw)||raw.length<1000)throw Error('MASTER_SHAPE');
@@ -31,6 +32,7 @@ export async function stockSearch(env,query){
 export async function drawdownFeed(env,symbol){
  if(!validSymbol(symbol))return {http:400,error:'INVALID_SYMBOL'};
  const scope=drawdownScope(new Date(),symbol),saved=await get(env,'drawdown:prices:'+symbol),progress=await get(env,'drawdown:progress:'+symbol);
+ if(env.MARKET_COLLECTION_PAUSED==='1')return saved?{http:200,...saved}:{http:503,error:'MARKET_COLLECTION_PAUSED'};
  if(saved?.cacheDay===scope.cacheDay)return {http:200,...saved};
  if(progress?.status==='FAILED'&&Date.now()-Date.parse(progress.checkedAt)<60000)return {http:503,error:progress.error||'PRICE_FETCH_FAILED',message:'일봉 수집을 완료하지 못했습니다. 잠시 후 다시 시도하세요.'};
  if(env.COLLECTOR){const id=env.COLLECTOR.idFromName('drawdown-'+symbol);await env.COLLECTOR.get(id).fetch('https://collector.internal/drawdown?symbol='+symbol,{method:'POST'});}

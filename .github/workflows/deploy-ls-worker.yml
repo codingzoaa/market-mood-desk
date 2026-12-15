@@ -157,6 +157,7 @@ jobs:
           JS
 
       - name: Verify thirty-minute automatic classification without Telegram delivery
+        if: false # no live collection probes during pause
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
@@ -168,6 +169,7 @@ jobs:
           JS
 
       - name: Verify Naver news and deployed configuration without sending Telegram
+        if: false # no live collection probes during pause
         env:
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
           NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
@@ -193,12 +195,14 @@ jobs:
 
 
       - name: Initialize and verify integrated daily investor history
+        if: false # no live collection probes during pause
         timeout-minutes: 3
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: node scripts/verify-integrated-investor.mjs
 
       - name: Initialize and verify VWMA scanner from last closed session
+        if: false # no live collection probes during pause
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: node scripts/verify-vwma-scanner.mjs
