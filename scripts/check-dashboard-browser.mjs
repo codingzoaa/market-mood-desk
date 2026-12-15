@@ -20,13 +20,14 @@ const fixture=(sectorEtfs)=>{
  window.addEventListener('error',e=>document.documentElement.dataset.browserError=String(e.message));
  window.addEventListener('unhandledrejection',e=>document.documentElement.dataset.browserError=String(e.reason));
  if(new URL(location.href).searchParams.has('grayscale')){const style=document.createElement('style');style.textContent='html{filter:grayscale(1)}';document.head.append(style);}
- let dailySelected=false;
+ let dailySelected=false,modeSelected=false;
  const nativeFetch=window.fetch.bind(window);
  window.fetch=async(input,options)=>{
   const url=new URL(typeof input==='string'?input:input.url,location.href);if(url.origin===location.origin&&/^\/close-reviews\//.test(url.pathname))return nativeFetch(input,options);let value={};
   if(url.pathname==='/api/dashboard')value={schemaVersion:2,snapshots,feed:{failed:false}};
   if(url.pathname==='/api/market-details')value={date,details:{date,asOf,errors:{},indices:{KOSPI:{value:5223.94,change:102.43,changePct:2,advances:400,unchanged:20,declines:100,asOf,series:[{time:'090000',value:5200},{time:'153000',value:5223.94}]},KOSDAQ:{value:707.27,change:-4.12,changePct:-.58,advances:100,unchanged:20,declines:300,asOf,series:[{time:'090000',value:710},{time:'153000',value:707.27}]}},flowsIntegrated:{date,asOf,status:'verified',scope:'KRX+NXT',unit:'억원',segments:{KOSPI:{individual:300,foreign:-200,institution:-100},KOSDAQ:{individual:300,foreign:-200,institution:-100}}},flowHistory:['0900','0905'].map((time,i)=>({time,asOf:date+'T09:0'+(i*5)+':00+09:00',markets:{KOSPI:{individual:0,foreign:i?20:-10,institution:0,changePct:2},KOSDAQ:{individual:0,foreign:0,institution:0,changePct:-.58}}}))}};
   if(url.pathname==='/api/stock-map')value={version:1,entries:[]};
+  if(url.pathname==='/api/market-indicators'){const requested=url.searchParams.get('date');value={schemaVersion:1,automatic:true,observationDate:requested,retrievedAt:new Date().toISOString(),rows:[{id:'sp500',value:6000,change:60,changePct:1,asOf,date:requested,marketState:'closed',sourceUrl:'https://finance.yahoo.com/quote/%5EGSPC/',series:[]}]};}
   if(url.pathname==='/api/market-briefing')value={schemaVersion:1,date,news:[],events:[],sourceStatus:{events:'ready'},observations:['09:00','09:05'].map((time,i)=>({date,asOf:date+'T'+time+':00+09:00',metrics:{kospiChangePct:i+1,kosdaqChangePct:-.58},leaders:snapshots[0].stocks,sectors:[{name:'반도체',change:4,count:3,rank:1}]}))};
   if(url.pathname==='/api/sector-etfs')value={methodology:'sector-etf-rs-v1',total:20,benchmark:{symbol:'101'},date,lastAttemptAt:asOf,rows:sectorEtfs.map((row,i)=>({...row,status:'READY',todayChangePct:4-i/5,return5:2,return20:4,return60:6,rs5:i-10,rs20:10-i,rs60:1,rsComposite:1,avgTurnover20:i===0?1e8:10e8}))};
   if(url.pathname==='/api/investor-daily')value={date,unit:'억원',scope:'KRX+NXT',markets:{KOSPI:[{date,index:5223.94,individual:300,foreign:-200,institution:-100}],KOSDAQ:[]}};
@@ -34,6 +35,7 @@ const fixture=(sectorEtfs)=>{
   return new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}});
  };
  setInterval(()=>{
+  if(location.hash==='#overview'&&!modeSelected){const mode=new URL(location.href).searchParams.get('marketmode')||'live';const index={pre:1,live:2,after:3,us:4}[mode];const button=document.querySelector('.mn32-mode-bar button:nth-child('+index+')');if(button){button.click();modeSelected=true;}}
   if(new URL(location.href).searchParams.has('grayscale')&&location.hash==='#flows'&&!dailySelected){const button=[...document.querySelectorAll('button')].find(x=>x.textContent==='당일순매수');if(button){button.click();dailySelected=true;}}
   const footer=document.querySelector('.data-disclosure');
   document.documentElement.dataset.browserCheck=JSON.stringify({sectorReturnDisplay:(()=>{const el=document.querySelector('.sector-detail table thead th:nth-child(2)');return el?getComputedStyle(el).display:null;})(),footerDisplay:footer&&getComputedStyle(footer).display,sourceDirection:footer&&getComputedStyle(footer.querySelector('nav')).flexDirection,sourceHeight:footer?.querySelector('nav').getBoundingClientRect().height,layout:document.querySelector('.app-shell')?.getAttribute('data-layout'),width:innerWidth,debug:[...document.querySelectorAll('summary')].some(x=>x.textContent==='시간 테스트')});
@@ -62,7 +64,7 @@ try{
   assert.notEqual(checks.footerDisplay,'none',name+' footer CSS');assert.ok(checks.footerDisplay,name+' loaded');
   assert.equal(checks.sourceDirection,'row',name+' compact source links');if(width>=1024)assert.ok(checks.sourceHeight<=32,name+' footer source row height');
   assert.equal(checks.layout,width>=1024?'desktop':'mobile',name+' layout');assert.equal(checks.debug,false,name+' debug hidden');
-  if(route==='overview'){assert.ok(doc.querySelector('.market-temperature meter'),name+' evidence based temperature gauge');assert.match(doc.querySelector('.market-temperature').textContent,/3\/4개 요소/);}
+  if(route==='overview'){assert.equal(doc.querySelector('.mn32-overview')?.dataset.marketMode,'live',name+' fixed live mode');assert.ok(doc.querySelector('.market-temperature meter'),name+' evidence based temperature gauge');assert.match(doc.querySelector('.market-temperature').textContent,/3\/4개 요소/);assert.ok(doc.querySelector('.mn32-briefing-slot .market-briefing'),name+' integrated briefing');assert.equal(doc.querySelectorAll('.mn32-bottom-nav a').length,width<1024?4:0,name+' device navigation');}
   if(route==='briefing'){assert.ok(doc.querySelector('.day-narrative'),name+' time ordered narrative');assert.match(doc.querySelector('.day-narrative').textContent,/코스피/);}
   if(route==='calendar')assert.ok(doc.querySelector('.close-sector-list'),name+' selected archive loaded');
   if(route==='sectors'){
@@ -75,6 +77,17 @@ try{
   if(route==='stockmap/treemap'){assert.ok(doc.querySelector('.sector-treemap svg rect'),name+' real treemap rectangles');assert.ok(doc.querySelector('svg a[href^="#stockmap/"]'),name+' sector detail links');}
   if(route==='stockmap'){assert.ok(doc.querySelector('.sector-map-table tbody tr'),name+' stock map');const inventory=doc.querySelector('.sector-map-page [role="status"]').textContent.match(/합계 (\d+)\/(\d+)종목/);assert.ok(inventory,name+' inventory ledger');assert.equal(inventory[1],inventory[2],name+' inventory totals');}
   results.push({name,...checks});
+ }
+ for(const width of [1440,390])for(const mode of ['pre','after','us']){
+  const name='market-'+mode+'-'+width;
+  const {stdout}=await exec(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--no-proxy-server','--disable-background-networking','--user-data-dir='+resolve(directory,name+'-profile'),'--virtual-time-budget=6000','--window-size='+width+',1000','--screenshot='+resolve(directory,name+'.png'),'--dump-dom',origin+'/?marketmode='+mode+'#overview'],{timeout:45000,maxBuffer:8000000});
+  const doc=new JSDOM(stdout).window.document;
+  assert.equal(doc.documentElement.dataset.browserError,undefined,name+' runtime');
+  assert.equal(doc.querySelector('.mn32-overview')?.dataset.marketMode,mode,name+' selected mode');
+  assert.equal(doc.querySelectorAll('.mn32-bottom-nav a').length,width<1024?4:0,name+' device navigation');
+  if(mode==='us'){assert.ok(doc.querySelector('.mn32-us'),name+' US workspace');assert.equal(doc.querySelectorAll('.mn32-us-sectors li').length,11,name+' sector availability');assert.match(doc.querySelector('.mn32-us').textContent,/6,000\.00/,name+' sourced fixture quote');assert.equal(doc.querySelector('.market-summary'),null,name+' domestic panels hidden');assert.ok(doc.querySelector('.mn32-review button'),name+' domestic review access');}
+  else{assert.ok(doc.querySelector('.mn32-briefing-slot .market-briefing'),name+' embedded briefing');assert.equal(doc.querySelector('.mn32-briefing-slot .briefing-summary-bar'),null,name+' duplicate summary removed');}
+  results.push({name,mode,width});
  }
  for(const route of ['overview','flows','stockmap/treemap']){
   const name='grayscale-'+route.replaceAll('/','-');
@@ -92,5 +105,5 @@ try{
  assert.equal(doc.documentElement.dataset.browserError,undefined,'demo runtime');
  assert.equal(doc.querySelector('.demo-data-badge')?.textContent,'가상 데이터');
  await writeFile(resolve(directory,'results.json'),JSON.stringify({fixtureOnly:true,results,demoBadge:true},null,2));
- console.log('Chrome: 14 routes × 2 viewports + 3 grayscale screens + demo header passed');
+ console.log('Chrome: 14 routes × 2 viewports + 6 market-mode screens + 3 grayscale screens + demo header passed');
 }finally{server.close();}
