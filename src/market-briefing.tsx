@@ -88,7 +88,9 @@ export default function MarketBriefing({
   onStock,
   hideHeading = false,
   details,
+  embeddedSession,
 }: {
+  embeddedSession?: 'premarket' | 'intraday' | 'close';
   hideHeading?: boolean;
   details?: MarketDetails;
   date: string;
@@ -217,10 +219,11 @@ export default function MarketBriefing({
   const debug = isDebugMode(),
     clock = briefingClock(now, debug ? simulation : ''),
     automaticSession = briefingSession(clock),
-    activeSession = sessionChoice || automaticSession,
+    selectedSession = embeddedSession || sessionChoice,
+    activeSession = selectedSession || automaticSession,
     sessionOrder = briefingOrder(
-      sessionChoice
-        ? { premarket: '08:40', intraday: '12:00', close: '16:10' }[sessionChoice] || clock
+      selectedSession
+        ? { premarket: '08:40', intraday: '12:00', close: '16:10' }[selectedSession] || clock
         : clock,
     );
   useEffect(() => setSessionChoice(null), [date, automaticSession]);
@@ -494,21 +497,23 @@ export default function MarketBriefing({
           연결 지연 · 마지막 확인 자료 표시
         </p>
       )}
-      <p className="briefing-one-line" aria-label="오늘 시장 한 줄 요약">
-        {current &&
-        Number.isFinite(current.metrics?.kospiChangePct) &&
-        Number.isFinite(current.metrics?.kosdaqChangePct)
-          ? current.metrics.kospiChangePct! > 0 && current.metrics.kosdaqChangePct! > 0
-            ? '양대 지수 상승'
-            : current.metrics.kospiChangePct! < 0 && current.metrics.kosdaqChangePct! < 0
-              ? '양대 지수 하락'
-              : '양대 지수 혼조'
-          : '지수 수집 대기'}
-        {summaryThemes.length
-          ? ' · 표본 주도 ' + summaryThemes.map((s) => s.name).join(' · ')
-          : ' · 주도 테마 표본 확인 중'}
-      </p>
-      <div className="briefing-session-tabs v2-segment" role="group" aria-label="브리핑 시간대">
+      {!embeddedSession && (
+        <p className="briefing-one-line" aria-label="오늘 시장 한 줄 요약">
+          {current &&
+          Number.isFinite(current.metrics?.kospiChangePct) &&
+          Number.isFinite(current.metrics?.kosdaqChangePct)
+            ? current.metrics.kospiChangePct! > 0 && current.metrics.kosdaqChangePct! > 0
+              ? '양대 지수 상승'
+              : current.metrics.kospiChangePct! < 0 && current.metrics.kosdaqChangePct! < 0
+                ? '양대 지수 하락'
+                : '양대 지수 혼조'
+            : '지수 수집 대기'}
+          {summaryThemes.length
+            ? ' · 표본 주도 ' + summaryThemes.map((s) => s.name).join(' · ')
+            : ' · 주도 테마 표본 확인 중'}
+        </p>
+      )}
+      {!embeddedSession && <div className="briefing-session-tabs v2-segment" role="group" aria-label="브리핑 시간대">
         {[
           ['premarket', '장전'],
           ['intraday', '장중'],
@@ -523,37 +528,39 @@ export default function MarketBriefing({
           </button>
         ))}
         {sessionChoice && <button onClick={() => setSessionChoice(null)}>현재 시간대</button>}
-      </div>
-      <div className="briefing-summary-bar" aria-label="시장 요약">
-        {(['kospi', 'kosdaq'] as const).map((key) => {
-          const value = current?.metrics?.[key],
-            change = current?.metrics?.[key + 'ChangePct'];
-          return (
-            <span key={key}>
-              <b>{key === 'kospi' ? '코스피' : '코스닥'}</b>{' '}
-              <strong>
-                {Number.isFinite(value)
-                  ? value!.toLocaleString('ko-KR', { maximumFractionDigits: 2 })
-                  : '수집 대기'}
-              </strong>{' '}
-              <em className={tone(change)}>
-                {Number.isFinite(change) ? <ChangePct value={change} /> : '—'}
-              </em>
-            </span>
-          );
-        })}
-        <span className="briefing-top-themes">
-          <b>{current?.stocks?.length ? '오늘' : '직전'} 주도 TOP 3</b>
-          {summaryThemes.map((sector) => (
-            <span key={sector.name}>
-              {sector.name}{' '}
-              <strong className={tone(sector.change)}>
-                <ChangePct value={sector.change} />
-              </strong>
-            </span>
-          ))}
-        </span>
-      </div>
+      </div>}
+      {!embeddedSession && (
+        <div className="briefing-summary-bar" aria-label="시장 요약">
+          {(['kospi', 'kosdaq'] as const).map((key) => {
+            const value = current?.metrics?.[key],
+              change = current?.metrics?.[key + 'ChangePct'];
+            return (
+              <span key={key}>
+                <b>{key === 'kospi' ? '코스피' : '코스닥'}</b>{' '}
+                <strong>
+                  {Number.isFinite(value)
+                    ? value!.toLocaleString('ko-KR', { maximumFractionDigits: 2 })
+                    : '수집 대기'}
+                </strong>{' '}
+                <em className={tone(change)}>
+                  {Number.isFinite(change) ? <ChangePct value={change} /> : '—'}
+                </em>
+              </span>
+            );
+          })}
+          <span className="briefing-top-themes">
+            <b>{current?.stocks?.length ? '오늘' : '직전'} 주도 TOP 3</b>
+            {summaryThemes.map((sector) => (
+              <span key={sector.name}>
+                {sector.name}{' '}
+                <strong className={tone(sector.change)}>
+                  <ChangePct value={sector.change} />
+                </strong>
+              </span>
+            ))}
+          </span>
+        </div>
+      )}
       <div className="briefing-time-controls">
         <strong>
           {{ premarket: '장전', intraday: '장중', close: '장마감' }[activeSession]} 브리핑
@@ -614,8 +621,17 @@ export default function MarketBriefing({
         <div className="briefing-main-column">
           <div className="briefing-current-slot">{sessions[sessionOrder[0]]}</div>
           <article id="briefing-news" className="briefing-overview-card briefing-morning-card">
-            <h3>장전 주요 뉴스</h3>
-            <BriefingNewsBoard issues={morning} date={date} />
+            <h3>
+              {embeddedSession && embeddedSession !== 'premarket'
+                ? '장중 포함 주요 뉴스'
+                : '장전 주요 뉴스'}
+            </h3>
+            <BriefingNewsBoard
+              issues={
+                embeddedSession && embeddedSession !== 'premarket' ? selectMorningIssues(allNews) : morning
+              }
+              date={date}
+            />
             <details className="briefing-card-detail">
               <summary>전체 수집 뉴스 보기 · 장중 포함</summary>
               {newsList(allNews)}

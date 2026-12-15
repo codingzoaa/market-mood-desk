@@ -18,6 +18,9 @@ import WorkspaceTools from './v2-tools';
 import {MarketHero,OverviewStocks,SectorWorkspace,WatchlistWorkspace,EventsWorkspace} from './v2-workspaces';
 import FlowChart from './flow-chart';
 import MarketBriefing from './market-briefing';
+import USMarketOverview from './us-market-overview';
+import {workspaceMode} from '../shared/workspace-mode.mjs';
+import {krxDayStatus} from '../shared/krx-calendar.mjs';
 import useWorkspaceLayout from './use-workspace-layout';
 import WorkspaceNavigation,{workspaceRoute,type WorkspaceView} from './workspace-navigation';
 import InfoDisclosure from './info-disclosure';
@@ -57,6 +60,11 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
  const today=dayKey();const examples=useMemo(()=>demoSnapshots(today).map(s=>({...s,details:demoMarketDetails(s)})),[today]);
  const [snapshots,setSnapshots]=useState<Snapshot[]>(initialSnapshots),[demo,setDemo]=useState(initialDemo),[loading,setLoading]=useState(true),[view,setView]=useState<View>(initialView),[selected,setSelected]=useState(initialSnapshots.at(-1)?.date||examples.at(-1)?.date||today),[end,setEnd]=useState(today),[topN,setTopN]=useState(50),[market,setMarket]=useState('ALL'),[theme,setTheme]=useState('ALL'),[search,setSearch]=useState(''),[sort,setSort]=useState('turnover'),[watchOnly,setWatchOnly]=useState(false),[watchlist,setWatchlist]=useState<string[]>([]),[demoWatch,setDemoWatch]=useState<string[]>(['000660']),[toast,setToast]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[detail,setDetail]=useState<(Stock&{quoteDate?:string;quoteAsOf?:string})|null>(null),[preview,setPreview]=useState<Snapshot[]|null>(null),[overwrite,setOverwrite]=useState(false),[note,setNote]=useState(''),[connection,setConnection]=useState<any>(null),[feed,setFeed]=useState<any>(null),[clock,setClock]=useState(Date.now());
  const layout=useWorkspaceLayout();
+ const [workspaceNow,setWorkspaceNow]=useState(Date.now());
+ const [modeChoice,setModeChoice]=useState<'pre'|'live'|'after'|'us'|null>(null);
+ const [showDomesticReview,setShowDomesticReview]=useState(false);
+ useEffect(()=>{const tick=()=>setWorkspaceNow(Date.now());const timer=setInterval(tick,15000);window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);};},[]);
+ useEffect(()=>{setShowDomesticReview(false);},[selected]);
  const [marketDetail,setMarketDetail]=useState<{date:string;details:any;failed:boolean}|null>(null);
  useEffect(()=>{if(demo)return;const abort=new AbortController();liveMarketDetails(selected,abort.signal).then(details=>{if(!abort.signal.aborted)setMarketDetail({date:selected,details,failed:false});}).catch(()=>{if(!abort.signal.aborted)setMarketDetail(old=>old?.date===selected?{...old,failed:true}:{date:selected,details:null,failed:true});});return()=>abort.abort();},[demo,selected,clock]);
 
@@ -91,6 +99,11 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
  const headerAsOf=signalStamp||snap?.asOf;
  const asOf=headerAsOf?fmtMarketTime(headerAsOf):'';
  const lastDate=dates.at(-1);
+ const isLatestSelection=!lastDate||selected===lastDate||selected===today;
+ const autoMode=isLatestSelection?workspaceMode(workspaceNow):'after';
+ const mode32=modeChoice||autoMode;
+ const activeMarketDate=!demo&&isLatestSelection&&!['weekend','holiday'].includes(krxDayStatus(today))?today:selected;
+ const embeddedSession=mode32==='pre'?'premarket':mode32==='live'?'intraday':'close';
  const showGlobalDate=!['data','data-status','calendar','stockmap','drawdown','account'].includes(view);
  const dateControl=<div className="header-date"><div className="date-control"><button className="icon-btn" aria-label="이전 저장일" disabled={!dates.some(d=>d<selected)} onClick={()=>setSelected(dates.filter(d=>d<selected).at(-1)!)}><ChevronLeft size={17}/></button><input type="date" aria-label="조회 기준일" value={selected} max={today} onChange={e=>{if(e.target.value){setSelected(e.target.value);if(e.target.value>end||e.target.value<shiftDay(end,-27))setEnd(e.target.value);}}}/><button className="icon-btn" aria-label="다음 저장일" disabled={!dates.some(d=>d>selected)} onClick={()=>setSelected(dates.find(d=>d>selected)!)}><ChevronRight size={17}/></button></div></div>;
  const Empty=({title='저장된 시세를 기다립니다.',description='평일 09:00–16:10에 5분마다 자동 수집합니다. 수집이 완료되면 자동으로 표시됩니다.'}:{title?:string;description?:string})=><div className="empty-state"><Database size={30}/><h3>{title}</h3><p>{description}</p></div>;
@@ -130,15 +143,25 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
 
     </>}
     {view!=='calendar'&&view!=='stockmap'&&view!=='drawdown'&&view!=='account'&&!demo&&feed?.failed&&<div className="auto-market-note negative" role="status"><span>{feed.message||'연결 오류 · 마지막 정상 기록 유지'}</span></div>}
-    {view==='overview'&&<>
-     <DayOverDay snapshots={active} current={panelSnap} demo={demo}/>
-     <MarketTemperature snapshots={active} current={panelSnap} demo={demo}/>
-     <MarketHero snap={panelSnap} demo={demo} onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}}/>
-     {metricsRow()}
-     {layout==='mobile'&&sectorPanel()}
-     <OverviewStocks snapshots={active} registry={classification.registry} date={!demo&&selected===lastDate&&today>selected&&![0,6].includes(new Date(today+'T12:00:00+09:00').getDay())?today:selected} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>
-
-    </>}
+    {view==='overview'&&<section className="mn32-overview" data-market-mode={mode32}>
+     <div className="mn32-mode-bar" role="group" aria-label="시장 시간대">
+      {([['pre','장전'],['live','장중'],['after','장후·리뷰'],['us','미국']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={mode32===key} onClick={()=>setModeChoice(key)}>{label}</button>)}
+      <button type="button" aria-pressed={modeChoice===null} onClick={()=>setModeChoice(null)}>자동</button>
+     </div>
+     {mode32==='us'?<>
+      <USMarketOverview date={isLatestSelection?today:selected} demo={demo} now={workspaceNow}/>
+      <section className="panel mn32-review"><h3>국내 시장 최종 리뷰</h3><p className="v2-caption">최근 국내 관측일 {selected} · 마감 검증 상태는 각 자료 기준</p><button className="btn" aria-expanded={showDomesticReview} onClick={()=>setShowDomesticReview(v=>!v)}>{showDomesticReview?'국내 리뷰 접기':'국내 리뷰 보기'}</button>{showDomesticReview&&<MarketBriefing hideHeading embeddedSession="close" details={panelSnap?.details} date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}</section>
+      <section className="panel mn32-review"><h3>예정 일정</h3><button className="text-link" onClick={()=>go('events')}>경제지표·실적·종목 일정 보기 →</button></section>
+     </>:<>
+      <div className="mn32-korea-grid">
+       <div className="mn32-hero-slot"><MarketHero snap={panelSnap} demo={demo} onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}}/></div>
+       <div className="mn32-flow-slot">{metricsRow()}{layout==='mobile'&&sectorPanel()}</div>
+       <div className="mn32-stock-slot"><OverviewStocks snapshots={active} registry={classification.registry} date={activeMarketDate} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/></div>
+       <div className="mn32-briefing-slot"><MarketBriefing hideHeading embeddedSession={embeddedSession} details={panelSnap?.details} date={activeMarketDate} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/></div>
+       <details className="panel mn32-context-slot"><summary>전일 대비 · 시장 온도 상세</summary><DayOverDay snapshots={active} current={panelSnap} demo={demo}/><MarketTemperature snapshots={active} current={panelSnap} demo={demo}/></details>
+      </div>
+     </>}
+    </section>}
     {view==='briefing'&&<MarketBriefing hideHeading details={panelSnap?.details} date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}
     {view==='flows'&&<DailyInvestorPanel date={selected}/>}
     {view==='events'&&<EventsWorkspace date={selected}/>}

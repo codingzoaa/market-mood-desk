@@ -1,3 +1,4 @@
+import {House,TrendingUp,Star,Menu} from 'lucide-react';
 import {sectorFromPath} from '../shared/sector-analysis.mjs';
 export type WorkspaceView='leaders'|'overview'|'sectors'|'stocks'|'calendar'|'stockmap'|'signals'|'drawdown'|'strategy'|'account'|'data'|'briefing'|'events'|'watchlist'|'flows'|'data-status';
 type Item={path:string;label:string;view:WorkspaceView;target?:string;overlay?:'flows';broker?:string};
@@ -24,10 +25,20 @@ export function workspaceRoute(path:string){
 }
 export default function WorkspaceNavigation({path,onNavigate,layout='mobile'}:{path:string;onNavigate:(path:string)=>void;layout?:'mobile'|'desktop'}){
  const current=workspaceRoute(path),group=workspaceGroups.find(g=>g.key===current.group)||workspaceGroups[0];
- const subnav=(selected:Group)=><nav id={'workspace-subnav-'+selected.key} className="workspace-subnav" aria-label={selected.label+' 세부 메뉴'}>{selected.items.map(item=><a key={item.path} href={'#'+item.path} className={(current.path===item.path||(item.path==='sectors'&&current.path.startsWith('sectors/detail/')))?'active':''} aria-current={(current.path===item.path||(item.path==='sectors'&&current.path.startsWith('sectors/detail/')))?'page':undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(item.path);}}>{item.label}</a>)}</nav>;
+ const subnav=(selected:Group)=><nav id={'workspace-subnav-'+selected.key} className="workspace-subnav" aria-label={selected.label+' 세부 메뉴'}>{selected.items.filter(item=>item.path!=='briefing').map(item=><a key={item.path} href={'#'+item.path} className={(current.path===item.path||(item.path==='sectors'&&current.path.startsWith('sectors/detail/')))?'active':''} aria-current={(current.path===item.path||(item.path==='sectors'&&current.path.startsWith('sectors/detail/')))?'page':undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(item.path);}}>{item.label}</a>)}</nav>;
  const groupLink=(g:Group)=><a href={'#'+g.items[0].path} aria-label={g.label} className={'workspace-group-link'+(g.key===current.group?' active':'')} aria-current={g.key===current.group?'true':undefined} aria-expanded={layout==='desktop'?g.key===current.group:undefined} aria-controls={layout==='desktop'&&g.key===current.group?'workspace-subnav-'+g.key:undefined} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(g.items[0].path);}}>{g.label}</a>;
+ const mobileKey=current.view==='overview'||current.view==='briefing'?'market':current.view==='watchlist'?'watch':current.group==='sector'||['stocks','leaders'].includes(current.view)&&current.path!=='stocks/vwma'?'leaders':'more';
+ if(layout==='mobile'){
+  const tabs=[{key:'market',label:'시장',path:'overview',Icon:House},{key:'leaders',label:'주도주',path:'sectors',Icon:TrendingUp},{key:'watch',label:'관심종목',path:'watchlist',Icon:Star},{key:'more',label:'더보기',path:'flows',Icon:Menu}];
+  const leaderItems=[...workspaceGroups[1].items,...workspaceGroups[2].items.filter(i=>['stocks','leaders'].includes(i.path))];
+  const moreItems=[...workspaceGroups[0].items.filter(i=>['flows','events'].includes(i.path)),...workspaceGroups[2].items.filter(i=>['stocks/vwma','drawdown'].includes(i.path)),...workspaceGroups[3].items,...workspaceGroups[4].items,{path:'data-status',label:'데이터 상태',view:'data-status' as const},{path:'data',label:'데이터 관리',view:'data' as const}];
+  return <div className="workspace-navigation mobile-navigation mn32-mobile-nav">
+   {mobileKey==='leaders'&&subnav({key:'leaders-mobile',label:'섹터·주도주',items:leaderItems})}
+   {mobileKey==='more'&&subnav({key:'more-mobile',label:'더보기',items:moreItems})}
+   <nav className="mn32-bottom-nav" aria-label="모바일 주요 메뉴">{tabs.map(({key,label,path,Icon})=><a key={key} href={'#'+path} aria-current={mobileKey===key?'true':undefined} className={mobileKey===key?'active':''} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(path);}}><Icon size={21} aria-hidden="true"/><span>{label}</span></a>)}</nav>
+  </div>;
+ }
  return <div className={`workspace-navigation ${layout}-navigation`}>
-  <nav className="workspace-nav workspace-groups" aria-label="주요 메뉴">{workspaceGroups.map(g=>layout==='desktop'?<div key={g.key} className={'desktop-menu-group'+(g.key===current.group?' is-current':'')}>{groupLink(g)}{g.key===current.group&&subnav(g)}</div>:<span key={g.key} className="mobile-menu-group">{groupLink(g)}</span>)}</nav>
-  {layout==='mobile'&&subnav(group)}
+  <nav className="workspace-nav workspace-groups" aria-label="주요 메뉴">{workspaceGroups.map(g=><div key={g.key} className={'desktop-menu-group'+(g.key===current.group?' is-current':'')}>{groupLink(g)}{g.key===current.group&&subnav(g)}</div>)}</nav>
  </div>;
 }
