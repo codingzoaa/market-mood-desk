@@ -1,12 +1,12 @@
 import {QuickNav} from './v4-nav';
 import {House,TrendingUp,Star,Menu} from 'lucide-react';
 import {sectorFromPath} from '../shared/sector-analysis.mjs';
-export type WorkspaceView='leaders'|'overview'|'sectors'|'stocks'|'calendar'|'stockmap'|'signals'|'drawdown'|'strategy'|'account'|'data'|'briefing'|'events'|'watchlist'|'flows'|'data-status';
+export type WorkspaceView='explorer'|'leaders'|'overview'|'sectors'|'stocks'|'calendar'|'stockmap'|'signals'|'drawdown'|'strategy'|'account'|'data'|'briefing'|'events'|'watchlist'|'flows'|'data-status';
 type Item={path:string;label:string;view:WorkspaceView;target?:string;overlay?:'flows';broker?:string};
 type Group={key:string;label:string;items:Item[]};
 export const workspaceGroups:Group[]=[
  {key:'market',label:'시장',items:[{path:'overview',label:'오늘의 시장',view:'overview'},{path:'briefing',label:'시장 브리핑',view:'briefing'},{path:'flows',label:'투자자 수급',view:'flows'},{path:'events',label:'통합 일정',view:'events'}]},
- {key:'sector',label:'섹터',items:[{path:'sectors',label:'주도 섹터',view:'sectors'},{path:'sectors/rotation',label:'섹터 순환매',view:'sectors',target:'.rotation-panel'},{path:'calendar',label:'강세 섹터 캘린더',view:'calendar'},{path:'stockmap',label:'종목 섹터맵',view:'stockmap'}]},
+ {key:'sector',label:'섹터',items:[{path:'sectors',label:'주도 섹터',view:'sectors'},{path:'sectors/rotation',label:'섹터 순환매',view:'sectors',target:'.rotation-panel'},{path:'calendar',label:'강세 섹터 캘린더',view:'calendar'},{path:'stockmap',label:'종목 섹터맵',view:'stockmap'},{path:'explorer',label:'통합 종목 탐색기',view:'explorer'}]},
  {key:'stock',label:'종목',items:[{path:'stocks',label:'거래대금',view:'stocks'},{path:'leaders',label:'주도주 분석',view:'leaders'},{path:'watchlist',label:'관심종목',view:'watchlist'},{path:'stocks/vwma',label:'거가중 추세 검색기',view:'stocks',target:'.vwma-scanner'},{path:'drawdown',label:'종목 낙폭 분석',view:'drawdown'}]},
  {key:'strategy',label:'전략',items:[{path:'signals',label:'시장 신호',view:'signals'},{path:'strategy',label:'전략 검증',view:'strategy'},{path:'strategy/performance',label:'RSI·연기금 성과',view:'strategy'}]},
  {key:'account',label:'계좌',items:[{path:'account',label:'계좌 분석',view:'account'},{path:'account/lossguard',label:'손실 감지기',view:'account',broker:'LS증권 손실감지기'},{path:'account/toss',label:'토스증권 조회',view:'account',broker:'토스증권 계좌 조회'}]},
