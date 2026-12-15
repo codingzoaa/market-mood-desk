@@ -763,14 +763,14 @@ html[data-theme=dark] .sector-map-page .theme-tags span{background:var(--v2-subt
 }
 .mn4-quads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.mn4-quads article{padding:14px;background:var(--v2-subtle);border-radius:10px;min-height:80px}.mn4-quads article:first-child{border:1px solid var(--v2-accent)}
 .mn4-settings{margin:0 0 8px;font-size:13px}.mn4-settings summary{cursor:pointer;text-align:right;color:var(--v2-muted);padding:5px}.mn4-settings label{min-width:130px}.mn4-settings button{min-width:44px}.mn4-us-layout{display:flex;flex-direction:column;gap:12px}
-.marketnote-v2 .modal-backdrop:has(.stock-modal){z-index:1000}
+.modal-backdrop:has(.stock-modal){z-index:1000}.modal-backdrop .stock-modal{max-height:88dvh;overflow-y:auto}
 .marketnote-v2 .mn4-scroll table{table-layout:auto;min-width:max-content}
 .marketnote-v2 .mn4-scroll :is(td,th):nth-child(n){display:table-cell;width:auto;padding:9px 10px;font-size:13px}
 .marketnote-v2 .mn4-scroll :is(td,th):first-child{position:sticky;left:0;background:var(--v2-paper);z-index:1}
 .marketnote-v2 .mn4-scroll button{min-height:40px}
-.marketnote-v2 .stock-modal textarea{display:block;width:100%;min-height:100px}
+.modal-backdrop .stock-modal textarea{display:block;width:100%;min-height:100px}
 .marketnote-v2 .mn4-panel .mn4-actions input[type=number]{max-width:98px}
 .marketnote-v2 .mn4-panel .mn4-actions label{display:flex;align-items:center;gap:6px}
 .marketnote-v2 .mn4-panel .mn4-actions select:empty{display:none}
-.marketnote-v2 .mn4-quick{max-height:46vh;overflow:auto}
+.marketnote-v2 .mn4-quick{padding-bottom:8px}
 .mn4-macro{list-style:none;margin:0;padding:0}.mn4-macro li{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--v2-line)}
