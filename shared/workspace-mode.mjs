@@ -1,3 +1,4 @@
+import {nySession} from './us-market.mjs';
 import {krxDayStatus} from './krx-calendar.mjs';
 import {marketSession,minutes} from './market-session.mjs';
 
@@ -18,6 +19,5 @@ export function workspaceMode(now=Date.now()){
 // require provider marketState and actual quote timestamps.
 export function usClockPhase(now=Date.now()){
  const ny=zonedClock(now,'America/New_York');
- if(['Sat','Sun'].includes(ny.weekday))return 'weekend';
- return ny.minute<570?'pre':ny.minute<960?'regular':'post';
+ return nySession(ny);
 }

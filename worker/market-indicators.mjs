@@ -1,3 +1,4 @@
+import {validateUSClose} from '../shared/us-market.mjs';
 import {collectGlobalQuotes} from '../shared/global-fetch.mjs';
 import {recordDataHealth} from './data-health.mjs';
 import {globalQuoteSources} from '../shared/market-indicator-quotes.mjs';
@@ -22,7 +23,7 @@ export async function handleMarketIndicators(request,env,now=new Date()){
 }
 async function storeIndicators(env,data,now,reply,reserve){
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(now),retrieved=Date.parse(data.retrievedAt);
- if(data.schemaVersion!==1||data.observationDate!==today||!Number.isFinite(retrieved)||retrieved>+now+120000||+now-retrieved>30*60000||!Array.isArray(data.rows)||data.rows.length>16)return reply({error:'INPUT'},400);
+ if(data.schemaVersion!==1||data.observationDate!==today||!Number.isFinite(retrieved)||retrieved>+now+120000||+now-retrieved>30*60000||!Array.isArray(data.rows)||data.rows.length>globalQuoteSources.length)return reply({error:'INPUT'},400);
  const rows=[],seen=new Set();
  for(const r of data.rows){
   const s=globalQuoteSources.find(s=>s.id===r.id),at=Date.parse(r.asOf);
@@ -30,12 +31,17 @@ async function storeIndicators(env,data,now,reply,reserve){
   const series=(Array.isArray(r.series)?r.series:[]).filter(p=>Number.isFinite(p.at)&&p.at<=retrieved&&p.at>=retrieved-8*86400000&&Number.isFinite(p.value)&&p.value>0).sort((a,b)=>a.at-b.at).slice(-300);
   rows.push({...s,value:r.value,change:r.change,changePct:r.changePct,previousClose:r.previousClose,asOf:new Date(at).toISOString(),collectedAt:data.retrievedAt,quoteDate:/^\d{4}-\d{2}-\d{2}$/.test(r.quoteDate||'')?r.quoteDate:null,marketState:['open','closed','unknown'].includes(r.marketState)?r.marketState:'unknown',currency:typeof r.currency==='string'?r.currency.slice(0,6):null,contractName:typeof r.contractName==='string'?r.contractName.slice(0,80):null,source:'Yahoo Finance',series});seen.add(r.id);
  }
+ let usClose;
+ if(data.usClose!=null){
+  try{usClose=validateUSClose(data.usClose,env.US_CLOSE_LICENSED_PROVIDER,now)}
+  catch{return reply({error:'US_CLOSE_INVALID'},400)}
+ }
  if(reserve&&!await reserve())return reply({error:"REPLAY"},409);
  const id=PREFIX+today,old=await read(env,id);if(old&&Date.parse(old.retrievedAt)>=retrieved)return reply({status:'already-newer'});
  const merged=new Map((old?.rows||[]).map(r=>[r.id,{...r,collectionError:true}]));for(const r of rows){const prior=merged.get(r.id);merged.set(r.id,prior&&Date.parse(prior.asOf)>Date.parse(r.asOf)?{...prior,collectionError:false}:r);}
- const value={schemaVersion:1,observationDate:today,retrievedAt:new Date(retrieved).toISOString(),provider:'Yahoo Finance',automatic:true,targetIntervalMinutes:15,status:rows.length===16?'ready':'partial',rows:[...merged.values()]};
+ const value={usClose:usClose||old?.usClose,schemaVersion:1,observationDate:today,retrievedAt:new Date(retrieved).toISOString(),provider:'Yahoo Finance',automatic:true,targetIntervalMinutes:15,status:rows.length===globalQuoteSources.length?'ready':'partial',rows:[...merged.values()]};
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload WHERE json_extract(state.payload,\'$.retrievedAt\')<json_extract(excluded.payload,\'$.retrievedAt\')').bind(id,JSON.stringify(value)).run();
- await recordDataHealth(env,'global',rows.length===16?'success':'failure','PARTIAL_DATA');
+ await recordDataHealth(env,'global',rows.length===globalQuoteSources.length?'success':'failure','PARTIAL_DATA');
  return reply({status:value.status,observationDate:today,fetched:rows.length,available:value.rows.length,retrievedAt:value.retrievedAt});
 }
 

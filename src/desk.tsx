@@ -1,3 +1,6 @@
+import {HomeLayout} from './home-layout';
+import StrategyLab from './strategy4';
+import Explorer from './explorer';
 import MarketTemperature from './market-temperature';
 import DayOverDay from './day-over-day';
 import SectorDetail from './sector-detail';
@@ -12,7 +15,7 @@ import {ObservationContext} from './observation-time';
 import {fmtMarketTime,marketStateAt} from '../shared/market-time.mjs';
 import {fmtPct as pct} from '../shared/format.mjs';
 import DailyInvestorPanel from './investor-daily';
-import StockNews from './stock-news';
+import {Radar,StockTabs} from './news4';
 import SectorNewsCards from './sector-news-cards';
 import WorkspaceTools from './v2-tools';
 import {MarketHero,OverviewStocks,SectorWorkspace,WatchlistWorkspace,EventsWorkspace} from './v2-workspaces';
@@ -99,7 +102,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
  const headerAsOf=signalStamp||snap?.asOf;
  const asOf=headerAsOf?fmtMarketTime(headerAsOf):'';
  const lastDate=dates.at(-1);
- const isLatestSelection=!lastDate||selected===lastDate||selected===today;
+ const isLatestSelection=selected===today||(end===today&&selected===lastDate);
  const autoMode=isLatestSelection?workspaceMode(workspaceNow):'after';
  const mode32=modeChoice||autoMode;
  const activeMarketDate=!demo&&isLatestSelection&&!['weekend','holiday'].includes(krxDayStatus(today))?today:selected;
@@ -149,13 +152,12 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
       {([['pre','장전'],['live','장중'],['after','장후·리뷰'],['us','미국']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={mode32===key} onClick={()=>setModeChoice(key)}>{label}</button>)}
       <button type="button" aria-pressed={modeChoice===null} onClick={()=>setModeChoice(null)}>자동전환</button>
      </div>
-     {mode32==='us'?<>
+     {mode32==='us'?<HomeLayout key='us' mode='us'>
       {isLatestSelection&&!demo&&koreanMinute>=1200&&koreanMinute<1230&&<OverviewStocks preview snapshots={active} registry={classification.registry} date={activeMarketDate} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/>}
       <USMarketOverview date={isLatestSelection?today:selected} demo={demo} now={workspaceNow}/>
-      <section className="panel mn32-review"><h3>국내 시장 최종 리뷰</h3><p className="v2-caption">최근 국내 관측일 {selected} · 마감 검증 상태는 각 자료 기준</p><button className="btn" aria-expanded={showDomesticReview} onClick={()=>setShowDomesticReview(v=>!v)}>{showDomesticReview?'국내 리뷰 접기':'국내 리뷰 보기'}</button>{showDomesticReview&&<MarketBriefing hideHeading embeddedSession="close" details={panelSnap?.details} date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}</section>
-      <section className="panel mn32-review"><h3>예정 일정</h3><button className="text-link" onClick={()=>go('events')}>경제지표·실적·종목 일정 보기 →</button></section>
-     </>:<>
-      <div className="mn32-korea-grid">
+      <section data-card="review" className="panel mn32-review"><h3>국내 시장 최종 리뷰</h3><p className="v2-caption">최근 국내 관측일 {selected} · 마감 검증 상태는 각 자료 기준</p><button className="btn" aria-expanded={showDomesticReview} onClick={()=>setShowDomesticReview(v=>!v)}>{showDomesticReview?'국내 리뷰 접기':'국내 리뷰 보기'}</button>{showDomesticReview&&<MarketBriefing hideHeading embeddedSession="close" details={panelSnap?.details} date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}</section>
+      <section data-card="events" className="panel mn32-review"><h3>예정 일정</h3><button className="text-link" onClick={()=>go('events')}>경제지표·실적·종목 일정 보기 →</button></section>
+     </HomeLayout>:<HomeLayout key={mode32} mode={mode32}>
        {mode32==='pre'&&<USMarketOverview compact date={isLatestSelection?today:selected} demo={demo} now={workspaceNow}/>}
 
        <div className="mn32-hero-slot"><MarketHero snap={panelSnap} demo={demo} onHeatmap={board=>{setHeatBoard(board);setExpanded('heatmap');}}/></div>
@@ -163,8 +165,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
        <div className="mn32-stock-slot"><OverviewFold folded={layout==='mobile'&&mode32==='after'} title="거래대금 TOP10 · 주도주"><OverviewStocks snapshots={active} registry={classification.registry} date={activeMarketDate} snap={snap} stars={stars} onStar={toggleStar} onStock={setDetail} onNavigate={navigate}/></OverviewFold></div>
        <div className="mn32-briefing-slot"><OverviewFold folded={layout==='mobile'&&mode32==='live'} title="장중 주도주 · 뉴스 · 일정"><MarketBriefing hideHeading embeddedSession={embeddedSession} details={panelSnap?.details} date={activeMarketDate} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/></OverviewFold></div>
        <details className="panel mn32-context-slot"><summary>전일 대비 · 시장 온도 상세</summary><DayOverDay snapshots={active} current={panelSnap} demo={demo}/><MarketTemperature snapshots={active} current={panelSnap} demo={demo}/></details>
-      </div>
-     </>}
+     </HomeLayout>}
     </section>}
     {view==='briefing'&&<MarketBriefing hideHeading details={panelSnap?.details} date={selected} snapshots={active} demo={demo} registry={classification.registry} onStock={setDetail}/>}
     {view==='flows'&&<DailyInvestorPanel date={selected}/>}
@@ -177,6 +178,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
   <PutKospiPanel/>
   <Correlation/>
 </div>}
+    {view==='lab'&&<StrategyLab/>}
     {view==='strategy'&&<>{routeInfo.path==='strategy/performance'?<KospiPensionSignalPanel url="./kospi-pension-rsi.json"/>:<MarketBreadthPanel url="./market-breadth.json"/>}</>}
     {view==='sectors'&&<>{sectorFromPath(navPath)?<SectorDetail registry={classification.registry} name={sectorFromPath(navPath)} snapshots={active} date={selected} details={panelSnap?.details} demo={demo} onStock={setDetail}/>:routeInfo.path==='sectors/rotation'?<SectorRotationPanel snapshots={active} date={selected} topN={topN} market={market} onDateSelect={setSelected}/>:<>
 
@@ -186,6 +188,8 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
      <div className="stock-toolbar"><div className="stock-scope-tabs" aria-label="거래대금 종목 범위"><button className={stockMode==='all'?'active':''} aria-pressed={stockMode==='all'} onClick={()=>setStockMode('all')}>전체 종목</button><button className={stockMode==='strong'?'active':''} aria-pressed={stockMode==='strong'} onClick={()=>setStockMode('strong')}>+4% 강세</button><button className={watchOnly?'active':''} aria-pressed={watchOnly} onClick={()=>setWatchOnly(!watchOnly)}><Star size={13}/>관심종목</button></div><InfoDisclosure title="테마 필터"><div className="theme-pills"><button className={theme==='ALL'?'active':''} onClick={()=>setTheme('ALL')}>전체 테마</button>{sectors.map(s=><button key={s.name} className={theme===s.name?'active':''} onClick={()=>setTheme(s.name)}>{s.name}</button>)}</div></InfoDisclosure><div className="stock-search"><div className="search"><Search size={16}/><input aria-label="종목·테마 검색" placeholder="종목·코드·테마 검색" value={search} onChange={e=>setSearch(e.target.value)}/></div><select aria-label="종목 정렬" value={sort} onChange={e=>setSort(e.target.value)}><option value="turnover">거래대금 순</option><option value="change">등락률 순</option><option value="name">종목명 순</option></select></div></div>
      {stockTable()}<InfoDisclosure title="KODEX ETF 순위" panel>{etfPanels()}</InfoDisclosure>
     </>}</>}
+    {view==='radar'&&<Radar date={selected} stocks={snap?.stocks||[]} demo={demo}/>}
+    {view==='explorer'&&<Explorer snapshots={active} date={selected} stars={stars} onStock={setDetail} demo={demo}/>}
     {view==='leaders'&&<LeadershipPanel hideHeading snapshots={active} date={selected} demo={demo} onStock={setDetail}/>}
     {view==='calendar'&&<CloseCalendar hideHeading snapshots={active} registry={classification.registry} onSector={(sector,date)=>{setSelected(date);navigate(sectorHref(sector).slice(1));}}/>}
     {view==='stockmap'&&<StockSectorMap classification={classification} snapshots={active} date={selected} details={panelSnap?.details}/>}
@@ -197,7 +201,7 @@ export default function Desk({initialSnapshots=[],initialView='overview',initial
    </main>
   </div>
   {expanded&&<FullscreenPanel title={expanded==='heatmap'?'업종 히트맵':'오늘의 시장'} onClose={()=>{setExpanded(null);if(navPath==='flows'||navPath==='heatmap')navigate('overview');}}>{!demo&&marketDetail?.date===selected&&marketDetail.failed&&<p className="feature-notice" role="status">시장 상세 연결 지연 · 마지막 정상 기록을 표시합니다.</p>}{expanded==='heatmap'?<HeatmapPanel snap={panelSnap} board={heatBoard} onBoard={setHeatBoard}/>:<InvestorPanel snap={panelSnap}/>}</FullscreenPanel>}
-<input ref={file} type="file" accept=".json,.csv,application/json,text/csv" hidden onChange={e=>{if(e.target.files?.[0])readFile(e.target.files[0]);}}/>{detail&&<div className="modal-backdrop" onClick={()=>setDetail(null)}><section className="modal stock-modal" role="dialog" aria-modal="true" aria-labelledby="stock-title" onClick={e=>e.stopPropagation()}><div className="modal-top"><span className="eyebrow">STOCK SNAPSHOT</span><button className="icon-btn" aria-label="종목 상세 닫기" onClick={()=>setDetail(null)}><X size={21}/></button></div><h2 id="stock-title">{detail.name}</h2><p className="muted">{detail.symbol} · {detail.market} · {detail.quoteDate||selected}</p><div className="detail-price">{number(detail.price)}<small>원</small><span className={detail.changePct>=0?'positive':'negative'}><ChangePct value={detail.changePct}/></span></div><div className="data-line"><span>거래대금</span><strong>{money(detail.turnoverKRW)}</strong></div><div className="data-line"><span>테마</span><strong>{detail.themes.join(' · ')||'미분류'}</strong></div><p className="footnote">{demo?'가상 시세 · 예시입니다.':snap?.source} · {detail.quoteAsOf?fmtMarketTime(detail.quoteAsOf):asOf}<br/>거래대금은 해당 시점 누적값입니다.</p><StockNews symbol={detail.symbol} name={detail.name} date={detail.quoteDate||selected}/><button className="btn primary" disabled={busy} onClick={()=>toggleStar(detail.symbol)}><Star size={16}/>{stars.includes(detail.symbol)?'관심종목 해제':'관심종목 추가'}</button></section></div>}{preview&&<div className="modal-backdrop"><section className="modal import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title"><div className="modal-top"><span className="eyebrow">REVIEW BEFORE SAVING</span><button disabled={busy} className="icon-btn" aria-label="가져오기 취소" onClick={()=>setPreview(null)}><X size={21}/></button></div><h2 id="import-title">가져올 데이터를 확인하세요.</h2><p className="muted">{preview.length}일 · {preview.reduce((n,s)=>n+s.stocks.length,0)}개 종목 기록</p><div className="import-dates">{preview.map(s=><div key={s.date}><strong>{s.date}</strong><span>{s.stocks.length}종목 · {s.etfs?.length||0} ETF</span><small>{s.source}</small>{snapshots.some(x=>x.date===s.date)&&<b className="badge amber">기존 날짜</b>}</div>)}</div><label className="checkbox-label"><input type="checkbox" checked={overwrite} onChange={e=>setOverwrite(e.target.checked)}/>같은 날짜가 있으면 기존 시세·지표·메모를 교체합니다.</label><p className="footnote">업로드 값·출처를 확인하세요. 가상 시세가 포함된 파일은 실제 기록으로 저장할 수 없습니다.</p><div className="modal-actions"><button className="btn" disabled={busy} onClick={()=>setPreview(null)}>취소</button><button className="btn primary" disabled={busy||(!overwrite&&preview.some(s=>snapshots.some(x=>x.date===s.date)))} onClick={saveImport}>{busy?'저장 중…':'브라우저에 저장'}</button></div></section></div>}<div className={'toast '+(toast?'show':'')} role="status" aria-live="polite">{toast}</div></ObservationContext.Provider>;
+<input ref={file} type="file" accept=".json,.csv,application/json,text/csv" hidden onChange={e=>{if(e.target.files?.[0])readFile(e.target.files[0]);}}/>{detail&&<div className="modal-backdrop" onClick={()=>setDetail(null)}><section className="modal stock-modal" role="dialog" aria-modal="true" aria-labelledby="stock-title" onClick={e=>e.stopPropagation()}><div className="modal-top"><span className="eyebrow">STOCK SNAPSHOT</span><button className="icon-btn" aria-label="종목 상세 닫기" onClick={()=>setDetail(null)}><X size={21}/></button></div><h2 id="stock-title">{detail.name}</h2><p className="muted">{detail.symbol} · {detail.market} · {detail.quoteDate||selected}</p><div className="detail-price">{number(detail.price)}<small>원</small><span className={detail.changePct>=0?'positive':'negative'}><ChangePct value={detail.changePct}/></span></div><div className="data-line"><span>거래대금</span><strong>{money(detail.turnoverKRW)}</strong></div><div className="data-line"><span>테마</span><strong>{detail.themes.join(' · ')||'미분류'}</strong></div><p className="footnote">{demo?'가상 시세 · 예시입니다.':snap?.source} · {detail.quoteAsOf?fmtMarketTime(detail.quoteAsOf):asOf}<br/>거래대금은 해당 시점 누적값입니다.</p><StockTabs key={detail.symbol} stock={detail} snapshots={active} date={detail.quoteDate||selected} demo={demo}/><button className="btn primary" disabled={busy} onClick={()=>toggleStar(detail.symbol)}><Star size={16}/>{stars.includes(detail.symbol)?'관심종목 해제':'관심종목 추가'}</button></section></div>}{preview&&<div className="modal-backdrop"><section className="modal import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title"><div className="modal-top"><span className="eyebrow">REVIEW BEFORE SAVING</span><button disabled={busy} className="icon-btn" aria-label="가져오기 취소" onClick={()=>setPreview(null)}><X size={21}/></button></div><h2 id="import-title">가져올 데이터를 확인하세요.</h2><p className="muted">{preview.length}일 · {preview.reduce((n,s)=>n+s.stocks.length,0)}개 종목 기록</p><div className="import-dates">{preview.map(s=><div key={s.date}><strong>{s.date}</strong><span>{s.stocks.length}종목 · {s.etfs?.length||0} ETF</span><small>{s.source}</small>{snapshots.some(x=>x.date===s.date)&&<b className="badge amber">기존 날짜</b>}</div>)}</div><label className="checkbox-label"><input type="checkbox" checked={overwrite} onChange={e=>setOverwrite(e.target.checked)}/>같은 날짜가 있으면 기존 시세·지표·메모를 교체합니다.</label><p className="footnote">업로드 값·출처를 확인하세요. 가상 시세가 포함된 파일은 실제 기록으로 저장할 수 없습니다.</p><div className="modal-actions"><button className="btn" disabled={busy} onClick={()=>setPreview(null)}>취소</button><button className="btn primary" disabled={busy||(!overwrite&&preview.some(s=>snapshots.some(x=>x.date===s.date)))} onClick={saveImport}>{busy?'저장 중…':'브라우저에 저장'}</button></div></section></div>}<div className={'toast '+(toast?'show':'')} role="status" aria-live="polite">{toast}</div></ObservationContext.Provider>;
 }
 
 

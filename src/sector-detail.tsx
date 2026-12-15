@@ -1,3 +1,4 @@
+import {SectorLinks} from './explorer';
 import SectorLadder from './sector-ladder';
 import ValueChain from './value-chain';
 import type { StockMapEntry } from './stock-map';
@@ -189,6 +190,7 @@ export default function SectorDetail({
   if (!model.group)
     return (
       <div className="sector-detail">
+      <SectorLinks date={date} name={name}/>
         <section className="panel">
           <a href="#sectors">← 주도 섹터</a>
           <h2>{name}</h2>
@@ -219,6 +221,7 @@ export default function SectorDetail({
     max = Math.max(1, ...valid.map((x: any) => x.turnoverKRW));
   return (
     <div className="sector-detail">
+      <SectorLinks date={date} name={name}/>
       <section className="panel">
         <div className="section-title">
           <div>
