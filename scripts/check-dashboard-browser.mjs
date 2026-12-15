@@ -54,7 +54,7 @@ const server=createServer(async(request,response)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port,results=[];
 try{
- for(const width of [1440,390])for(const [route,title] of [['overview','오늘의 시장'],['briefing','시장 브리핑'],['flows','투자자 수급'],['events','통합 일정'],['calendar','강세 섹터 캘린더'],['sectors','주도 섹터'],['sectors/rotation','섹터 순환매'],['stockmap','종목 섹터맵'],['stockmap/treemap','종목 섹터맵'],['leaders','주도주 분석'],['data-status','데이터 상태'],['sectors/detail/'+encodeURIComponent('로봇'),'로봇 · 섹터 상세'],['sectors/detail/'+encodeURIComponent('피지컬 AI/휴머노이드 로봇'),'로봇 · 섹터 상세'],['sectors/detail/'+encodeURIComponent('없는섹터'),'없는섹터 · 섹터 상세']]){
+ for(const width of [1440,390])for(const [route,title] of [['explorer','통합 종목 탐색기'],['radar','뉴스 레이더'],['lab','전략 백테스트'],['overview','오늘의 시장'],['briefing','시장 브리핑'],['flows','투자자 수급'],['events','통합 일정'],['calendar','강세 섹터 캘린더'],['sectors','주도 섹터'],['sectors/rotation','섹터 순환매'],['stockmap','종목 섹터맵'],['stockmap/treemap','종목 섹터맵'],['leaders','주도주 분석'],['data-status','데이터 상태'],['sectors/detail/'+encodeURIComponent('로봇'),'로봇 · 섹터 상세'],['sectors/detail/'+encodeURIComponent('피지컬 AI/휴머노이드 로봇'),'로봇 · 섹터 상세'],['sectors/detail/'+encodeURIComponent('없는섹터'),'없는섹터 · 섹터 상세']]){
   const name=route.replaceAll('/','-')+'-'+width;
   const {stdout}=await exec(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--no-proxy-server','--disable-background-networking','--user-data-dir='+resolve(directory,name+'-profile'),'--virtual-time-budget=6000','--window-size='+width+',1000','--screenshot='+resolve(directory,name+'.png'),'--dump-dom',origin+'/#'+route],{timeout:45000,maxBuffer:8000000});
   const doc=new JSDOM(stdout).window.document,checks=JSON.parse(doc.documentElement.dataset.browserCheck||'{}');
@@ -66,6 +66,9 @@ try{
   assert.equal(checks.layout,width>=1024?'desktop':'mobile',name+' layout');assert.equal(checks.debug,false,name+' debug hidden');
   if(route==='overview'){assert.equal(doc.querySelector('.mn32-overview')?.dataset.marketMode,'live',name+' fixed live mode');assert.ok(doc.querySelector('.market-temperature meter'),name+' evidence based temperature gauge');assert.match(doc.querySelector('.market-temperature').textContent,/3\/4개 요소/);assert.ok(doc.querySelector('.mn32-briefing-slot .market-briefing'),name+' integrated briefing');assert.equal(doc.querySelectorAll('.mn32-bottom-nav a').length,width<1024?4:0,name+' device navigation');}
   if(route==='briefing'){assert.ok(doc.querySelector('.day-narrative'),name+' time ordered narrative');assert.match(doc.querySelector('.day-narrative').textContent,/코스피/);}
+  if(route==='explorer')assert.ok(doc.querySelector('.mn4-scroll tbody button'),name+' stock action');
+  if(route==='radar')assert.equal(doc.querySelectorAll('.mn4-quads article').length,4,name+' quadrants');
+  if(route==='lab')assert.ok(doc.querySelector('[aria-label="실험 규칙"]'),name+' strategy selection');
   if(route==='calendar')assert.ok(doc.querySelector('.close-sector-list'),name+' selected archive loaded');
   if(route==='sectors'){
    assert.ok(doc.querySelector('[aria-label="섹터 정렬"]'),name+' sorting controls');assert.ok(doc.querySelector('[aria-label="섹터 순위"] .v2-sector-tile'),name+' qualified sector');assert.equal(doc.querySelectorAll('.sector-rs-legend span').length,4,name+' scatter legend');assert.ok(doc.querySelector('.sector-rs-chart'),name+' ETF chart');assert.ok(doc.querySelector('.low-liquidity-badge'),name+' low liquidity badge');
@@ -107,5 +110,5 @@ try{
  assert.equal(doc.documentElement.dataset.browserError,undefined,'demo runtime');
  assert.equal(doc.querySelector('.demo-data-badge')?.textContent,'가상 데이터');
  await writeFile(resolve(directory,'results.json'),JSON.stringify({fixtureOnly:true,results,demoBadge:true},null,2));
- console.log('Chrome: 14 routes × 2 viewports + 6 market-mode screens + 3 grayscale screens + demo header passed');
+ console.log('Chrome: 17 routes × 2 viewports + 6 market-mode screens + 3 grayscale screens + demo header passed');
 }finally{server.close();}

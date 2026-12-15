@@ -56,7 +56,7 @@ export default function USMarketOverview({date,demo,now,compact=false}:{compact?
   <div className="mn32-us-grid">
    {ordered.map(group=><section key={group.title} className="panel"><h3>{group.title}</h3><div className="mn32-us-quotes">{!pending&&group.ids.map(quote)}</div></section>)}
    <section className="panel"><h3>미국 11개 섹터 · ETF 기준</h3><small>{close?close.date+' 뉴욕 종가 · '+close.provider:'제공 계약 대기 · 미확인'}</small><ul className="mn32-us-sectors">{instruments(sectorFunds)}</ul></section>
-   <section className="panel"><h3>변동성 · 금리 · 원자재</h3><ul className="mn32-us-sectors">{instruments(usExtras)}</ul></section>
+   <section className="panel"><h3>변동성 · 금리 · 원자재</h3><ul className="mn4-macro">{instruments(usExtras)}</ul></section>
    <section className="panel"><h3>미국 거래대금 TOP10</h3><p>NYSE · 나스닥 보통주 / ETF 제외 / 정규장 USD</p>{close?.rows.some((r:any)=>r.turnoverUSD)?close.rows.filter((r:any)=>r.turnoverUSD).sort((a:any,b:any)=>b.turnoverUSD-a.turnoverUSD).map((r:any)=><p key={r.symbol}>{r.symbol} · {fmtPct(r.changePct)} · ${r.turnoverUSD.toLocaleString()} · {fmtMarketTime(r.asOf)}</p>):'거래대금 미연동'}</section>
   </div>
   <p className="v2-caption">지연 시세 포함 · ETF 등락률은 섹터 지수와 다를 수 있습니다. 미국 거래일은 2026~2027 NYSE 정규장 기준입니다.</p>
