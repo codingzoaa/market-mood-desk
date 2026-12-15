@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": "2026-12-15T04:03:12.870Z",
+  "observedAt": "2026-12-15T04:03:30.102Z",
   "repository": "codingzoaa/market-mood-desk",
   "runs": [
     {
@@ -23,7 +23,50 @@
           "conclusion": null,
           "startedAt": "2026-12-15T04:03:06Z",
           "completedAt": null,
-          "stages": [],
+          "stages": [
+            {
+              "name": "Generate same-day evidence-gated editorial review",
+              "status": "in_progress",
+              "conclusion": null,
+              "startedAt": "2026-12-15T04:03:23Z",
+              "completedAt": null
+            },
+            {
+              "name": "Validate review or status-only update with full test, type check and build",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            },
+            {
+              "name": "Create reviewed calendar PR",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            },
+            {
+              "name": "Run independent calendar CI",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            },
+            {
+              "name": "Merge verified calendar PR",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            },
+            {
+              "name": "Deploy verified calendar to Pages",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            }
+          ],
           "steps": []
         }
       ]
@@ -569,6 +612,39 @@
     },
     {
       "publicationStatus": null,
+      "id": 49459925092,
+      "name": "Build and deploy dashboard",
+      "event": "workflow_dispatch",
+      "branch": "main",
+      "sha": "2901f474fa7243a3315a4d2c926680c5dd1fba42",
+      "status": "in_progress",
+      "conclusion": null,
+      "createdAt": "2026-12-15T04:03:17Z",
+      "startedAt": "2026-12-15T04:03:17Z",
+      "completedAt": null,
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/49459925092",
+      "jobs": [
+        {
+          "name": "build",
+          "status": "in_progress",
+          "conclusion": null,
+          "startedAt": "2026-12-15T04:03:21Z",
+          "completedAt": null,
+          "stages": [
+            {
+              "name": "Check TypeScript",
+              "status": "pending",
+              "conclusion": null,
+              "startedAt": null,
+              "completedAt": null
+            }
+          ],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 49459866229,
       "name": "Build and deploy dashboard",
       "event": "workflow_run",
@@ -597,56 +673,6 @@
           "startedAt": "2026-12-15T04:03:01Z",
           "completedAt": "2026-12-15T04:02:51Z",
           "stages": [],
-          "steps": []
-        }
-      ]
-    },
-    {
-      "publicationStatus": null,
-      "id": 49457549298,
-      "name": "Build and deploy dashboard",
-      "event": "workflow_dispatch",
-      "branch": "main",
-      "sha": "ca6a55d448da80539dea4093e9e461bb64e4783c",
-      "status": "completed",
-      "conclusion": "success",
-      "createdAt": "2026-12-15T03:45:27Z",
-      "startedAt": "2026-12-15T03:45:27Z",
-      "completedAt": "2026-12-15T03:47:40Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/49457549298",
-      "jobs": [
-        {
-          "name": "build",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-15T03:45:30Z",
-          "completedAt": "2026-12-15T03:47:24Z",
-          "stages": [
-            {
-              "name": "Check TypeScript",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2026-12-15T03:46:04Z",
-              "completedAt": "2026-12-15T03:46:09Z"
-            }
-          ],
-          "steps": []
-        },
-        {
-          "name": "deploy",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-15T03:47:28Z",
-          "completedAt": "2026-12-15T03:47:39Z",
-          "stages": [
-            {
-              "name": "Deploy dashboard",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2026-12-15T03:47:31Z",
-              "completedAt": "2026-12-15T03:47:37Z"
-            }
-          ],
           "steps": []
         }
       ]
