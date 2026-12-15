@@ -12,6 +12,18 @@ const names: Record<string, string> = {
   preview: '애프터장',
 };
 type Config = { order: string[]; hidden: string[] };
+// The editor must match the visual order used by the session-specific CSS.
+const defaultOrder: Record<string, string[]> = {
+  pre: ['opening', 'briefing', 'hero', 'stock', 'flow', 'context'],
+  live: ['hero', 'flow', 'stock', 'briefing', 'context'],
+  after: ['hero', 'briefing', 'stock', 'flow', 'context'],
+  us: ['preview', 'us', 'review', 'events'],
+};
+export function homeCardOrder(mode: string, cards: string[], custom: string[] = []) {
+  return Array.from(new Set([...custom, ...(defaultOrder[mode] || []), ...cards])).filter(
+    (k) => cards.includes(k),
+  );
+}
 export function HomeLayout({ mode, children }: { mode: string; children: ReactNode }) {
   const key = 'mn4.home.1.' + mode;
   const nodes = Children.toArray(children).filter(isValidElement) as React.ReactElement<any>[];
@@ -29,7 +41,8 @@ export function HomeLayout({ mode, children }: { mode: string; children: ReactNo
     return { order: [], hidden: [] };
   });
   const [warning, warn] = useState(false);
-  const order = Array.from(new Set([...config.order, ...cards])).filter((k) => cards.includes(k));
+  const order = homeCardOrder(mode, cards, config.order);
+  const visible = order.filter((k) => !config.hidden.includes(k));
   function apply(next: Config) {
     save(next);
     try {
@@ -47,7 +60,8 @@ export function HomeLayout({ mode, children }: { mode: string; children: ReactNo
   return (
     <>
       <details className="mn4-settings">
-        <summary>홈 카드 편집</summary>
+        <summary>홈 카드 편집 · {visible.length}/{order.length}</summary>
+        <p className="v2-caption">시간대별로 저장됩니다. 직접 순서를 변경하면 한 열로 표시되며 초기화하면 기본 배치로 돌아갑니다.</p>
         {order.map((k, i) => (
           <div className="mn4-actions" key={k}>
             <label>
@@ -83,9 +97,8 @@ export function HomeLayout({ mode, children }: { mode: string; children: ReactNo
         {warning && '저장 실패 · 현재 화면에만 적용'}
       </details>
       <div className={mode === 'us' ? 'mn4-us-layout' : 'mn32-korea-grid'}>
-        {order
-          .filter((k) => !config.hidden.includes(k))
-          .map((k, i) => {
+        {!visible.length && <div className="panel" role="status">표시 중인 카드가 없습니다. <button className="btn" onClick={() => apply({ order: [], hidden: [] })}>기본 화면 복원</button></div>}
+        {visible.map((k, i) => {
             const el = nodes[cards.indexOf(k)];
             if (!config.order.length) return cloneElement(el, { key: k });
             return (
