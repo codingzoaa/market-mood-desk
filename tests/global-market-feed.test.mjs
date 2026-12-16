@@ -29,3 +29,11 @@ test('fallback only fills a missed collection slot, retains actual quote time an
 });
 import {normalizeDaily,usQuoteSources} from '../worker/us-quotes.mjs';
 test('pulse US quote list stays separate and daily history needs enough verified closes',()=>{assert.equal(new Set(usQuoteSources.map(s=>s.id)).size,usQuoteSources.length);const ts=Array.from({length:130},(_,i)=>1700000000+i*86400);const body={chart:{result:[{meta:{symbol:'KRW=X'},timestamp:ts,indicators:{quote:[{close:ts.map((_,i)=>1300+i)}]}}]}};assert.equal(normalizeDaily(body,{symbol:'KRW=X'}).length,130);assert.throws(()=>normalizeDaily({chart:{result:[{meta:{symbol:'X'}}]}},{symbol:'KRW=X'}),/IDENTITY/);assert.throws(()=>normalizeDaily({...body,chart:{result:[{...body.chart.result[0],timestamp:ts.slice(0,10)}]}},{symbol:'KRW=X'}),/SHORT/);});
+import {storeUSQuotes,readUSQuotes} from '../worker/us-quotes.mjs';import {SQLiteD1 as UQDB} from './helpers/sqlite-d1.mjs';
+test('pulse US quotes keep last good rows, reject inconsistent rows and accept daily history',async()=>{const db=new UQDB();db.sqlite.exec('CREATE TABLE state(id TEXT PRIMARY KEY,payload TEXT)');const env={DB:db},now=new Date('2026-12-16T05:00:00Z');
+ const row=(id,v,p)=>({id,value:v,change:v-p,changePct:(v-p)/p*100,previousClose:p,asOf:'2026-12-15T21:00:00Z'});const daily={date:'2026-12-16',series:{usdKrw:Array.from({length:130},(_,i)=>({date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),close:1300+i}))}};
+ try{await storeUSQuotes(env,{schemaVersion:1,retrievedAt:'2026-12-16T04:59:00Z',rows:[row('NVDA',180,175),row('XLK',250,252)],daily},now);
+  await storeUSQuotes(env,{schemaVersion:1,retrievedAt:'2026-12-16T04:59:30Z',rows:[row('NVDA',181,175)]},now);const v=await readUSQuotes(env);
+  assert.equal(v.rows.find(r=>r.id==='NVDA').value,181);assert.equal(v.rows.find(r=>r.id==='XLK').stale,true);assert.equal(v.daily.series.usdKrw.length,130);
+  await assert.rejects(storeUSQuotes(env,{schemaVersion:1,retrievedAt:'2026-12-16T04:59:40Z',rows:[{...row('NVDA',181,175),change:5}]},now),/ROW/);
+  await assert.rejects(storeUSQuotes(env,{schemaVersion:1,retrievedAt:'2026-12-16T04:59:40Z',rows:[row('EVIL',1,1)]},now),/ROW/);}finally{db.close()}});

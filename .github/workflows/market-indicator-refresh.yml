@@ -4,7 +4,7 @@ on:
     - cron: '7,22,37,52 * * * *'
   push:
     branches: [main]
-    paths: ['.github/workflows/market-indicator-refresh.yml','scripts/refresh-market-indicators.mjs','shared/market-indicator-quotes.mjs','worker/market-indicators.mjs']
+    paths: ['.github/workflows/market-indicator-refresh.yml','scripts/refresh-market-indicators.mjs','scripts/refresh-us-quotes.mjs','shared/market-indicator-quotes.mjs','worker/market-indicators.mjs','worker/us-quotes.mjs']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +14,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,3 +27,8 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: node scripts/refresh-market-indicators.mjs
+      - name: Fetch Pulse US quotes (big tech, sector ETFs, VIX, daily FX) and persist signed snapshot
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: node scripts/refresh-us-quotes.mjs

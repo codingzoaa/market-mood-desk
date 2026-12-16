@@ -6,7 +6,7 @@ import {autoClassifyPending,readAutoClassificationStatus,handleAutoClassificatio
 import {collectSessionLeaders,readSessionLeaders} from './session-leaders.mjs';
 import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
 import {recoverGlobalFeed,readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
-import {collectUSQuotes,readUSQuotes} from './us-quotes.mjs';
+import {collectUSQuotes,readUSQuotes,handleUSQuotes} from './us-quotes.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
 import {deliverVwmaScheduled,handleVwmaRelay} from './vwma-relay.mjs';
 import {handleVwmaBootstrap} from './vwma-bootstrap.mjs';
@@ -128,6 +128,7 @@ export default {
   if(new URL(request.url).pathname==='/internal/investor-daily')return handleCollectDailyInvestor(request,env);
   if(new URL(request.url).pathname==='/internal/market-briefing'){const result=await handleMarketBriefing(request,env);if(result.ok)ctx.waitUntil(collectDailyInvestor(env));return result;}
   if(new URL(request.url).pathname==='/internal/market-indicators')return handleMarketIndicators(request,env);
+  if(new URL(request.url).pathname==='/internal/us-quotes')return handleUSQuotes(request,env);
   if(new URL(request.url).pathname==='/internal/vwma-delivery')return handleVwmaRelay(request,env);
   if(new URL(request.url).pathname==='/internal/vwma-bootstrap')return handleVwmaBootstrap(request,env);
   if(new URL(request.url).pathname==='/internal/session-recovery')return handleSessionRecovery(request,env,{collect,enrichDetails,collectClosingFlows,recoverIntradayFlows,collectProgramFlow,safeCollectSectorEtfs,probeVenueFlows});
