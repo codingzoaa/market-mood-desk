@@ -1,0 +1,85 @@
+import {krxDayStatus} from '../shared/krx-calendar.mjs';
+import {kst,accessToken,tr,number} from './ls.mjs';
+import {createCoordinatedSession} from './ls-session.mjs';
+
+// 20-trading-day cumulative net buying by foreigners, institutions and pension funds.
+// After the 16:00 close, each 5-minute tick reads LS t1702 for a slice of the market-cap
+// leaders (KOSPI 150 + KOSDAQ 100), then ranks the top 5 for each investor group.
+export const INVESTORS={foreign:{field:'tjj0017',name:'외국인'},institution:{field:'tjj0018',name:'기관'},pension:{field:'tjj0006',name:'연기금'}};
+const UNIVERSE={KOSPI:['001',150],KOSDAQ:['301',100]},SLICE=40,DAYS=20;
+const put=(env,id,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(value)).run();
+const get=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
+export const investorTopWindow=(now=new Date())=>{const k=kst(now);return !['weekend','holiday'].includes(krxDayStatus(k.date))&&k.time>='1610'&&k.time<='2350';};
+
+/** Sum the latest 20 daily rows (LS 백만원 → 억원). */
+export function sumRows(rows,days=DAYS){
+ const daily=(Array.isArray(rows)?rows:[]).filter(r=>/^\d{8}$/.test(String(r?.date||''))).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,days);
+ if(daily.length<Math.min(days,5))return null;
+ const out={days:daily.length,from:daily.at(-1).date,to:daily[0].date};
+ for(const [k,{field}] of Object.entries(INVESTORS))out[k]=Math.round(daily.reduce((a,r)=>a+number(r[field],-1e9,1e9),0))/100;
+ return out;
+}
+/** Top 5 net buyers per investor, compared with the previous day's list. */
+export function rankTop(stocks,prev){
+ const groups={};
+ for(const k of Object.keys(INVESTORS)){
+  const ptop=prev?.groups?.[k]?.top||[],before=ptop.map(x=>x.symbol);
+  const top=stocks.filter(s=>Number.isFinite(s[k])&&s[k]>0).sort((a,b)=>b[k]-a[k]).slice(0,5).map((s,i)=>{const p=before.indexOf(s.symbol);return {rank:i+1,symbol:s.symbol,name:s.name,market:s.market,amountEok:s[k],isNew:!!prev&&p<0,prevRank:p<0?null:p+1};});
+  const added=top.filter(x=>x.isNew).map(x=>x.name),dropped=prev?before.filter(sym=>!top.some(x=>x.symbol===sym)).map(sym=>(ptop.find(x=>x.symbol===sym)||{}).name).filter(Boolean):[];
+  const lead=top[0];
+  const comment=!top.length?'순매수 종목이 없습니다.':!prev?`${lead.name}이 ${INVESTORS[k].name} 20일 순매수 1위입니다.`:added.length?`${added.join(', ')} 새로 진입${dropped.length?` · ${dropped.join(', ')} 이탈`:''}.`:top.every((x,i)=>x.prevRank===i+1)?'전일과 순위가 같습니다.':'구성은 전일과 같고 순위만 바뀌었습니다.';
+  groups[k]={name:INVESTORS[k].name,top,comment};
+ }
+ return groups;
+}
+async function universe(token,fetcher,pause){
+ const out=[];
+ for(const [market,[upcode,limit]] of Object.entries(UNIVERSE)){
+  let idx=0,continuation;const seen=new Set();
+  for(let page=0;page<6&&seen.size<limit;page++){
+   await pause(1100);const r=await tr(token,'t1444',{upcode,idx},continuation,fetcher);const rows=r.data.t1444OutBlock1;if(!Array.isArray(rows))throw Error('INVESTOR_TOP_UNIVERSE');
+   for(const row of rows){if(/^\d{6}$/.test(row.shcode)&&!seen.has(row.shcode)&&seen.size<limit){seen.add(row.shcode);out.push({symbol:row.shcode,name:String(row.hname||'').trim().slice(0,40),market});}}
+   const next=Number(r.data.t1444OutBlock?.idx);if(!rows.length||!next||next===idx)break;idx=next;continuation=r.continuation;
+  }
+ }
+ if(out.length<100)throw Error('INVESTOR_TOP_UNIVERSE_SHORT');
+ return out;
+}
+export async function collectInvestorTop(env,{now=new Date(),pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+ if(!investorTopWindow(now)||!env.LS_APP_KEY||!env.LS_APP_SECRET||!env.DB)return;
+ const date=kst(now).date,id='investor-top:'+date,runId='investor-top-run:'+date;
+ if(await get(env,id))return; // finished for today: no more LS calls
+ let run=await get(env,runId)||{date,startedAt:now.toISOString(),list:null,done:{},sample:null,errors:0};
+ if(run.errors>=40)return;
+ let session;
+ try{
+  session=await createCoordinatedSession(env,{attempts:30});const token=await accessToken(env,session.fetch);
+  if(!run.list){run.list=await universe(token,session.fetch,pause);await put(env,runId,run);}
+  const from=new Date(Date.parse(date+'T00:00:00Z')-40*86400000).toISOString().slice(0,10).replaceAll('-',''),to=date.replaceAll('-','');
+  let n=0;
+  for(const s of run.list){
+   if(run.done[s.symbol]!==undefined)continue;if(n++>=SLICE)break;
+   await pause(1100);
+   try{const r=await tr(token,'t1702',{shcode:s.symbol,fromdt:from,todt:to,volvalgb:'0',msmdgb:'0',gubun:'0',exchgubun:'U'},undefined,session.fetch);const rows=r.data.t1702OutBlock1;
+    if(!run.sample&&Array.isArray(rows)&&rows[0])run.sample={symbol:s.symbol,row:rows[0]};
+    run.done[s.symbol]=sumRows(rows);}
+   catch(e){run.errors++;run.done[s.symbol]=null;}
+  }
+  const remaining=run.list.filter(s=>run.done[s.symbol]===undefined).length;
+  run.checkedAt=new Date().toISOString();run.remaining=remaining;await put(env,runId,run);
+  if(remaining)return;
+  const stocks=run.list.map(s=>({...s,...(run.done[s.symbol]||{})})).filter(s=>s.days);
+  if(stocks.length<run.list.length*0.8)throw Error('INVESTOR_TOP_INCOMPLETE');
+  const prevRow=await env.DB.prepare('SELECT payload FROM state WHERE id >= ? AND id < ? ORDER BY id DESC LIMIT 1').bind('investor-top:','investor-top:'+date).first();
+  const prev=prevRow?JSON.parse(prevRow.payload):null;
+  await put(env,id,{date,asOf:new Date().toISOString(),scope:'KRX+NXT',unit:'억원',days:DAYS,universe:'코스피 시가총액 상위 150 + 코스닥 상위 100',source:'LS증권 t1702 외인기관종목별동향 · t1444 시가총액상위',previousDate:prev?.date||null,groups:rankTop(stocks,prev),covered:stocks.length});
+ }catch(e){run.errors++;run.lastError=String(e?.code||e?.message||'FAILED').replace(/[^A-Z0-9_]/gi,'').slice(0,60);await put(env,runId,run).catch(()=>{});}
+ finally{if(session)await session.close();}
+}
+export async function readInvestorTop(env,date){
+ const row=date?await get(env,'investor-top:'+date):null;
+ if(row)return row;
+ const last=await env.DB.prepare('SELECT payload FROM state WHERE id >= ? AND id < ? ORDER BY id DESC LIMIT 1').bind('investor-top:','investor-top;').first();
+ const run=date?await get(env,'investor-top-run:'+date):null;
+ return last?{...JSON.parse(last.payload),pending:run?{remaining:run.remaining??null,checkedAt:run.checkedAt||null,lastError:run.lastError||null}:null}:{status:'waiting',run:run?{remaining:run.remaining??null,errors:run.errors,lastError:run.lastError||null,sample:run.sample||null}:null};
+}
