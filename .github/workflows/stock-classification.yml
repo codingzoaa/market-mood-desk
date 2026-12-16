@@ -21,7 +21,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: false # temporary market collection pause
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -74,7 +73,7 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
   deploy:
-    if: false && (needs.verify.outputs.deploy == 'true') # temporary market collection pause
+    if: needs.verify.outputs.deploy == 'true'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10

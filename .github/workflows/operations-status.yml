@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   snapshot:
-    if: false && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) # temporary market collection pause
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
