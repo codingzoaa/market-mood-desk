@@ -137,6 +137,7 @@ async function attempt(env,kind,date,now,dependencies={}){
  }
 }
 export async function deliverScheduled(event,env,now=new Date(),dependencies={}){
+ if(env?.TELEGRAM_DELIVERY_PAUSED==='1')return {status:'telegram-paused'};
  if(!allowedDelivery(event,now))return {status:'outside-window'};
  const k=kst(now),results=[];
  for(const kind of ['close','sector'])results.push(await attempt(env,kind,k.date,now,dependencies));
@@ -150,6 +151,7 @@ export async function deliverScheduled(event,env,now=new Date(),dependencies={})
 // Owner-requested same-day recovery uses the same D1 id/lease as the cron.
 // It cannot re-send a successful briefing or affect the market-close briefing.
 export async function recoverSectorDelivery(env,date,now=new Date(),dependencies={}){
+ if(env?.TELEGRAM_DELIVERY_PAUSED==='1')return {status:'telegram-paused'};
  const k=kst(now);
  assert(date===k.date&&!['Sat','Sun'].includes(k.weekday)&&slotMinutes(k.time)>=minutes(marketSession(k.date).briefingAt),'SECTOR_RECOVERY_DATE_OR_TIME_INVALID');
  const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('telegram:v3:'+date+':sector').first();

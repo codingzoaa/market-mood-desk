@@ -14,6 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   relay:
+    if: false # telegram delivery paused
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:

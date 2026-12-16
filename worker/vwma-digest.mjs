@@ -48,6 +48,7 @@ export function buildVwmaDigest(data,previous,events,now=new Date(),{observedAt=
  return {...slot,frameSet:FRAMES,seriesPolicy:SERIES_POLICY,reportKind:fullReport?'closing-full':'hourly-changes',rows,messages:!fullReport&&changes.size===0?[]:messages,changeCount:changes.size,pendingCount:pending.length};
 }
 export async function deliverVwmaDigest(env,{now=new Date(),fetcher=fetch}={}){
+ if(env?.TELEGRAM_DELIVERY_PAUSED==='1')return {status:'telegram-paused'};
  const slot=digestSlot(now);if(!slot)return {status:'outside-schedule'};
  if(!automaticVwmaAllowed(env,slot.time))return {status:'hourly-disabled'};
  if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_CHAT_ID)return {status:'configuration-required'};

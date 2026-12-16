@@ -23,6 +23,7 @@ export async function readVwmaAlertStatus(env){
  return {enabled:!!(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID),scope:'scanner-top50',mode:'hourly-digest',digest:await readVwmaDigestStatus(env),targets:[...targets,'상승 정렬 이탈'],...state};
 }
 export async function deliverVwmaAlerts(env,{now=new Date(),fetcher=fetch,recordOnly=false}={}){
+ if(env?.TELEGRAM_DELIVERY_PAUSED==='1')return {status:'telegram-paused',sent:0};
  const k=kst(now),session=marketSession(k.date);
  if(!vwmaCollectionWindow(now))return {status:'outside-session'};
  const data=await readVwmaScanner(env);

@@ -92,6 +92,7 @@ export async function handleVwmaRelay(request,env,now=new Date()){
 
 // The hourly scheduled Worker owns the first attempt. GitHub can only claim still-queued parts.
 export async function sendVwmaSocket(env,{onlyId,clock=()=>new Date(),send=telegramSocket}={}){
+ if(env?.TELEGRAM_DELIVERY_PAUSED==='1')return {status:'telegram-paused'};
  const started=+clock(),secret=String(env.TELEGRAM_BOT_TOKEN||'').trim();let accepted=0,last=null;const messageIds=[];
  if(!secret||!env.TELEGRAM_CHAT_ID)return {status:'configuration-required'};
  if(onlyId){const prior=await read(env,onlyId);if(prior?.status==='sent')return {...summary(prior),acceptedParts:0,duplicate:true,messageIds:prior.parts.filter(p=>p.status==='sent').map(p=>p.messageId)};}
@@ -113,6 +114,7 @@ export async function sendVwmaSocket(env,{onlyId,clock=()=>new Date(),send=teleg
  return {status:last?.status||'idle',transport:'worker-tls',acceptedParts:accepted,messageIds};
 }
 export async function deliverVwmaScheduled(env,{now=new Date(),clock=()=>new Date(),send=telegramSocket}={}){
+ if(env?.TELEGRAM_DELIVERY_PAUSED==='1')return {status:'telegram-paused'};
  const slot=digestSlot(now);if(!slot)return {status:'outside-schedule'};
  const queued=await enqueueVwmaRelay(env,{now,clock});if(['configuration-required','legacy-protected','no-change','awaiting-final-capture','hourly-disabled'].includes(queued.status))return queued;
  return sendVwmaSocket(env,{onlyId:PREFIX+slot.id,clock,send});
