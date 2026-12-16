@@ -3,7 +3,7 @@ import {krxDayStatus} from '../shared/krx-calendar.mjs';
 import {kst,accessToken,tr,normalizeStock} from './ls.mjs';
 import {createCoordinatedSession} from './ls-session.mjs';
 import {attachStockSectors,readStockRegistry} from './stock-registry.mjs';
-import {readNaverHeatmap} from './naver-heatmap.mjs';
+import {readKrxCloseChange} from './sector-path.mjs';
 export function leaderSession(now=new Date()){
  const k=kst(now);if(['weekend','holiday'].includes(krxDayStatus(k.date)))return null;
  const {open,close}=marketSession(k.date);
@@ -17,13 +17,13 @@ export function krxTick(p){return p<2000?1:p<5000?5:p<20000?10:p<50000?50:p<2000
 const closed=(asOf,date)=>{const t=asOf?kst(new Date(asOf)):null;return t?.date===date&&t.time>=marketSession(date).close;};
 export function withKrxClose(payload,snapshot,date,heatmap=null){
  const px=snapshot?.date===date&&closed(snapshot.asOf,date)?Object.fromEntries((snapshot.stocks||[]).filter(x=>x.price>0).map(x=>[x.symbol,x.price])):{};
- const hc=heatmap?.date===date&&closed(heatmap.asOf,date)?Object.fromEntries((heatmap.stocks||[]).filter(x=>Number.isFinite(x.changePct)).map(x=>[x.symbol,x.changePct])):{};
+ const hc=heatmap?.date===date&&closed(heatmap.asOf,date)&&kst(new Date(heatmap.asOf)).time<'1600'&&heatmap.ch?heatmap.ch:{};
  let fromSnap=0,fromMap=0;
  payload.stocks=payload.stocks.map(x=>{let c=px[x.symbol],via='snapshot';
   if(!c&&x.prevClose>0&&hc[x.symbol]!=null){const raw=x.prevClose*(1+hc[x.symbol]/100),tk=krxTick(raw);c=Math.round(raw/tk)*tk;via='naver';}
   if(!(c>0&&x.price>0))return x;via==='snapshot'?fromSnap++:fromMap++;return {...x,krxClose:c,afterChangePct:Math.round((x.price/c-1)*10000)/100}});
- payload.krxCloseSource=[fromSnap?`LS KRX 마감 스냅샷 ${fromSnap}종목`:'',fromMap?`네이버 KRX 등락률+전일 종가 ${fromMap}종목`:''].filter(Boolean).join(' · ')||null;return payload;}
-async function attachKrxClose(env,payload,date){try{const row=await env.DB.prepare('SELECT payload FROM snapshots WHERE date=?').bind(date).first();withKrxClose(payload,row?JSON.parse(row.payload):null,date,await readNaverHeatmap(env,date).catch(()=>null));}catch{}}
+ payload.krxCloseSource=[fromSnap?`LS KRX 마감 스냅샷 ${fromSnap}종목`:'',fromMap?`네이버 KRX 마감 등락률+전일 종가 ${fromMap}종목`:''].filter(Boolean).join(' · ')||null;return payload;}
+async function attachKrxClose(env,payload,date){try{const row=await env.DB.prepare('SELECT payload FROM snapshots WHERE date=?').bind(date).first();withKrxClose(payload,row?JSON.parse(row.payload):null,date,await readKrxCloseChange(env,date).catch(()=>null));}catch{}}
 export async function archiveSessionLeader(env,payload){
  const at=kst(new Date(payload.asOf));if(at.date!==payload.date||!['pre','regular','after'].includes(payload.session))throw Error('SESSION_ARCHIVE_INVALID');
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO NOTHING').bind('session-leaders-hour:'+payload.date+':'+payload.session+':'+at.time.slice(0,2),JSON.stringify(payload)).run();

@@ -27,6 +27,7 @@ test('after-market change uses only a KRX snapshot taken after today\'s close',(
  assert.equal(withKrxClose(pay(),{...snap,date:'2026-12-15'},'2026-12-16').stocks[0].afterChangePct,undefined);});
 
 test('stocks missing from the KRX snapshot get their close from Naver KRX change and the previous close, on the KRX tick',()=>{
- const p=withKrxClose({stocks:[{symbol:'111111',price:7310,prevClose:5920,changePct:23.48},{symbol:'222222',price:100,changePct:1}]},null,'2026-12-16',{date:'2026-12-16',asOf:'2026-12-16T07:30:00Z',stocks:[{symbol:'111111',changePct:14.70},{symbol:'222222',changePct:0}]});
+ const p=withKrxClose({stocks:[{symbol:'111111',price:7310,prevClose:5920,changePct:23.48},{symbol:'222222',price:100,changePct:1}]},null,'2026-12-16',{date:'2026-12-16',asOf:'2026-12-16T06:45:00Z',ch:{'111111':14.70,'222222':0}});
  assert.equal(p.stocks[0].krxClose,6790);assert.equal(p.stocks[0].afterChangePct,7.66);assert.equal(p.stocks[1].afterChangePct,undefined,'no previous close, no change');assert.match(p.krxCloseSource,/네이버/);
- assert.equal(withKrxClose({stocks:[{symbol:'111111',price:7310,prevClose:5920}]},null,'2026-12-16',{date:'2026-12-16',asOf:'2026-12-16T05:00:00Z',stocks:[{symbol:'111111',changePct:14.7}]}).stocks[0].afterChangePct,undefined);});
+ assert.equal(withKrxClose({stocks:[{symbol:'111111',price:7310,prevClose:5920}]},null,'2026-12-16',{date:'2026-12-16',asOf:'2026-12-16T05:00:00Z',ch:{'111111':14.7}}).stocks[0].afterChangePct,undefined);
+ assert.equal(withKrxClose({stocks:[{symbol:'111111',price:7310,prevClose:5920}]},null,'2026-12-16',{date:'2026-12-16',asOf:'2026-12-16T07:30:00Z',ch:{'111111':14.7}}).stocks[0].afterChangePct,undefined,'after 16:00 the map carries single-price trades');});
