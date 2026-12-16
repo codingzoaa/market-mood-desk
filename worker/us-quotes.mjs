@@ -4,7 +4,9 @@ import {normalizeGlobalChart} from '../shared/market-indicator-quotes.mjs';
 export const usQuoteSources=[
  ['NVDA','엔비디아','bigtech'],['AAPL','애플','bigtech'],['MSFT','마이크로소프트','bigtech'],['GOOGL','알파벳','bigtech'],['AMZN','아마존','bigtech'],['META','메타','bigtech'],['TSLA','테슬라','bigtech'],
  ['XLK','기술','sector'],['XLC','커뮤니케이션','sector'],['XLY','임의소비재','sector'],['XLF','금융','sector'],['XLV','헬스케어','sector'],['XLI','산업재','sector'],['XLE','에너지','sector'],['XLP','필수소비재','sector'],['XLU','유틸리티','sector'],['XLB','소재','sector'],['XLRE','부동산','sector'],
- ['^VIX','VIX','volatility']
+ ['^VIX','VIX','volatility'],
+ ['^RUT','러셀 2000','global'],['^GDAXI','독일 DAX','global'],['^FTSE','영국 FTSE 100','global'],['^STOXX50E','유로 스톡스 50','global'],
+ ['DX-Y.NYB','달러인덱스','global'],['JPY=X','달러/엔','global'],['NG=F','천연가스','global'],['SI=F','은','global'],['HG=F','구리','global'],['ETH-USD','이더리움','global']
 ].map(([symbol,name,group])=>({id:symbol,symbol,name,group,sourceUrl:'https://finance.yahoo.com/quote/'+encodeURIComponent(symbol)+'/'}));
 export const dailySources=[{id:'usdKrw',symbol:'KRW=X'},{id:'vix',symbol:'^VIX'},{id:'ktbEtf',symbol:'114260.KS'}];// ktbEtf: KODEX 국고채3년, for the Pulse stock-vs-bond component
 const KEY='us-quotes:v1:last';
