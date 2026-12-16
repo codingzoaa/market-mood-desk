@@ -51,9 +51,9 @@ export async function collectInvestorTop(env,{now=new Date(),pause=ms=>new Promi
  if(await get(env,id))return; // finished for today: no more LS calls
  let run=await get(env,runId)||{date,startedAt:now.toISOString(),list:null,done:{},sample:null,errors:0};
  if(run.errors>=40)return;
- let session;
+ let session;run.tickAt=new Date().toISOString();run.phase='session';await put(env,runId,run);
  try{
-  session=await createCoordinatedSession(env,{attempts:30});const token=await accessToken(env,session.fetch);
+  session=await createCoordinatedSession(env,{attempts:30});run.phase='collect';const token=await accessToken(env,session.fetch);
   if(!run.list){run.list=await universe(token,session.fetch,pause);await put(env,runId,run);}
   const from=new Date(Date.parse(date+'T00:00:00Z')-40*86400000).toISOString().slice(0,10).replaceAll('-',''),to=date.replaceAll('-','');
   let n=0;
@@ -81,5 +81,5 @@ export async function readInvestorTop(env,date){
  if(row)return row;
  const last=await env.DB.prepare('SELECT payload FROM state WHERE id >= ? AND id < ? ORDER BY id DESC LIMIT 1').bind('investor-top:','investor-top;').first();
  const run=date?await get(env,'investor-top-run:'+date):null;
- return last?{...JSON.parse(last.payload),pending:run?{remaining:run.remaining??null,checkedAt:run.checkedAt||null,lastError:run.lastError||null}:null}:{status:'waiting',run:run?{remaining:run.remaining??null,errors:run.errors,lastError:run.lastError||null,sample:run.sample||null}:null};
+ return last?{...JSON.parse(last.payload),pending:run?{remaining:run.remaining??null,checkedAt:run.checkedAt||null,lastError:run.lastError||null}:null}:{status:'waiting',run:run?{remaining:run.remaining??null,errors:run.errors,phase:run.phase||null,tickAt:run.tickAt||null,listed:run.list?run.list.length:0,lastError:run.lastError||null,sample:run.sample||null}:null};
 }
