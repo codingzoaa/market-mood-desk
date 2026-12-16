@@ -17,19 +17,19 @@ export function sumRows(rows,days=DAYS){
  const daily=(Array.isArray(rows)?rows:[]).filter(r=>/^\d{8}$/.test(String(r?.date||''))).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,days);
  if(daily.length<Math.min(days,5))return null;
  const out={days:daily.length,from:daily.at(-1).date,to:daily[0].date};
- for(const [k,{field}] of Object.entries(INVESTORS))out[k]=Math.round(daily.reduce((a,r)=>a+number(r[field],-1e9,1e9),0))/100;
+ for(const [k,{field}] of Object.entries(INVESTORS)){out[k]=Math.round(daily.reduce((a,r)=>a+number(r[field],-1e9,1e9),0))/100;out[k+'5']=Math.round(daily.slice(0,5).reduce((a,r)=>a+number(r[field],-1e9,1e9),0))/100;}
  return out;
 }
 /** Top 5 net buyers per investor, compared with the previous day's list. */
 export const isFund=name=>/^(?:KODEX|TIGER|ACE|RISE|KBSTAR|PLUS|SOL|HANARO|ARIRANG|KOSEF|KIWOOM|TIMEFOLIO|1Q|KoAct|KOACT|WON|BNK|FOCUS|TREX|HK|ITF|마이다스|에셋플러스|파워|히어로즈|UNICORN|TRUSTON)(?=\s|[0-9가-힣A-Z])/i.test(String(name||''))||/(ETF|ETN|리츠|스팩|SPAC)/i.test(String(name||''));
-export function rankTop(stocks,prev){stocks=stocks.filter(s=>!isFund(s.name));
+export function rankTop(stocks,prev,suffix=''){stocks=stocks.filter(s=>!isFund(s.name));
  const groups={};
  for(const k of Object.keys(INVESTORS)){
-  const ptop=prev?.groups?.[k]?.top||[],before=ptop.map(x=>x.symbol);
-  const top=stocks.filter(s=>Number.isFinite(s[k])&&s[k]>0).sort((a,b)=>b[k]-a[k]).slice(0,5).map((s,i)=>{const p=before.indexOf(s.symbol);return {rank:i+1,symbol:s.symbol,name:s.name,market:s.market,amountEok:s[k],isNew:!!prev&&p<0,prevRank:p<0?null:p+1};});
-  const added=top.filter(x=>x.isNew).map(x=>x.name),dropped=prev?before.filter(sym=>!top.some(x=>x.symbol===sym)).map(sym=>(ptop.find(x=>x.symbol===sym)||{}).name).filter(Boolean):[];
+  const ptop=prev?.['groups'+suffix]?.[k]?.top||[],before=ptop.map(x=>x.symbol);
+  const f=k+suffix,top=stocks.filter(s=>Number.isFinite(s[f])&&s[f]>0).sort((a,b)=>b[f]-a[f]).slice(0,5).map((s,i)=>{const p=before.indexOf(s.symbol);return {rank:i+1,symbol:s.symbol,name:s.name,market:s.market,amountEok:s[f],isNew:!!prev?.['groups'+suffix]&&p<0,prevRank:p<0?null:p+1};});
+  const added=top.filter(x=>x.isNew).map(x=>x.name),dropped=ptop.length?before.filter(sym=>!top.some(x=>x.symbol===sym)).map(sym=>(ptop.find(x=>x.symbol===sym)||{}).name).filter(Boolean):[];
   const lead=top[0];
-  const comment=!top.length?'순매수 종목이 없습니다.':!prev?`${lead.name}이 ${INVESTORS[k].name} 20일 순매수 1위입니다.`:added.length?`${added.join(', ')} 새로 진입${dropped.length?` · ${dropped.join(', ')} 이탈`:''}.`:top.every((x,i)=>x.prevRank===i+1)?'전일과 순위가 같습니다.':'구성은 전일과 같고 순위만 바뀌었습니다.';
+  const comment=!top.length?'순매수 종목이 없습니다.':!prev?.['groups'+suffix]?`1위 ${lead.name}.`:added.length?`${added.join(', ')} 새로 진입${dropped.length?` · ${dropped.join(', ')} 이탈`:''}.`:top.every((x,i)=>x.prevRank===i+1)?'전일과 순위가 같습니다.':'구성은 전일과 같고 순위만 바뀌었습니다.';
   groups[k]={name:INVESTORS[k].name,top,comment};
  }
  return groups;
@@ -49,8 +49,8 @@ async function universe(token,fetcher,pause){
 }
 export async function collectInvestorTop(env,{now=new Date(),pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
  if(!investorTopWindow(now)||!env.LS_APP_KEY||!env.LS_APP_SECRET||!env.DB)return;
- const date=kst(now).date,id='investor-top:'+date,runId='investor-top-run2:'+date;
- const done=await get(env,id);if(done&&done.version===2)return; // finished for today: no more LS calls
+ const date=kst(now).date,id='investor-top:'+date,runId='investor-top-run3:'+date;
+ const done=await get(env,id);if(done&&done.version===3)return; // finished for today: no more LS calls
  let run=await get(env,runId)||{date,startedAt:now.toISOString(),list:null,done:{},sample:null,errors:0};
  if(run.errors>=40)return;
  const complete=!!run.list&&run.list.every(s=>run.done[s.symbol]!==undefined);
@@ -75,7 +75,7 @@ export async function collectInvestorTop(env,{now=new Date(),pause=ms=>new Promi
   if(stocks.length<run.list.length*0.8)throw Error('INVESTOR_TOP_INCOMPLETE');
   const prevRow=await env.DB.prepare('SELECT payload FROM state WHERE id >= ? AND id < ? ORDER BY id DESC LIMIT 1').bind('investor-top:','investor-top:'+date).first();
   const prev=prevRow?JSON.parse(prevRow.payload):null;
-  await put(env,id,{version:2,date,asOf:new Date().toISOString(),scope:'KRX+NXT',unit:'억원',days:DAYS,universe:'코스피 시가총액 상위 150 + 코스닥 상위 100',source:'LS증권 t1702 외인기관종목별동향 · t1444 시가총액상위',previousDate:prev?.date||null,groups:rankTop(stocks,prev),covered:stocks.length});
+  await put(env,id,{version:3,date,asOf:new Date().toISOString(),scope:'KRX+NXT',unit:'억원',days:DAYS,universe:'코스피 시가총액 상위 150 + 코스닥 상위 100',source:'LS증권 t1702 외인기관종목별동향 · t1444 시가총액상위',previousDate:prev?.date||null,groups:rankTop(stocks,prev),groups5:rankTop(stocks,prev,'5'),covered:stocks.length});
  }catch(e){run.errors++;run.lastError=String(e?.code||e?.message||'FAILED').replace(/[^A-Z0-9_]/gi,'').slice(0,60);await put(env,runId,run).catch(()=>{});}
  finally{if(session)await session.close();}
 }
@@ -83,6 +83,6 @@ export async function readInvestorTop(env,date){
  const row=date?await get(env,'investor-top:'+date):null;
  if(row)return row;
  const last=await env.DB.prepare('SELECT payload FROM state WHERE id >= ? AND id < ? ORDER BY id DESC LIMIT 1').bind('investor-top:','investor-top;').first();
- const run=date?await get(env,'investor-top-run2:'+date):null;
+ const run=date?await get(env,'investor-top-run3:'+date):null;
  return last?{...JSON.parse(last.payload),pending:run?{remaining:run.remaining??null,checkedAt:run.checkedAt||null,lastError:run.lastError||null}:null}:{status:'waiting',run:run?{remaining:run.remaining??null,errors:run.errors,phase:run.phase||null,tickAt:run.tickAt||null,listed:run.list?run.list.length:0,lastError:run.lastError||null,sample:run.sample||null}:null};
 }
