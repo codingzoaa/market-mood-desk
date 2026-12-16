@@ -1,0 +1,16 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {collectFinnhub,finnhubRow,usSession,storeUSQuotes,readUSQuotes,FINNHUB_IDS} from '../worker/us-quotes.mjs';import {SQLiteD1} from './helpers/sqlite-d1.mjs';
+const open=new Date('2026-12-16T16:00:00Z'),q=(c,pc,t)=>({c,d:c-pc,dp:(c-pc)/pc*100,pc,t});
+test('US session window is ET 09:30~16:20 on weekdays',()=>{assert.equal(usSession(open),true);assert.equal(usSession(new Date('2026-12-16T13:00:00Z')),false);assert.equal(usSession(new Date('2026-12-19T16:00:00Z')),false);});
+test('finnhub rows are validated',()=>{const r=finnhubRow('NVDA',q(120,118,open/1000-60),open);assert.equal(r.src,'finnhub');assert.equal(r.quoteDate,'2026-12-16');assert.equal(r.marketState,'open');
+ assert.equal(finnhubRow('NVDA',{c:0,d:0,dp:0,pc:0,t:0},open),null);assert.equal(finnhubRow('^VIX',q(1,1,1),open),null);assert.equal(FINNHUB_IDS.length,18);});
+test('collector merges newer finnhub quotes and Yahoo snapshots do not overwrite them with older quotes',async()=>{const db=new SQLiteD1();db.sqlite.exec('CREATE TABLE state(id TEXT PRIMARY KEY,payload TEXT)');const env={DB:db,FINNHUB_API_KEY:'k'};
+ try{const row=(id,v,p,asOf)=>({id,value:v,change:v-p,changePct:(v-p)/p*100,previousClose:p,asOf});
+  await storeUSQuotes(env,{schemaVersion:1,retrievedAt:'2026-12-16T15:50:00Z',rows:[row('NVDA',119,118,'2026-12-16T15:49:00Z'),row('^VIX',15,16,'2026-12-16T15:49:00Z')]},open);
+  const seen=[];const fetch=async(u,o)=>{seen.push([u,o.headers['X-Finnhub-Token']]);return new Response(JSON.stringify(u.includes('NVDA')?q(121,118,open/1000-30):{c:0,d:null,dp:null,pc:0,t:0}));};
+  const r=await collectFinnhub(env,open,fetch);assert.equal(r.count,1);assert.equal(seen.length,18);assert.ok(seen.every(x=>x[1]==='k'&&!x[0].includes('token')));
+  let v=await readUSQuotes(env);assert.equal(v.rows.find(x=>x.id==='NVDA').value,121);assert.equal(v.rows.find(x=>x.id==='^VIX').value,15);
+  await storeUSQuotes(env,{schemaVersion:1,retrievedAt:'2026-12-16T15:59:50Z',rows:[row('NVDA',120,118,'2026-12-16T15:55:00Z'),row('^VIX',14,16,'2026-12-16T15:59:00Z')]},open);
+  v=await readUSQuotes(env);assert.equal(v.rows.find(x=>x.id==='NVDA').value,121);assert.equal(v.rows.find(x=>x.id==='^VIX').value,14);
+  assert.equal(await collectFinnhub({DB:db},open,fetch),null);assert.equal(await collectFinnhub(env,new Date('2026-12-16T13:00:00Z'),fetch),null);
+ }finally{db.close?.();}});

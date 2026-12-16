@@ -49,6 +49,7 @@ jobs:
           RAW_TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           RAW_ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
           RAW_DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+          RAW_FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
         run: |
           node --input-type=module <<'JS'
           import {spawnSync} from 'node:child_process';
@@ -99,9 +100,9 @@ jobs:
           const dir=mkdtempSync(join(tmpdir(),'market-note-secrets-'));
           const path=join(dir,'secrets.json');
           try{
-            const macro={};const ecos=(process.env.RAW_ECOS_API_KEY||'').trim(),kofia=(process.env.RAW_DATA_GO_KR_SERVICE_KEY||'').trim();if(ecos)macro.ECOS_API_KEY=ecos;if(kofia)macro.DATA_GO_KR_SERVICE_KEY=kofia;console.log('MACRO_KR_KEYS '+(Object.keys(macro).join(',')||'none'));
+            const macro={};const ecos=(process.env.RAW_ECOS_API_KEY||'').trim(),kofia=(process.env.RAW_DATA_GO_KR_SERVICE_KEY||'').trim();if(ecos)macro.ECOS_API_KEY=ecos;if(kofia)macro.DATA_GO_KR_SERVICE_KEY=kofia;const fh=(process.env.RAW_FINNHUB_API_KEY||'').trim();if(fh)macro.FINNHUB_API_KEY=fh;console.log('MACRO_KR_KEYS '+(Object.keys(macro).join(',')||'none'));
             writeFileSync(path,JSON.stringify({TELEGRAM_BOT_TOKEN:bot,TELEGRAM_CHAT_ID:chat,NAVER_CLIENT_ID:naverId,NAVER_CLIENT_SECRET:naverSecret,...macro}),{mode:0o600});
-            delete env.RAW_TELEGRAM_BOT_TOKEN;delete env.RAW_TELEGRAM_CHAT_ID;delete env.RAW_NAVER_CLIENT_ID;delete env.RAW_NAVER_CLIENT_SECRET;delete env.RAW_ECOS_API_KEY;delete env.RAW_DATA_GO_KR_SERVICE_KEY;
+            delete env.RAW_TELEGRAM_BOT_TOKEN;delete env.RAW_TELEGRAM_CHAT_ID;delete env.RAW_NAVER_CLIENT_ID;delete env.RAW_NAVER_CLIENT_SECRET;delete env.RAW_ECOS_API_KEY;delete env.RAW_DATA_GO_KR_SERVICE_KEY;delete env.RAW_FINNHUB_API_KEY;
             const child=spawnSync('npx',['--yes','wrangler@4','deploy','--config','wrangler.jsonc','--secrets-file',path],{cwd:process.cwd(),env,stdio:'inherit'});
             if(child.error)console.error('WRANGLER_EXECUTION_FAILED '+child.error.name);
             process.exitCode=child.status??1;

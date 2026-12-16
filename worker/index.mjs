@@ -8,7 +8,7 @@ import {collectInvestorTop,readInvestorTop} from './investor-top.mjs';
 import {collectStockThemes,readStockThemes} from './stock-themes.mjs';
 import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
 import {recoverGlobalFeed,readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
-import {collectUSQuotes,readUSQuotes,handleUSQuotes} from './us-quotes.mjs';
+import {collectUSQuotes,readUSQuotes,handleUSQuotes,collectFinnhub} from './us-quotes.mjs';
 import {collectMacroKR,readMacroKR} from './macro-kr.mjs';
 import {readSectorPath} from './sector-path.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
@@ -258,7 +258,7 @@ export default {
  scheduled(event,env,ctx){
   if(env.MARKET_COLLECTION_PAUSED==='1')return;
   ctx.waitUntil(autoClassifyPending(env));
-  if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
+  if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectFinnhub(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
   ctx.waitUntil(collectDailyInvestor(env));
   if(event.cron==='*/5 * * * *')ctx.waitUntil(collectInvestorTop(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null).then(()=>collectStockThemes(env,{now:new Date(event.scheduledTime||Date.now())})).catch(()=>null));
   // The all-day classification tick only reuses the former 08–15 quote slots.

@@ -53,7 +53,7 @@ const okDaily=d=>{if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')||!d.series)retu
 /** Validates and merges a snapshot; keeps the last good quote of any symbol that failed this time. */
 export async function storeUSQuotes(env,data,now=new Date()){const retrieved=Date.parse(data?.retrievedAt);if(data?.schemaVersion!==1||!Number.isFinite(retrieved)||retrieved>+now+120000||+now-retrieved>30*60000||!Array.isArray(data.rows)||data.rows.length>usQuoteSources.length)throw Error('US_QUOTES_INPUT');
  const rows=data.rows.map(okRow);if(rows.some(r=>!r))throw Error('US_QUOTES_ROW');const old=await read(env);if(old&&Date.parse(old.retrievedAt)>=retrieved)return old;
- const merged=new Map((old?.rows||[]).map(r=>[r.id,{...r,stale:true}]));rows.forEach(r=>merged.set(r.id,r));const nd=okDaily(data.daily),daily=nd?{date:nd.date,series:{...(old?.daily?.series||{}),...nd.series}}:old?.daily||null;
+ const merged=new Map((old?.rows||[]).map(r=>[r.id,{...r,stale:true}]));rows.forEach(r=>{const o=merged.get(r.id);if(o?.src==='finnhub'&&Date.parse(o.asOf)>Date.parse(r.asOf))return;merged.set(r.id,r);});/* a newer Finnhub quote wins over an older Yahoo one */const nd=okDaily(data.daily),daily=nd?{date:nd.date,series:{...(old?.daily?.series||{}),...nd.series}}:old?.daily||null;
  const movers=mergeMovers(old?.movers,okMovers(data.movers));
  const value={schemaVersion:1,provider:'Yahoo Finance',retrievedAt:new Date(retrieved).toISOString(),status:rows.length===usQuoteSources.length?'ready':rows.length?'partial':'failed',errors:(Array.isArray(data.errors)?data.errors:[]).slice(0,30).map(e=>({id:String(e?.id||'').slice(0,12),error:String(e?.error||'').replace(/[^A-Z0-9_]/g,'').slice(0,30)})),rows:usQuoteSources.map(s=>merged.get(s.id)).filter(Boolean),daily,movers};
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(KEY,JSON.stringify(value)).run();return value;}
@@ -71,3 +71,15 @@ export async function collectUSQuotes(env,now=new Date(),fetch=globalThis.fetch)
  if(!env.DB||now.getUTCMinutes()%30!==5)return null;const old=await read(env);if(old&&+now-Date.parse(old.retrievedAt)<40*60000)return null;
  const data=await fetchUSQuotes(fetch,now,old);if(!data.rows.length&&!data.daily)return null;return storeUSQuotes(env,data,now);}
 export async function readUSQuotes(env){return (await read(env))||{schemaVersion:1,status:'waiting',rows:[],daily:null};}
+
+/** Finnhub (free key, FINNHUB_API_KEY): big tech and sector ETF quotes every 5 minutes during the US session, from the Worker cron. */
+export const FINNHUB_IDS=usQuoteSources.filter(s=>['bigtech','sector'].includes(s.group)).map(s=>s.id);
+export const usSession=now=>{const e=etParts(now);return !['Sat','Sun'].includes(e.wd)&&e.t>=570&&e.t<=980;};// ET 09:30~16:20
+export function finnhubRow(id,q,now=new Date()){const s=usQuoteSources.find(x=>x.id===id&&['bigtech','sector'].includes(x.group));if(!s||!q||![q.c,q.d,q.dp,q.pc,q.t].every(Number.isFinite)||q.c<=0||q.pc<=0||q.t<=0)return null;const at=new Date(q.t*1000);if(+at>+now+120000)return null;
+ const change=Math.round((q.c-q.pc)*1e4)/1e4;return {id:s.id,symbol:s.symbol,name:s.name,group:s.group,sourceUrl:s.sourceUrl,value:q.c,change,changePct:change/q.pc*100,previousClose:q.pc,asOf:at.toISOString(),quoteDate:etParts(at).date,marketState:usSession(now)?'open':'closed',currency:'USD',src:'finnhub'};}
+export async function collectFinnhub(env,now=new Date(),fetch=globalThis.fetch){const key=String(env.FINNHUB_API_KEY||'').trim();if(!env.DB||!key||!usSession(now))return null;
+ const got=[];for(let i=0;i<FINNHUB_IDS.length;i+=6){const r=await Promise.allSettled(FINNHUB_IDS.slice(i,i+6).map(async id=>{const res=await fetch('https://finnhub.io/api/v1/quote?symbol='+encodeURIComponent(id),{headers:{'X-Finnhub-Token':key,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(10000)});if(!res.ok)throw Error('HTTP_'+res.status);return finnhubRow(id,await res.json(),now);}));r.forEach(x=>{if(x.status==='fulfilled'&&x.value)got.push(x.value);});}
+ if(!got.length)return {status:'failed',count:0};const old=await read(env);if(!old)return {status:'waiting',count:0};
+ const m=new Map(old.rows.map(r=>[r.id,r]));let n=0;got.forEach(r=>{const o=m.get(r.id);if(o&&Date.parse(o.asOf)>=Date.parse(r.asOf))return;m.set(r.id,r);n++;});
+ const value={...old,rows:usQuoteSources.map(s=>m.get(s.id)).filter(Boolean),finnhubAt:now.toISOString()};
+ await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(KEY,JSON.stringify(value)).run();return {status:'ready',count:n};}

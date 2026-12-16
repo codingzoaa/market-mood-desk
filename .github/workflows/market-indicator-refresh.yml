@@ -25,15 +25,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Fetch global quotes and Pulse US quotes every 15 minutes (signed snapshots, no notifications)
+      - name: Fetch global quotes and Pulse US quotes every 5 (US session) or 15 minutes (signed snapshots, no notifications)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          ROUNDS: ${{ github.event_name == 'push' && '1' || '22' }}
+          ROUNDS: ${{ github.event_name == 'push' && '1' || '70' }}
         run: |
-          for i in $(seq 1 "$ROUNDS"); do
-            start=$(date +%s)
+          # 5 minutes during the US regular session (ET 09:25~16:20 on weekdays), 15 minutes otherwise; stops after ~5.4 hours.
+          began=$(date +%s); i=0
+          while :; do
+            i=$((i+1)); start=$(date +%s)
             node scripts/refresh-market-indicators.mjs || echo "round $i: market indicators failed"
             node scripts/refresh-us-quotes.mjs || echo "round $i: us quotes failed"
             [ "$i" -lt "$ROUNDS" ] || break
-            left=$((900 - ($(date +%s) - start))); [ "$left" -gt 0 ] && sleep "$left"
+            et=$(TZ=America/New_York date +%u%H%M); gap=900
+            if [ "${et:0:1}" -le 5 ] && [ "${et:1}" -ge 0925 ] && [ "${et:1}" -le 1620 ]; then gap=300; fi
+            [ $(( $(date +%s) - began + gap )) -lt 19500 ] || break
+            left=$((gap - ($(date +%s) - start))); [ "$left" -gt 0 ] && sleep "$left"
           done
