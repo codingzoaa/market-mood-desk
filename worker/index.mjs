@@ -144,7 +144,7 @@ export default {
   if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
   const path=new URL(request.url).pathname;
   if(path==='/api/collection-status')return reply({paused:env.MARKET_COLLECTION_PAUSED==='1'});
-  if(path==='/api/data-health'){try{return reply(await readDataHealth(env));}catch{return reply({error:'HEALTH_UNAVAILABLE'},503);}}
+  if(path==='/api/data-health'){try{return reply(await readDataHealth(env));}catch(e){return reply({error:'HEALTH_UNAVAILABLE',detail:String(e?.message||'').replace(/[^\w .:,-]/g,'').slice(0,160)},503);}}
   if(path==='/api/auto-classification-status')return reply(await readAutoClassificationStatus(env));
   if(path==='/api/session-leaders'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);return reply(await readSessionLeaders(env,date));}
   if(path==='/api/session-recovery-status'){const date=new URL(request.url).searchParams.get('date');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{date,status:'not_attempted'});}
