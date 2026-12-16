@@ -5,7 +5,8 @@ function env(extra={}){const db=new SQLiteD1();db.sqlite.exec('CREATE TABLE stat
 const days=n=>Array.from({length:n},(_,i)=>'202611'+String(i+1).padStart(2,'0'));
 const ecosBody=(base)=>({StatisticSearch:{list_total_count:20,row:days(20).map((t,i)=>({TIME:t,DATA_VALUE:String(base+i/100)}))}});
 const kofiaBody=(op)=>({response:{header:{resultCode:'00'},body:{totalCount:20,items:{item:days(20).map((t,i)=>op.includes('Credit')?{basDt:t,crdTrFingWhl:String(18e12+i*1e10),crdTrFingScrs:'10000000000000',crdTrFingKosdaq:'8000000000000'}:{basDt:t,invrDpsgAmt:'55000000000000'})}}}});
-function fakeFetch(seen){return async url=>{seen.push(url);const u=new URL(url);if(u.host==='ecos.bok.or.kr')return Response.json(ecosBody(u.pathname.endsWith('010200000')?2.5:2.9));return Response.json(kofiaBody(u.pathname));};}
+const capBody={response:{header:{resultCode:'00'},body:{totalCount:21,items:{item:[...days(20).map(t=>({basDt:t,idxNm:'코스피',lstgMrktTotAmt:'4730184455000000'})),{basDt:'20261101',idxNm:'코스피 200',lstgMrktTotAmt:'1'}]}}}};
+function fakeFetch(seen){return async url=>{seen.push(url);const u=new URL(url);if(u.host==='ecos.bok.or.kr')return Response.json(ecosBody(u.pathname.endsWith('010200000')?2.5:2.9));if(u.pathname.endsWith('getStockMarketIndex'))return Response.json(capBody);return Response.json(kofiaBody(u.pathname));};}
 test('normalizes ECOS and KOFIA rows; KOFIA values are stored in 억원',()=>{
  assert.deepEqual(normalizeEcos(ecosBody(2.5)).slice(0,2),[['2026-11-01',2.5],['2026-11-02',2.51]]);
  assert.throws(()=>normalizeEcos({RESULT:{CODE:'INFO-200',MESSAGE:'x'}}),/ECOS_INFO_200/);
@@ -18,11 +19,11 @@ test('without keys the feed says which key is missing and calls nothing',async()
 test('collects all series with keys, encodes keys, and refreshes at once after a key is added',async()=>{const seen=[],e=env();
  await collectMacroKR(e,now,fakeFetch(seen));Object.assign(e,{ECOS_API_KEY:'ab/c',DATA_GO_KR_SERVICE_KEY:'k%2Bey%3D%3D'});
  const v=await collectMacroKR(e,new Date(+now+30*60000),fakeFetch(seen));assert.equal(v.status,'ready');
- assert.equal(v.latest.ktb3[1],2.69);assert.equal(v.latest.credit[1],181900);assert.equal(v.latest.deposit[1],550000);
+ assert.equal(v.latest.ktb3[1],2.69);assert.equal(v.latest.credit[1],181900);assert.equal(v.latest.deposit[1],550000);assert.deepEqual(v.latest.kospiCap,['2026-11-20',47301845]);
  assert.ok(seen.some(u=>u.includes('/ab%2Fc/json/kr/')));assert.ok(seen.some(u=>u.includes('serviceKey=k%2Bey%3D%3D')));
  assert.equal(seen.every(u=>!u.includes('telegram')),true);
  assert.equal(await collectMacroKR(e,new Date(+now+60*60000),fakeFetch(seen)),null,'fresh data is not refetched');});
 test('a failed source keeps the previous series and reports a fixed code',async()=>{const e=env({ECOS_API_KEY:'a',DATA_GO_KR_SERVICE_KEY:'b'});
  await collectMacroKR(e,now,fakeFetch([]));
  const v=await collectMacroKR(e,new Date(+now+4*3600e3),async url=>new URL(url).host==='ecos.bok.or.kr'?new Response('no',{status:500}):Response.json(kofiaBody(new URL(url).pathname)));
- assert.equal(v.status,'partial');assert.equal(v.series.ktb3.length,20);assert.deepEqual(v.errors.map(x=>x.error),['HTTP_500','HTTP_500']);});
+ assert.equal(v.status,'partial');assert.equal(v.series.ktb3.length,20);assert.deepEqual(v.errors.map(x=>x.error),['HTTP_500','HTTP_500']);assert.equal(v.series.kospiCap.length,20);});
