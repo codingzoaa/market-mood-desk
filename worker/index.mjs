@@ -5,6 +5,7 @@ import {readDailyInvestor,collectDailyInvestor,handleCollectDailyInvestor} from 
 import {autoClassifyPending,readAutoClassificationStatus,handleAutoClassification} from './auto-classification.mjs';
 import {collectSessionLeaders,readSessionLeaders} from './session-leaders.mjs';
 import {collectInvestorTop,readInvestorTop} from './investor-top.mjs';
+import {collectStockThemes,readStockThemes} from './stock-themes.mjs';
 import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
 import {recoverGlobalFeed,readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
 import {collectUSQuotes,readUSQuotes,handleUSQuotes} from './us-quotes.mjs';
@@ -155,6 +156,7 @@ export default {
   if(path==='/api/market-briefing'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketBriefing(env,date,new URL(request.url).searchParams.get('history')==='1'));}catch{return reply({error:'BRIEFING_UNAVAILABLE'},503);}}
   if(path==='/api/market-indicators'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketIndicators(env,date));}catch{return reply({error:'MARKET_FEED_UNAVAILABLE'},503);}}
   if(path==='/api/sector-path'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readSectorPath(env,date));}catch{return reply({error:'SECTOR_PATH_UNAVAILABLE'},503);}}
+  if(path==='/api/stock-themes'){try{return reply(await readStockThemes(env));}catch{return reply({error:'STOCK_THEMES_UNAVAILABLE'},503);}}
   if(path==='/api/investor-top'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return reply({error:'DATE'},400);try{return reply(await readInvestorTop(env,date));}catch{return reply({error:'INVESTOR_TOP_UNAVAILABLE'},503);}}
   if(path==='/api/macro-kr'){try{return reply(await readMacroKR(env));}catch{return reply({error:'MACRO_KR_UNAVAILABLE'},503);}}
   if(path==='/api/us-quotes'){try{return reply(await readUSQuotes(env));}catch{return reply({error:'US_QUOTES_UNAVAILABLE'},503);}}
@@ -258,7 +260,7 @@ export default {
   ctx.waitUntil(autoClassifyPending(env));
   if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
   ctx.waitUntil(collectDailyInvestor(env));
-  if(event.cron==='*/5 * * * *')ctx.waitUntil(collectInvestorTop(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null));
+  if(event.cron==='*/5 * * * *')ctx.waitUntil(collectInvestorTop(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null).then(()=>collectStockThemes(env,{now:new Date(event.scheduledTime||Date.now())})).catch(()=>null));
   // The all-day classification tick only reuses the former 08–15 quote slots.
   // Existing briefing cron strings and market collectors retain their schedule.
   if(event.cron==='*/5 * * * *'){const clock=kst(new Date(event.scheduledTime||Date.now()));if(['Sat','Sun'].includes(clock.weekday)||clock.time<'0800'||clock.time>='1600')return;}
