@@ -12,7 +12,7 @@ export function parseIrPopup(text,id){const d=doc(text),fields=new Map([...d.que
 
 // US earnings (large caps) from Nasdaq's public earnings calendar, and FOMC decisions from the Federal Reserve calendar.
 const KO_US={NVDA:'엔비디아',AAPL:'애플',MSFT:'마이크로소프트',GOOGL:'알파벳',GOOG:'알파벳',AMZN:'아마존',META:'메타',TSLA:'테슬라',AVGO:'브로드컴',ORCL:'오라클',MU:'마이크론',AMD:'AMD',INTC:'인텔',NFLX:'넷플릭스',COST:'코스트코',WMT:'월마트',ADBE:'어도비',CRM:'세일즈포스',NKE:'나이키',FDX:'페덱스',JPM:'JP모건',GS:'골드만삭스',MS:'모건스탠리',BAC:'뱅크오브아메리카',QCOM:'퀄컴',PLTR:'팔란티어',LLY:'일라이릴리',ACN:'액센츄어',GIS:'제너럴밀스',KMX:'카맥스',CCL:'카니발',PAYX:'페이첵스',LEN:'레나',TSM:'TSMC'};
-export function parseNasdaqEarnings(body,date,{minCap=30e9,max=12}={}){
+export function parseNasdaqEarnings(body,date,{minCap=10e9,max=25}={}){
  const rows=body?.data?.rows;if(!Array.isArray(rows))throw Error('EARNINGS_SHAPE');
  const [y,m,d]=date.split('-').map(Number);
  return rows.map(r=>({...r,cap:Number(String(r.marketCap||'').replace(/[^0-9.]/g,''))})).filter(r=>/^[A-Z.]{1,6}$/.test(r.symbol||'')&&r.cap>=minCap).sort((a,b)=>b.cap-a.cap).slice(0,max).map(r=>{
@@ -20,10 +20,16 @@ export function parseNasdaqEarnings(body,date,{minCap=30e9,max=12}={}){
   const eps=/^\(?\$?-?[0-9.]+\)?$/.test(String(r.epsForecast||'').trim())?' · EPS 예상 '+String(r.epsForecast).trim():'';
   const at=easternTime(y,m-1,d,pre?8:post?16:12,pre?0:post?5:0);
   return make('us-earn-'+r.symbol+'-'+date.replaceAll('-',''),'미국 실적 · '+name+' ('+r.symbol+') · '+(pre?'장 시작 전':post?'장 마감 후':'시각 미정')+eps,at,'실적','Nasdaq 실적 일정','https://www.nasdaq.com/market-activity/stocks/'+r.symbol.toLowerCase()+'/earnings',!(pre||post),r.cap>=200e9?'높음':'보통');});}
-export async function collectUSEarnings({now=new Date(),fetchImpl=fetch,days=8}={}){
+const KO_SECTOR={Technology:'기술','Health Care':'헬스케어',Healthcare:'헬스케어',Finance:'금융',Financials:'금융','Consumer Discretionary':'경기소비재','Consumer Staples':'필수소비재',Industrials:'산업재',Energy:'에너지',Utilities:'유틸리티','Real Estate':'부동산','Basic Materials':'소재',Materials:'소재',Telecommunications:'통신','Communication Services':'커뮤니케이션'};
+const KO_INDUSTRY=[[/semiconductor/i,'반도체'],[/computer software|prepackaged software|software/i,'소프트웨어'],[/edp services|it services|computer services/i,'IT 서비스'],[/computer manufacturing|computer hardware/i,'컴퓨터 하드웨어'],[/computer communications|telecommunications equipment/i,'통신 장비'],[/electronic components|electrical products/i,'전자 부품'],[/biotech|biological products/i,'바이오'],[/pharmaceutical/i,'제약'],[/medical|dental|ophthalmic|surgical/i,'의료기기'],[/hospital|health care provider|managed health/i,'의료 서비스'],[/major banks|commercial banks|savings institutions/i,'은행'],[/investment bankers|brokers|investment managers/i,'증권·자산운용'],[/insurance/i,'보험'],[/finance: consumer|credit card|finance companies/i,'소비자 금융'],[/real estate investment trusts|reit/i,'리츠(부동산 투자)'],[/oil|gas production|integrated oil|natural gas/i,'석유·가스'],[/electric utilities|power generation/i,'전력'],[/aerospace|military/i,'항공우주·방산'],[/airlines|air freight/i,'항공·화물'],[/trucking|railroads|marine transportation/i,'운송·물류'],[/auto manufacturing|motor vehicles|auto parts/i,'자동차'],[/restaurants/i,'외식'],[/department|specialty stores|retail|catalog/i,'유통·소매'],[/apparel|shoe|footwear/i,'의류·신발'],[/packaged foods|food|beverages|meat|farming/i,'식품·음료'],[/hotels|resorts|cruise|recreation|leisure/i,'여행·레저'],[/homebuilding|building/i,'주택·건설'],[/industrial machinery|machinery/i,'산업 기계'],[/chemicals/i,'화학'],[/steel|metal|mining/i,'금속·광업'],[/advertising|broadcasting|cable|movies|entertainment/i,'미디어·엔터테인먼트'],[/telecommunications|telephone/i,'통신'],[/business services|professional services|consulting/i,'비즈니스 서비스'],[/catalog|internet|online/i,'인터넷']];
+export function koProfile(p){if(!p)return null;const sector=KO_SECTOR[p.sector]||p.sector||'',ind=(KO_INDUSTRY.find(([re])=>re.test(p.industry||''))||[])[1]||p.industry||'';return {sector:p.sector||null,industry:p.industry||null,ko:[ind,sector&&sector!==ind?sector+' 섹터':''].filter(Boolean).join(' · ')||null};}
+export async function collectUSEarnings({now=new Date(),fetchImpl=fetch,days=8,profiles=new Map()}={}){
  const events=[];let ok=0;
  for(let i=-1;i<days;i++){const date=new Date(+now+i*86400000).toISOString().slice(0,10),wd=new Date(date+'T12:00:00Z').getUTCDay();if(wd===0||wd===6)continue;
   try{const r=await fetchImpl('https://api.nasdaq.com/api/calendar/earnings?date='+date,{headers:{'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) MarketNote calendar','Accept':'application/json'},signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP');events.push(...parseNasdaqEarnings(await r.json(),date));ok++;}catch{}}
+ const syms=[...new Set(events.map(e=>e.id.split('-')[2]))],need=syms.filter(x=>!profiles.has(x));
+ for(let i=0;i<need.length;i+=4)await Promise.allSettled(need.slice(i,i+4).map(async sym=>{try{const r=await fetchImpl('https://api.nasdaq.com/api/company/'+sym+'/company-profile',{headers:{'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) MarketNote calendar','Accept':'application/json'},signal:AbortSignal.timeout(15000)});if(!r.ok)return;const d=(await r.json())?.data;const p=koProfile({sector:d?.Sector?.value,industry:d?.Industry?.value});if(p?.ko)profiles.set(sym,p);}catch{}}));
+ for(const e of events){const p=profiles.get(e.id.split('-')[2]);if(p)e.profile=p;}
  return {events,status:ok?'ready':'delayed'};}
 export function parseFomc(text,year){
  const out=[],re=new RegExp(year+' FOMC Meetings([\\s\\S]*?)(?:'+(year-1)+' FOMC Meetings|$)'),blk=(text.match(re)||[])[1]||'';
@@ -32,11 +38,11 @@ export function parseFomc(text,year){
   const ms=m[1].toLowerCase().split('/'),mon=m[3]&&+m[3]<+m[2]?ms.at(-1):ms[0],mi=months.findIndex(x=>x.startsWith(mon.slice(0,3))),day=+(m[3]||m[2]);if(mi<0||!day)continue;
   const at=easternTime(year,mi,day,14,0);out.push(make('fomc-'+year+String(mi+1).padStart(2,'0')+String(day).padStart(2,'0'),'미국 FOMC 금리 결정',at,'경제지표','미 연준(FOMC)','https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm',false,'높음'));}
  return out;}
-export async function collectOfficialEvents({now=new Date(),fetchImpl=fetch}={}){
+export async function collectOfficialEvents({now=new Date(),fetchImpl=fetch,profiles=new Map()}={}){
  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(now),month=day.slice(0,7),events=[],status={};
  async function get(url){const r=await fetchImpl(url,{headers:{'User-Agent':'MarketNote official calendar collector'},signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('EVENT_SOURCE_HTTP');const text=await r.text();if(text.length>2500000)throw Error('EVENT_SOURCE_SIZE');return text;}
  try{const html=await get('https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm'),y=+day.slice(0,4),rows=[...parseFomc(html,y),...parseFomc(html,y+1)].filter(e=>Date.parse(e.at)>+now-60*86400000&&Date.parse(e.at)<+now+200*86400000);if(!rows.length)throw Error('EMPTY');events.push(...rows);status.fomc='ready';}catch{status.fomc='delayed';}
- {const us=await collectUSEarnings({now,fetchImpl});events.push(...us.events);status.usEarnings=us.status;}
+ {const us=await collectUSEarnings({now,fetchImpl,profiles});events.push(...us.events);status.usEarnings=us.status;}
  await Promise.allSettled([['bea',eventSources.bea,parseBea],['ipo','https://kind.krx.co.kr/listinvstg/pubofrprogcom.do?'+new URLSearchParams({method:'searchPubofrProgComSub',forward:'pubofrprogcom_sub',currentPageSize:'100',pageIndex:'1',fromDate:new Date(+now-100*86400000).toISOString().slice(0,10),toDate:day}),parseIpo]].map(async([id,url,parse])=>{try{const rows=parse(await get(url));if(!rows.length)throw Error('EMPTY');events.push(...rows);status[id]='ready';}catch{status[id]='delayed';}}));
  // KIND IR(실적 설명회) 일정은 통합일정에서 제외합니다.
  return {events:events.filter(e=>Number.isFinite(Date.parse(e.at))&&e.at.slice(0,10)>=day&&Date.parse(e.at)<+now+60*86400000),status};

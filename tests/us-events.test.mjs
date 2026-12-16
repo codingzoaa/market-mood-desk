@@ -8,3 +8,9 @@ test('FOMC dates resolve split months and 2pm Eastern statements',()=>{
  const h='<h4>2026 FOMC Meetings</h4><div class="fomc-meeting__month"><strong>Apr/May</strong></div><div class="fomc-meeting__date">30-1</div><div class="fomc-meeting__month"><strong>December</strong></div><div class="fomc-meeting__date">8-9*</div><h4>2025 FOMC Meetings</h4><div class="fomc-meeting__month"><strong>January</strong></div><div class="fomc-meeting__date">28-29</div>';
  assert.deepEqual(parseFomc(h,2026).map(e=>e.at),['2026-05-01T18:00:00.000Z','2026-12-09T19:00:00.000Z']);
 });
+
+test('koProfile turns Nasdaq sector and industry into a short Korean line',async()=>{
+ const {koProfile}=await import('../scripts/event-sources.mjs');
+ assert.equal(koProfile({sector:'Technology',industry:'Semiconductors'}).ko,'반도체 · 기술 섹터');
+ assert.equal(koProfile({sector:'Consumer Discretionary',industry:'Shoe Manufacturing'}).ko,'의류·신발 · 경기소비재 섹터');
+});
