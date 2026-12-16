@@ -13,3 +13,20 @@ test('KIND float ratio uses the share-count column and excludes lockups',()=>{
 const html='<table><tbody>'+[['상장주식수','10,598,414'],['의무보유','6,112,639'],['유통가능주식수','3,111,664']].map(([label,n])=>`<tr><th>${label}</th><td>보통주</td><td>${n}&nbsp;</td><td>2026-12-11</td></tr>`).join('')+'</tbody></table>';
 const ipo=parseIpoDetail(html,{});assert.equal(ipo.listedShares,10598414);assert.equal(ipo.floatShares,3111664);assert.equal(ipo.floatRatio.toFixed(2),'29.36');assert.equal(parseIpoDetail(html.replace('10,598,414','0'),{}).floatRatio,undefined);assert.equal(parseIpoDetail(html.replace('3,111,664','0'),{}).floatRatio,0);
 });
+
+test('KIND IPO detail: company type and lockup releases within six months',()=>{
+ const html=`<table><tbody><tr><th>기업구분</th><td>이노비즈&amp;벤처</td></tr><tr><th>상장(예정)일</th><td>2026-12-11</td></tr><tr><th>희망공모가격</th><td>13,000 ~ 16,500 원</td></tr></tbody></table>
+ <table><thead><tr><th>구분</th></tr></thead><tbody>
+ <tr><th>상장주식수</th><td>보통주</td><td>10,000,000</td><td></td><td></td></tr>
+ <tr><th>의무보유</th><td>보통주</td><td>5,000,000</td><td></td><td></td></tr>
+ <tr><th>우리사주</th><td>보통주</td><td>10,000</td><td>2026-12-11</td><td>2027-12-10</td></tr>
+ <tr><th>의무확약</th><td>보통주</td><td>300,000</td><td>2026-12-11</td><td>2026-12-26</td></tr>
+ <tr><th>자발적의무보유</th><td>보통주</td><td>100,000</td><td>2026-12-11</td><td>2027-01-10</td></tr>
+ <tr><th>의무확약</th><td>보통주</td><td>100,000</td><td>2026-12-11</td><td>2027-01-10</td></tr>
+ <tr><th>의무확약</th><td>보통주</td><td>200,000</td><td>2026-12-11</td><td>2027-06-10</td></tr>
+ <tr><th>유통가능주식수</th><td>보통주</td><td>3,000,000</td><td></td><td></td></tr></tbody></table>`;
+ const r=parseIpoDetail(html,{name:'x'});
+ assert.equal(r.companyType,'이노비즈&벤처');assert.equal(r.floatRatio,30);assert.equal(r.listingDate,'2026-12-11');
+ assert.deepEqual(r.lockups.map(l=>[l.date,l.shares]),[['2026-12-27',300000],['2027-01-11',200000],['2027-06-11',200000]]);
+ assert.equal(r.lockups.at(-1).cumRatio,37);
+});
