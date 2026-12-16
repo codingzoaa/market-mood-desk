@@ -11,3 +11,13 @@ test('previous session lists are kept for rank changes',()=>{const a=okMovers({d
  const b={...a,date:'2026-12-16'};const m1=mergeMovers(null,a),m2=mergeMovers(m1,b);assert.equal(m1.prev,null);assert.deepEqual(m2.prev,{date:'2026-12-15',gainers:['AA'],value:['BB']});assert.deepEqual(mergeMovers(m2,{...b}).prev,m2.prev);assert.equal(mergeMovers(m2,null),m2);
  assert.equal(okMovers({...a,gainers:[{symbol:'<x>'}]}),null);});
 test('sector ETFs get one year of daily closes',()=>{assert.equal(dailySources.filter(s=>s.range==='1y').length,11);});
+import {fetchMovers,applyWatchlist} from '../worker/us-quotes.mjs';
+test('movers use live watchlist prices, not the screener previous close',async()=>{
+ const rows=Array.from({length:120},(_,i)=>row(i));rows.push(row(200,{symbol:'BRK/B',marketCap:'900000000000'}),row(201,{symbol:'OXY.WS',marketCap:'90000000000'}));
+ const calls=[];const fetch=async u=>{calls.push(u);if(u.includes('screener'))return new Response(JSON.stringify({data:{rows:[...rows,...Array.from({length:100},(_,i)=>row(300+i,{marketCap:'1000'}))]}}));
+  const syms=[...u.matchAll(/symbol=([^&]+?)%7cstocks/g)].map(m=>decodeURIComponent(m[1]).toUpperCase());
+  return new Response(JSON.stringify({data:syms.map((s,k)=>({symbol:s,lastSalePrice:'$'+(s==='BRK.B'?110:100),previousClosePrice:100,volume:s==='BRK.B'?'1,000,000':'1,000',lastTradeTimestampDateTime:'2026-12-16T10:45:14-05:00'}))}));};
+ const m=await fetchMovers(fetch,new Date('2026-12-16T15:50:00Z'),null);
+ assert.equal(m.count,101);assert.equal(m.gainers[0].symbol,'BRK/B');assert.equal(m.gainers[0].changePct,10);assert.equal(m.value[0].value,110e6);assert.equal(m.date,'2026-12-16');assert.equal(m.asOf,'2026-12-16T15:45:14.000Z');
+ assert.ok(!calls.some(u=>u.includes('oxy.ws')));assert.ok(calls.filter(u=>u.includes('watchlist')).every(u=>(u.match(/symbol=/g)||[]).length<=20));
+ assert.equal(applyWatchlist([{symbol:'AA'}],[{symbol:'AA',lastSalePrice:'$0'}]).length,0);});
