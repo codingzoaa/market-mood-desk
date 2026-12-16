@@ -6,7 +6,7 @@ export const usQuoteSources=[
  ['XLK','기술','sector'],['XLC','커뮤니케이션','sector'],['XLY','임의소비재','sector'],['XLF','금융','sector'],['XLV','헬스케어','sector'],['XLI','산업재','sector'],['XLE','에너지','sector'],['XLP','필수소비재','sector'],['XLU','유틸리티','sector'],['XLB','소재','sector'],['XLRE','부동산','sector'],
  ['^VIX','VIX','volatility']
 ].map(([symbol,name,group])=>({id:symbol,symbol,name,group,sourceUrl:'https://finance.yahoo.com/quote/'+encodeURIComponent(symbol)+'/'}));
-export const dailySources=[{id:'usdKrw',symbol:'KRW=X'},{id:'vix',symbol:'^VIX'}];
+export const dailySources=[{id:'usdKrw',symbol:'KRW=X'},{id:'vix',symbol:'^VIX'},{id:'ktbEtf',symbol:'114260.KS'}];// ktbEtf: KODEX 국고채3년, for the Pulse stock-vs-bond component
 const KEY='us-quotes:v1:last';
 const read=async env=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(KEY).first();return r?JSON.parse(r.payload):null;};
 const day=now=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(now);
@@ -20,7 +20,7 @@ export async function usQuotesSignature(secret,time,nonce,body){return [...new U
 /** Fetches quotes (5-minute chart meta) and, once per KST day, two years of daily closes. */
 export async function fetchUSQuotes(fetch=globalThis.fetch,now=new Date(),old=null){const retrievedAt=now.toISOString();
  const {ok,errors}=await batch(usQuoteSources,async s=>{const r=normalizeGlobalChart(await get(fetch,s.symbol,'?interval=5m&range=1d'),s,retrievedAt);return {id:s.id,value:r.value,change:r.change,changePct:r.changePct,previousClose:r.previousClose,asOf:r.asOf,quoteDate:r.quoteDate,marketState:r.marketState,currency:r.currency};});
- let daily=null;if(old?.daily?.date!==day(now)){const d=await batch(dailySources,async s=>({id:s.id,rows:normalizeDaily(await get(fetch,s.symbol,'?interval=1d&range=2y'),s)}));errors.push(...d.errors);if(d.ok.length)daily={date:day(now),series:Object.fromEntries(d.ok.map(x=>[x.id,x.rows]))};}
+ let daily=null;if(old?.daily?.date!==day(now)||dailySources.some(s=>!old.daily.series?.[s.id])){const d=await batch(dailySources,async s=>({id:s.id,rows:normalizeDaily(await get(fetch,s.symbol,'?interval=1d&range=2y'),s)}));errors.push(...d.errors);if(d.ok.length)daily={date:day(now),series:Object.fromEntries(d.ok.map(x=>[x.id,x.rows]))};}
  return {schemaVersion:1,retrievedAt,rows:ok,daily,errors};}
 const okRow=r=>{const s=usQuoteSources.find(x=>x.id===r?.id);if(!s||![r.value,r.change,r.changePct,r.previousClose].every(Number.isFinite)||r.value<=0||r.previousClose<=0||Math.abs(r.value-r.previousClose-r.change)>Math.max(.001,r.value*1e-8)||!Number.isFinite(Date.parse(r.asOf)))return null;
  return {id:s.id,symbol:s.symbol,name:s.name,group:s.group,sourceUrl:s.sourceUrl,value:r.value,change:r.change,changePct:r.changePct,previousClose:r.previousClose,asOf:new Date(Date.parse(r.asOf)).toISOString(),quoteDate:/^\d{4}-\d{2}-\d{2}$/.test(r.quoteDate||'')?r.quoteDate:null,marketState:['open','closed','unknown'].includes(r.marketState)?r.marketState:'unknown',currency:typeof r.currency==='string'?r.currency.slice(0,6):null};};
@@ -28,7 +28,7 @@ const okDaily=d=>{if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')||!d.series)retu
 /** Validates and merges a snapshot; keeps the last good quote of any symbol that failed this time. */
 export async function storeUSQuotes(env,data,now=new Date()){const retrieved=Date.parse(data?.retrievedAt);if(data?.schemaVersion!==1||!Number.isFinite(retrieved)||retrieved>+now+120000||+now-retrieved>30*60000||!Array.isArray(data.rows)||data.rows.length>usQuoteSources.length)throw Error('US_QUOTES_INPUT');
  const rows=data.rows.map(okRow);if(rows.some(r=>!r))throw Error('US_QUOTES_ROW');const old=await read(env);if(old&&Date.parse(old.retrievedAt)>=retrieved)return old;
- const merged=new Map((old?.rows||[]).map(r=>[r.id,{...r,stale:true}]));rows.forEach(r=>merged.set(r.id,r));const daily=okDaily(data.daily)||old?.daily||null;
+ const merged=new Map((old?.rows||[]).map(r=>[r.id,{...r,stale:true}]));rows.forEach(r=>merged.set(r.id,r));const nd=okDaily(data.daily),daily=nd?{date:nd.date,series:{...(old?.daily?.series||{}),...nd.series}}:old?.daily||null;
  const value={schemaVersion:1,provider:'Yahoo Finance',retrievedAt:new Date(retrieved).toISOString(),status:rows.length===usQuoteSources.length?'ready':rows.length?'partial':'failed',errors:(Array.isArray(data.errors)?data.errors:[]).slice(0,30).map(e=>({id:String(e?.id||'').slice(0,12),error:String(e?.error||'').replace(/[^A-Z0-9_]/g,'').slice(0,30)})),rows:usQuoteSources.map(s=>merged.get(s.id)).filter(Boolean),daily};
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(KEY,JSON.stringify(value)).run();return value;}
 export async function handleUSQuotes(request,env,now=new Date()){const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
