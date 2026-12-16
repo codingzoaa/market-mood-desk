@@ -12,7 +12,7 @@ export function parseIrPopup(text,id){const d=doc(text),fields=new Map([...d.que
 
 // US earnings (large caps) from Nasdaq's public earnings calendar, and FOMC decisions from the Federal Reserve calendar.
 const KO_US={NVDA:'엔비디아',AAPL:'애플',MSFT:'마이크로소프트',GOOGL:'알파벳',GOOG:'알파벳',AMZN:'아마존',META:'메타',TSLA:'테슬라',AVGO:'브로드컴',ORCL:'오라클',MU:'마이크론',AMD:'AMD',INTC:'인텔',NFLX:'넷플릭스',COST:'코스트코',WMT:'월마트',ADBE:'어도비',CRM:'세일즈포스',NKE:'나이키',FDX:'페덱스',JPM:'JP모건',GS:'골드만삭스',MS:'모건스탠리',BAC:'뱅크오브아메리카',QCOM:'퀄컴',PLTR:'팔란티어',LLY:'일라이릴리',ACN:'액센츄어',GIS:'제너럴밀스',KMX:'카맥스',CCL:'카니발',PAYX:'페이첵스',LEN:'레나',TSM:'TSMC'};
-export function parseNasdaqEarnings(body,date,{minCap=10e9,max=25}={}){
+export function parseNasdaqEarnings(body,date,{minCap=30e9,max=12}={}){
  const rows=body?.data?.rows;if(!Array.isArray(rows))throw Error('EARNINGS_SHAPE');
  const [y,m,d]=date.split('-').map(Number);
  return rows.map(r=>({...r,cap:Number(String(r.marketCap||'').replace(/[^0-9.]/g,''))})).filter(r=>/^[A-Z.]{1,6}$/.test(r.symbol||'')&&r.cap>=minCap).sort((a,b)=>b.cap-a.cap).slice(0,max).map(r=>{
