@@ -1,4 +1,5 @@
 import {normalizeGlobalChart} from '../shared/market-indicator-quotes.mjs';
+import {koProfile} from '../shared/us-profile.mjs';
 // Extra Yahoo quotes for the Pulse US view: kept apart from the verified 16-row
 // market-indicators feed so existing dashboards and its completeness rules stay unchanged.
 export const usQuoteSources=[
@@ -8,7 +9,7 @@ export const usQuoteSources=[
  ['^RUT','러셀 2000','global'],['^GDAXI','독일 DAX','global'],['^FTSE','영국 FTSE 100','global'],['^STOXX50E','유로 스톡스 50','global'],
  ['DX-Y.NYB','달러인덱스','global'],['JPY=X','달러/엔','global'],['NG=F','천연가스','global'],['SI=F','은','global'],['HG=F','구리','global'],['ETH-USD','이더리움','global']
 ].map(([symbol,name,group])=>({id:symbol,symbol,name,group,sourceUrl:'https://finance.yahoo.com/quote/'+encodeURIComponent(symbol)+'/'}));
-export const dailySources=[{id:'usdKrw',symbol:'KRW=X'},{id:'vix',symbol:'^VIX'},{id:'ktbEtf',symbol:'114260.KS'}];// ktbEtf: KODEX 국고채3년, for the Pulse stock-vs-bond component
+export const dailySources=[{id:'usdKrw',symbol:'KRW=X'},{id:'vix',symbol:'^VIX'},{id:'ktbEtf',symbol:'114260.KS'},...['XLK','XLC','XLY','XLF','XLV','XLI','XLE','XLP','XLU','XLB','XLRE'].map(x=>({id:x,symbol:x,range:'1y'}))];// sector ETFs: one year, enough for the 200-day average// ktbEtf: KODEX 국고채3년, for the Pulse stock-vs-bond component
 const KEY='us-quotes:v1:last';
 const read=async env=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(KEY).first();return r?JSON.parse(r.payload):null;};
 const day=now=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(now);
@@ -20,22 +21,41 @@ const get1=(fetch,host,symbol,q)=>fetch('https://'+host+'/v8/finance/chart/'+enc
 // query2 serves the same chart API; it is tried once when query1 refuses or rate-limits.
 const get=(fetch,symbol,q)=>get1(fetch,'query1.finance.yahoo.com',symbol,q).catch(e=>/^(RATE_LIMIT|HTTP_\d+)$/.test(e?.message||'')?get1(fetch,'query2.finance.yahoo.com',symbol,q):Promise.reject(e));
 /** VIX chart meta sometimes reports the new session base as the previous close (change 0); the daily close series is the reference then. */
+/** Nasdaq screener (caps of $10B+): top 10 by % change and by dollar value among caps of at least minCap. */
+export const MOVERS_URL='https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=5000&download=true&marketcap=mega%7Clarge';
+const num=v=>{const n=Number(String(v??'').replace(/[$,%\s]/g,''));return Number.isFinite(n)?n:NaN;};
+const SUFFIX=/,?\s+(Inc\.?|Corporation|Corp\.?|Company|Co\.?|Ltd\.?|plc|N\.V\.|S\.A\.|Holdings?|Group|Incorporated|Limited|AG|SE)$/i;
+export const shortName=n=>String(n||'').replace(/\s+(Common Stock|Ordinary Shares|American Depositary Shares|Class [A-C]( Common Stock| Ordinary Shares| Capital Stock)?|Capital Stock|Common Shares|Sponsored ADR).*$/i,'').replace(SUFFIX,'').replace(SUFFIX,'').replace(/\s*\(The\)$/i,'').trim().slice(0,40);
+export function parseMovers(body,{minCap=30e9,max=10}={}){const rows=body?.data?.rows||body?.data?.table?.rows;if(!Array.isArray(rows)||rows.length<200)throw Error('MOVERS_SHAPE');
+ const L=rows.map(r=>({symbol:String(r.symbol||'').trim().toUpperCase(),name:shortName(r.name),price:num(r.lastsale),pct:num(r.pctchange),volume:num(r.volume),cap:num(r.marketCap),p:koProfile({sector:r.sector,industry:r.industry})})).filter(r=>/^[A-Z][A-Z.\/-]{0,7}$/.test(r.symbol)&&r.cap>=minCap&&r.price>0&&r.volume>0&&Number.isFinite(r.pct)).map(r=>({symbol:r.symbol,name:r.name,price:r.price,changePct:Math.round(r.pct*1000)/1000,value:Math.round(r.price*r.volume),cap:r.cap,ko:r.p?.ko||null}));
+ if(L.length<50)throw Error('MOVERS_SHORT');const top=k=>[...L].sort((a,b)=>b[k]-a[k]).slice(0,max);return {count:L.length,gainers:top('changePct'),value:top('value')};}
+const etParts=now=>{const f=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));return {date:f.year+'-'+f.month+'-'+f.day,wd:f.weekday,t:+f.hour*60+ +f.minute};};
+/** Fetches once per run while the US session (ET 09:25~17:00 on weekdays) is on, or when nothing is stored yet. */
+export async function fetchMovers(fetch,now=new Date(),old=null){const e=etParts(now);if(old?.movers&&(['Sat','Sun'].includes(e.wd)||e.t<565||e.t>1020))return null;
+ const r=await fetch(MOVERS_URL,{headers:{'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) MarketNote quotes','Accept':'application/json'},redirect:'error',signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error('HTTP_'+r.status);
+ return {date:e.date,asOf:now.toISOString(),...parseMovers(await r.json())};}
 export function fixPrevFromDaily(rows,series){const v=series?.vix;if(!Array.isArray(v))return rows;return rows.map(r=>{if(r.id!=='^VIX'||!r.quoteDate||Math.abs(r.change)>1e-9)return r;const p=v.filter(d=>d.date<r.quoteDate).at(-1);if(!p||!(p.close>0)||p.close===r.previousClose)return r;const change=Math.round((r.value-p.close)*1e4)/1e4;return {...r,previousClose:p.close,change,changePct:change/p.close*100};});}
 const encoder=new TextEncoder(),hkey=x=>crypto.subtle.importKey('raw',encoder.encode(x),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']),hbytes=(t,n,b)=>encoder.encode('market-note/us-quotes/v1|'+t+'|'+n+'|'+b);
 export async function usQuotesSignature(secret,time,nonce,body){return [...new Uint8Array(await crypto.subtle.sign('HMAC',await hkey(secret),hbytes(time,nonce,body)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 /** Fetches quotes (5-minute chart meta) and, once per KST day, two years of daily closes. */
 export async function fetchUSQuotes(fetch=globalThis.fetch,now=new Date(),old=null){const retrievedAt=now.toISOString();
  const {ok,errors}=await batch(usQuoteSources,async s=>{const r=normalizeGlobalChart(await get(fetch,s.symbol,'?interval=5m&range=1d'),s,retrievedAt);return {id:s.id,value:r.value,change:r.change,changePct:r.changePct,previousClose:r.previousClose,asOf:r.asOf,quoteDate:r.quoteDate,marketState:r.marketState,currency:r.currency};});
- let daily=null;if(old?.daily?.date!==day(now)||dailySources.some(s=>!old.daily.series?.[s.id])){const d=await batch(dailySources,async s=>({id:s.id,rows:normalizeDaily(await get(fetch,s.symbol,'?interval=1d&range=2y'),s)}));errors.push(...d.errors);if(d.ok.length)daily={date:day(now),series:Object.fromEntries(d.ok.map(x=>[x.id,x.rows]))};}
- return {schemaVersion:1,retrievedAt,rows:fixPrevFromDaily(ok,{...(old?.daily?.series||{}),...(daily?.series||{})}),daily,errors};}
+ let daily=null;if(old?.daily?.date!==day(now)||dailySources.some(s=>!old.daily.series?.[s.id])){const d=await batch(dailySources,async s=>({id:s.id,rows:normalizeDaily(await get(fetch,s.symbol,'?interval=1d&range='+(s.range||'2y')),s)}));errors.push(...d.errors);if(d.ok.length)daily={date:day(now),series:Object.fromEntries(d.ok.map(x=>[x.id,x.rows]))};}
+ let movers=null;try{movers=await fetchMovers(fetch,now,old);}catch(e){errors.push({id:'MOVERS',error:/^(HTTP_\d+|MOVERS_[A-Z]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE'});}
+ return {schemaVersion:1,retrievedAt,rows:fixPrevFromDaily(ok,{...(old?.daily?.series||{}),...(daily?.series||{})}),daily,movers,errors};}
 const okRow=r=>{const s=usQuoteSources.find(x=>x.id===r?.id);if(!s||![r.value,r.change,r.changePct,r.previousClose].every(Number.isFinite)||r.value<=0||r.previousClose<=0||Math.abs(r.value-r.previousClose-r.change)>Math.max(.001,r.value*1e-8)||!Number.isFinite(Date.parse(r.asOf)))return null;
  return {id:s.id,symbol:s.symbol,name:s.name,group:s.group,sourceUrl:s.sourceUrl,value:r.value,change:r.change,changePct:r.changePct,previousClose:r.previousClose,asOf:new Date(Date.parse(r.asOf)).toISOString(),quoteDate:/^\d{4}-\d{2}-\d{2}$/.test(r.quoteDate||'')?r.quoteDate:null,marketState:['open','closed','unknown'].includes(r.marketState)?r.marketState:'unknown',currency:typeof r.currency==='string'?r.currency.slice(0,6):null};};
+const okMover=m=>m&&/^[A-Z][A-Z.\/-]{0,7}$/.test(m.symbol||'')&&[m.price,m.changePct,m.value,m.cap].every(Number.isFinite)?{symbol:m.symbol,name:String(m.name||'').slice(0,40),price:m.price,changePct:m.changePct,value:m.value,cap:m.cap,ko:typeof m.ko==='string'?m.ko.slice(0,40):null}:null;
+export const okMovers=m=>{if(!m||!/^\d{4}-\d{2}-\d{2}$/.test(m.date||'')||!Number.isFinite(Date.parse(m.asOf))||!Array.isArray(m.gainers)||!Array.isArray(m.value))return null;const g=m.gainers.slice(0,10).map(okMover),v=m.value.slice(0,10).map(okMover);if(g.some(x=>!x)||v.some(x=>!x)||!g.length)return null;return {date:m.date,asOf:new Date(Date.parse(m.asOf)).toISOString(),count:Number.isFinite(m.count)?m.count:null,gainers:g,value:v};};
+/** Keeps the previous US session's final lists, for rank changes. */
+export function mergeMovers(old,nm){if(!nm)return old||null;const prev=old&&old.date!==nm.date?{date:old.date,gainers:old.gainers.map(x=>x.symbol),value:old.value.map(x=>x.symbol)}:old?.prev||null;return {...nm,prev};}
 const okDaily=d=>{if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')||!d.series)return null;const series={};for(const s of dailySources){const rows=d.series[s.id];if(!Array.isArray(rows))continue;const v=rows.filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r?.date||'')&&Number.isFinite(r.close)&&r.close>0).map(r=>({date:r.date,close:r.close}));if(v.length>=120&&v.length<=800)series[s.id]=v;}return Object.keys(series).length?{date:d.date,series}:null;};
 /** Validates and merges a snapshot; keeps the last good quote of any symbol that failed this time. */
 export async function storeUSQuotes(env,data,now=new Date()){const retrieved=Date.parse(data?.retrievedAt);if(data?.schemaVersion!==1||!Number.isFinite(retrieved)||retrieved>+now+120000||+now-retrieved>30*60000||!Array.isArray(data.rows)||data.rows.length>usQuoteSources.length)throw Error('US_QUOTES_INPUT');
  const rows=data.rows.map(okRow);if(rows.some(r=>!r))throw Error('US_QUOTES_ROW');const old=await read(env);if(old&&Date.parse(old.retrievedAt)>=retrieved)return old;
  const merged=new Map((old?.rows||[]).map(r=>[r.id,{...r,stale:true}]));rows.forEach(r=>merged.set(r.id,r));const nd=okDaily(data.daily),daily=nd?{date:nd.date,series:{...(old?.daily?.series||{}),...nd.series}}:old?.daily||null;
- const value={schemaVersion:1,provider:'Yahoo Finance',retrievedAt:new Date(retrieved).toISOString(),status:rows.length===usQuoteSources.length?'ready':rows.length?'partial':'failed',errors:(Array.isArray(data.errors)?data.errors:[]).slice(0,30).map(e=>({id:String(e?.id||'').slice(0,12),error:String(e?.error||'').replace(/[^A-Z0-9_]/g,'').slice(0,30)})),rows:usQuoteSources.map(s=>merged.get(s.id)).filter(Boolean),daily};
+ const movers=mergeMovers(old?.movers,okMovers(data.movers));
+ const value={schemaVersion:1,provider:'Yahoo Finance',retrievedAt:new Date(retrieved).toISOString(),status:rows.length===usQuoteSources.length?'ready':rows.length?'partial':'failed',errors:(Array.isArray(data.errors)?data.errors:[]).slice(0,30).map(e=>({id:String(e?.id||'').slice(0,12),error:String(e?.error||'').replace(/[^A-Z0-9_]/g,'').slice(0,30)})),rows:usQuoteSources.map(s=>merged.get(s.id)).filter(Boolean),daily,movers};
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(KEY,JSON.stringify(value)).run();return value;}
 export async function handleUSQuotes(request,env,now=new Date()){const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
  if(request.method!=='POST'||request.headers.has('Origin'))return reply({error:'METHOD_NOT_ALLOWED'},403);
