@@ -11,3 +11,12 @@ test('stock statistics report 52-week highs, drawdown, relative strength and bre
  recs.push(mk('999999','KOSPI',i=>i<200?200:100));const idx=days.map((d,i)=>({date:d,close:1000+i}));
  const s=stockStats(recs,{date:'2026-09-17',indices:idx,kosdaqIndices:[],names:{'000001':'에이'}});const up=s.stocks.find(x=>x.s==='000001'),dn=s.stocks.find(x=>x.s==='999999');
  assert.equal(up.nh,1);assert.equal(up.n,'에이');assert.equal(dn.dd,-50);assert.equal(dn.mdd,-50);assert.equal(dn.p.length,20);assert.equal(s.index.KOSPI.c,1259);assert.equal(dn.nh,0);assert.ok(up.rs20>0);const last=s.series.KOSPI.at(-1);assert.equal(last.newHigh,200);assert.equal(last.n52,201);assert.ok(last.above20Pct>99);});
+
+import {breadthCloseFeed as feedForRun} from '../worker/breadth-close.mjs';
+import {SQLiteD1 as D1ForRun} from './helpers/sqlite-d1.mjs';
+test('the public feed keeps serving the last complete day while today\'s run rewrites rows',async()=>{
+ const db=new D1ForRun();db.sqlite.exec('CREATE TABLE state(id TEXT PRIMARY KEY,payload TEXT)');const put=(id,v)=>db.sqlite.prepare('INSERT INTO state(id,payload) VALUES(?,?)').run(id,JSON.stringify(v));
+ put('breadth-close:last',{date:'2026-12-15',method:'M',symbols:['000001','000002'],markets:{'000001':'KOSPI','000002':'KOSPI'},indices:[]});
+ put('breadth-prices:000001',{symbol:'000001',market:'KOSPI',collectedFor:'2026-12-16',bars:[{date:'20261215',close:10},{date:'20261216',close:11}]});
+ put('breadth-prices:000002',{symbol:'000002',market:'KOSPI',collectedFor:'2026-12-15',bars:[{date:'20261214',close:9},{date:'20261215',close:10}]});
+ const {record}=await feedForRun({DB:db});assert.equal(record.stocks.length,2);assert.equal(record.stocks[0].bars.at(-1).date,'20261215');assert.equal(record.stocks[0].collectedFor,'2026-12-15');});
