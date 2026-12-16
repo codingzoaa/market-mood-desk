@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {leaderSession,readSessionLeaders,archiveSessionLeader} from '../worker/session-leaders.mjs';
+import {leaderSession,readSessionLeaders,archiveSessionLeader,withKrxClose} from '../worker/session-leaders.mjs';
 test('session boundaries use Korean time and retain closing observations until the after session',()=>{
  for(const [time,expected] of [['07:59',null],['08:00','pre'],['08:59','pre'],['09:00','regular'],['14:59','regular'],['15:00','regular'],['15:30','regular'],['15:55','regular'],['15:59','regular'],['16:00','after'],['20:00','after'],['20:01',null]])assert.equal(leaderSession(new Date('2026-12-07T'+time+':00+09:00')),expected,time);
  assert.equal(leaderSession(new Date('2026-12-25T15:30:00+09:00')),null);
@@ -18,3 +18,10 @@ test('hourly archive keeps the first actual observation and does not fabricate m
  assert.equal(records.size,2);assert.equal(records.get('session-leaders-hour:2026-12-07:regular:09').asOf,payload.asOf);assert.equal(records.get('session-leaders-hour:2026-12-07:regular:09').stocks[0].symbol,'000001');assert.ok(records.has('session-leaders-hour:2026-12-07:regular:10'));assert.ok(!records.has('session-leaders-hour:2026-12-07:regular:08'));
  await assert.rejects(()=>archiveSessionLeader(env,{...payload,date:'2026-12-06'}),/SESSION_ARCHIVE_INVALID/);
 });
+
+test('after-market change uses only a KRX snapshot taken after today\'s close',()=>{
+ const pay=()=>({stocks:[{symbol:'000660',price:1188000,changePct:2.9},{symbol:'005930',price:70000,changePct:1}]});
+ const snap={date:'2026-12-16',asOf:'2026-12-16T07:10:24Z',stocks:[{symbol:'000660',price:1174000}]};
+ const p=withKrxClose(pay(),snap,'2026-12-16');assert.equal(p.stocks[0].krxClose,1174000);assert.equal(p.stocks[0].afterChangePct,1.19);assert.equal(p.stocks[1].afterChangePct,undefined);
+ assert.equal(withKrxClose(pay(),{...snap,asOf:'2026-12-16T05:00:00Z'},'2026-12-16').stocks[0].afterChangePct,undefined,'an intraday snapshot is not a close');
+ assert.equal(withKrxClose(pay(),{...snap,date:'2026-12-15'},'2026-12-16').stocks[0].afterChangePct,undefined);});
