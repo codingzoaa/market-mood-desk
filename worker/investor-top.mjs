@@ -21,7 +21,8 @@ export function sumRows(rows,days=DAYS){
  return out;
 }
 /** Top 5 net buyers per investor, compared with the previous day's list. */
-export function rankTop(stocks,prev){
+export const isFund=name=>/^(?:KODEX|TIGER|ACE|RISE|KBSTAR|PLUS|SOL|HANARO|ARIRANG|KOSEF|KIWOOM|TIMEFOLIO|1Q|KoAct|KOACT|WON|BNK|FOCUS|TREX|HK|ITF|마이다스|에셋플러스|파워|히어로즈|UNICORN|TRUSTON)(?=\s|[0-9가-힣A-Z])/i.test(String(name||''))||/(ETF|ETN|리츠|스팩|SPAC)/i.test(String(name||''));
+export function rankTop(stocks,prev){stocks=stocks.filter(s=>!isFund(s.name));
  const groups={};
  for(const k of Object.keys(INVESTORS)){
   const ptop=prev?.groups?.[k]?.top||[],before=ptop.map(x=>x.symbol);
@@ -39,7 +40,7 @@ async function universe(token,fetcher,pause){
   let idx=0,continuation;const seen=new Set();
   for(let page=0;page<6&&seen.size<limit;page++){
    await pause(1100);const r=await tr(token,'t1444',{upcode,idx},continuation,fetcher);const rows=r.data.t1444OutBlock1;if(!Array.isArray(rows))throw Error('INVESTOR_TOP_UNIVERSE');
-   for(const row of rows){if(/^\d{6}$/.test(row.shcode)&&!seen.has(row.shcode)&&seen.size<limit){seen.add(row.shcode);out.push({symbol:row.shcode,name:String(row.hname||'').trim().slice(0,40),market});}}
+   for(const row of rows){if(/^\d{6}$/.test(row.shcode)&&!seen.has(row.shcode)&&seen.size<limit&&!isFund(row.hname)){seen.add(row.shcode);out.push({symbol:row.shcode,name:String(row.hname||'').trim().slice(0,40),market});}}
    const next=Number(r.data.t1444OutBlock?.idx);if(!rows.length||!next||next===idx)break;idx=next;continuation=r.continuation;
   }
  }
@@ -49,12 +50,13 @@ async function universe(token,fetcher,pause){
 export async function collectInvestorTop(env,{now=new Date(),pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
  if(!investorTopWindow(now)||!env.LS_APP_KEY||!env.LS_APP_SECRET||!env.DB)return;
  const date=kst(now).date,id='investor-top:'+date,runId='investor-top-run2:'+date;
- if(await get(env,id))return; // finished for today: no more LS calls
+ const done=await get(env,id);if(done&&done.version===2)return; // finished for today: no more LS calls
  let run=await get(env,runId)||{date,startedAt:now.toISOString(),list:null,done:{},sample:null,errors:0};
  if(run.errors>=40)return;
- let session;run.tickAt=new Date().toISOString();run.phase='session';await put(env,runId,run);
+ const complete=!!run.list&&run.list.every(s=>run.done[s.symbol]!==undefined);
+ let session;if(!complete){run.tickAt=new Date().toISOString();run.phase='session';await put(env,runId,run);}
  try{
-  session=await createCoordinatedSession(env,{attempts:30});run.phase='collect';const token=await accessToken(env,session.fetch);
+  if(!complete){session=await createCoordinatedSession(env,{attempts:30});run.phase='collect';const token=await accessToken(env,session.fetch);
   if(!run.list){run.list=await universe(token,session.fetch,pause);await put(env,runId,run);}
   const from=new Date(Date.parse(date+'T00:00:00Z')-40*86400000).toISOString().slice(0,10).replaceAll('-',''),to=date.replaceAll('-','');
   let n=0;
@@ -68,12 +70,12 @@ export async function collectInvestorTop(env,{now=new Date(),pause=ms=>new Promi
   }
   const remaining=run.list.filter(s=>run.done[s.symbol]===undefined).length;
   run.checkedAt=new Date().toISOString();run.remaining=remaining;await put(env,runId,run);
-  if(remaining)return;
+  if(remaining)return;}
   const stocks=run.list.map(s=>({...s,...(run.done[s.symbol]||{})})).filter(s=>s.days);
   if(stocks.length<run.list.length*0.8)throw Error('INVESTOR_TOP_INCOMPLETE');
   const prevRow=await env.DB.prepare('SELECT payload FROM state WHERE id >= ? AND id < ? ORDER BY id DESC LIMIT 1').bind('investor-top:','investor-top:'+date).first();
   const prev=prevRow?JSON.parse(prevRow.payload):null;
-  await put(env,id,{date,asOf:new Date().toISOString(),scope:'KRX+NXT',unit:'억원',days:DAYS,universe:'코스피 시가총액 상위 150 + 코스닥 상위 100',source:'LS증권 t1702 외인기관종목별동향 · t1444 시가총액상위',previousDate:prev?.date||null,groups:rankTop(stocks,prev),covered:stocks.length});
+  await put(env,id,{version:2,date,asOf:new Date().toISOString(),scope:'KRX+NXT',unit:'억원',days:DAYS,universe:'코스피 시가총액 상위 150 + 코스닥 상위 100',source:'LS증권 t1702 외인기관종목별동향 · t1444 시가총액상위',previousDate:prev?.date||null,groups:rankTop(stocks,prev),covered:stocks.length});
  }catch(e){run.errors++;run.lastError=String(e?.code||e?.message||'FAILED').replace(/[^A-Z0-9_]/gi,'').slice(0,60);await put(env,runId,run).catch(()=>{});}
  finally{if(session)await session.close();}
 }
