@@ -6,7 +6,7 @@ const days=n=>Array.from({length:n},(_,i)=>'202611'+String(i+1).padStart(2,'0'))
 const ecosBody=(base)=>({StatisticSearch:{list_total_count:20,row:days(20).map((t,i)=>({TIME:t,DATA_VALUE:String(base+i/100)}))}});
 const kofiaBody=(op)=>({response:{header:{resultCode:'00'},body:{totalCount:20,items:{item:days(20).map((t,i)=>op.includes('Credit')?{basDt:t,crdTrFingWhl:String(18e12+i*1e10),crdTrFingScrs:'10000000000000',crdTrFingKosdaq:'8000000000000'}:{basDt:t,invrDpsgAmt:'55000000000000'})}}}});
 const capBody={response:{header:{resultCode:'00'},body:{totalCount:21,items:{item:[...days(20).map(t=>({basDt:t,idxNm:'코스피',lstgMrktTotAmt:'4730184455000000'})),{basDt:'20261101',idxNm:'코스피 200',lstgMrktTotAmt:'1'}]}}}};
-function fakeFetch(seen){return async url=>{seen.push(url);const u=new URL(url);if(u.host==='ecos.bok.or.kr')return Response.json(ecosBody(u.pathname.endsWith('010200000')?2.5:2.9));if(u.pathname.endsWith('getStockMarketIndex'))return Response.json(capBody);return Response.json(kofiaBody(u.pathname));};}
+function fakeFetch(seen){return async url=>{seen.push(url);const u=new URL(url);if(u.host==='ecos.bok.or.kr')return Response.json(ecosBody(u.pathname.endsWith('010200000')?2.5:2.9));if(/getStockMarketIndex/.test(u.pathname))return Response.json(capBody);return Response.json(kofiaBody(u.pathname));};}
 test('normalizes ECOS and KOFIA rows; KOFIA values are stored in 억원',()=>{
  assert.deepEqual(normalizeEcos(ecosBody(2.5)).slice(0,2),[['2026-11-01',2.5],['2026-11-02',2.51]]);
  assert.throws(()=>normalizeEcos({RESULT:{CODE:'INFO-200',MESSAGE:'x'}}),/ECOS_INFO_200/);
