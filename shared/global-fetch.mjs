@@ -7,12 +7,12 @@ export async function collectGlobalQuotes(fetch = globalThis.fetch) {
     const results = await Promise.allSettled(
       globalQuoteSources.slice(offset, offset + 3).map(async (source) => {
         if (rateLimited) throw Error('RATE_LIMIT');
-        const r = await fetch(
-          'https://query1.finance.yahoo.com/v8/finance/chart/' +
-            encodeURIComponent(source.symbol) +
-            '?interval=5m&range=1d',
-          { redirect: 'error', signal: AbortSignal.timeout(18000) },
-        );
+        const url = (host) =>
+          'https://' + host + '/v8/finance/chart/' + encodeURIComponent(source.symbol) + '?interval=5m&range=1d';
+        let r = await fetch(url('query1.finance.yahoo.com'), { redirect: 'error', signal: AbortSignal.timeout(18000) }).catch(() => null);
+        // query2 serves the same chart API; try it once when query1 fails or rate-limits.
+        if (!r || !r.ok)
+          r = await fetch(url('query2.finance.yahoo.com'), { redirect: 'error', signal: AbortSignal.timeout(18000) });
         if (r.status === 429) {
           rateLimited = true;
           throw Error('RATE_LIMIT');

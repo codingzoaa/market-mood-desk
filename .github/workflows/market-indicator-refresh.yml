@@ -9,12 +9,14 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: global-market-indicator-refresh
+  group: global-market-indicator-refresh-${{ github.event_name == 'push' && 'push' || 'loop' }}
   cancel-in-progress: false
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    # GitHub runs the 15-minute schedule only a few times a day, so one run keeps
+    # collecting every 15 minutes for about five and a half hours. Public repo: no cost.
+    timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,12 +25,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Fetch public market quotes and persist signed snapshot without sending notifications
+      - name: Fetch global quotes and Pulse US quotes every 15 minutes (signed snapshots, no notifications)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-        run: node scripts/refresh-market-indicators.mjs
-      - name: Fetch Pulse US quotes (big tech, sector ETFs, VIX, daily FX) and persist signed snapshot
-        if: always()
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-        run: node scripts/refresh-us-quotes.mjs
+          ROUNDS: ${{ github.event_name == 'push' && '1' || '22' }}
+        run: |
+          for i in $(seq 1 "$ROUNDS"); do
+            start=$(date +%s)
+            node scripts/refresh-market-indicators.mjs || echo "round $i: market indicators failed"
+            node scripts/refresh-us-quotes.mjs || echo "round $i: us quotes failed"
+            [ "$i" -lt "$ROUNDS" ] || break
+            left=$((900 - ($(date +%s) - start))); [ "$left" -gt 0 ] && sleep "$left"
+          done
