@@ -51,19 +51,21 @@ export async function breadthCloseFeed(env){
  if(records.length!==kospi.size)return {progress,record:null};return {progress,record:{date:last.date,status:'COMPLETE',method:last.method,mode:last.mode,unit:'KRW',source:'LS증권 KRX · t8436 시장 전체 · t8410 무수정 일봉 / t8407 마감 시세 · t8429 코스피',observedAt:last.completedAt,expected:kospi.size,indexVerification:last.indexVerification,indices:(last.indices||[]).slice(-90),stocks:records}};
 }
 
+// 20-day-high drawdown, rebound from the 52-week low, worst peak-to-trough fall in 52 weeks, and a 60-day path (every 3rd close).
+export function closeShape(c){const w=c.slice(-250),last=c.at(-1),h20=Math.max(...c.slice(-20)),lo=Math.min(...w);let pk=0,mdd=0;for(const v of w){pk=Math.max(pk,v);mdd=Math.min(mdd,v/pk-1)}const t=c.slice(-60);return{dd20:r2((last/h20-1)*100),reb:r2((last/lo-1)*100),mdd:r2(mdd*100),p:t.filter((_,i)=>(t.length-1-i)%3===0)}}
 const ret=(c,n)=>c.length>n&&c[c.length-1-n]>0?(c.at(-1)/c[c.length-1-n]-1)*100:null,r2=v=>v==null?null:Math.round(v*100)/100;
 /** Pure: per-stock 52-week/RS statistics and daily market-wide breadth series from raw daily bars. */
 export function stockStats(records,{date,indices=[],kosdaqIndices=[],names={}}={}){
  const ix={KOSPI:indices.map(x=>x.close),KOSDAQ:kosdaqIndices.map(x=>x.close)},stocks=[],agg={KOSPI:{},KOSDAQ:{}};
  for(const x of records){const b=(x.bars||[]).filter(q=>q&&q.close>0);if(b.length<21)continue;const c=b.map(q=>q.close),m=x.market==='KOSDAQ'?'KOSDAQ':'KOSPI',A=agg[m],I=ix[m];
-  const w=c.slice(-250),hi=Math.max(...w),lo=Math.min(...w),last=c.at(-1),ma20=c.slice(-20).reduce((a,v)=>a+v,0)/20,full=c.length>=250;
+  const w=c.slice(-250),hi=Math.max(...w),lo=Math.min(...w),last=c.at(-1),ma20=c.slice(-20).reduce((a,v)=>a+v,0)/20,full=c.length>=250,shape=closeShape(c);
   const rs=n=>{const a=ret(c,n),k=ret(I,n);return a==null||k==null?null:r2(a-k)};
-  stocks.push({s:x.symbol,n:names[x.symbol]||null,m:m==='KOSDAQ'?'Q':'K',c:last,r1:r2(ret(c,1)),r5:r2(ret(c,5)),r20:r2(ret(c,20)),r60:r2(ret(c,60)),r120:r2(ret(c,120)),rs5:rs(5),rs20:rs(20),rs60:rs(60),hi:hi,lo:lo,dd:r2((last/hi-1)*100),nh:full&&last>=hi?1:0,nl:full&&last<=lo?1:0,a20:last>ma20?1:0,days:c.length});
+  stocks.push({s:x.symbol,n:names[x.symbol]||null,m:m==='KOSDAQ'?'Q':'K',c:last,r1:r2(ret(c,1)),r5:r2(ret(c,5)),r20:r2(ret(c,20)),r60:r2(ret(c,60)),r120:r2(ret(c,120)),rs5:rs(5),rs20:rs(20),rs60:rs(60),hi:hi,lo:lo,dd:r2((last/hi-1)*100),...shape,nh:full&&last>=hi?1:0,nl:full&&last<=lo?1:0,a20:last>ma20?1:0,days:c.length});
   for(let i=1;i<b.length;i++){const d=b[i].date,o=A[d]??={n:0,up:0,dn:0,uv:0,dv:0,tv:0,a20:0,n20:0,nh:0,nl:0,n52:0};if(!(b[i].volume>0))continue;o.n++;const ch=b[i].close-b[i-1].close;if(ch>0){o.up++;o.uv+=b[i].volume}else if(ch<0){o.dn++;o.dv+=b[i].volume}o.tv+=b[i].volume;
    if(i>=19){let t=0;for(let j=i-19;j<=i;j++)t+=b[j].close;o.n20++;if(b[i].close>t/20)o.a20++}
    if(i>=249){let h=0,l=Infinity;for(let j=i-249;j<=i;j++){h=Math.max(h,b[j].close);l=Math.min(l,b[j].close)}o.n52++;if(b[i].close>=h)o.nh++;if(b[i].close<=l)o.nl++}}}
  const series={};for(const m of ['KOSPI','KOSDAQ']){const A=agg[m];series[m]=Object.keys(A).sort().filter(d=>A[d].n>=200).map(d=>{const o=A[d];return{date:d,n:o.n,up:o.up,dn:o.dn,advVolPct:o.tv?r2((o.uv-o.dv)/o.tv*100):null,above20Pct:o.n20>=200?r2(o.a20/o.n20*100):null,newHigh:o.n52>=200?o.nh:null,newLow:o.n52>=200?o.nl:null,n52:o.n52}})}
- const idxRet=I=>({r5:r2(ret(I,5)),r20:r2(ret(I,20)),r60:r2(ret(I,60))});
+ const idxRet=I=>I.length>=21?{r5:r2(ret(I,5)),r20:r2(ret(I,20)),r60:r2(ret(I,60)),c:I.at(-1),dd:r2((I.at(-1)/Math.max(...I.slice(-250))-1)*100),...closeShape(I)}:null;
  return {date,method:'LS_KRX_DAILY_RAW_CLOSE_STATS_V1',unadjusted:true,count:stocks.length,index:{KOSPI:idxRet(ix.KOSPI),KOSDAQ:idxRet(ix.KOSDAQ)},series,stocks};
 }
 async function buildStockStats(env,p){const records=[];for(let i=0;i<p.symbols.length;i+=100){const part=p.symbols.slice(i,i+100),rows=await env.DB.prepare('SELECT payload FROM state WHERE id IN ('+part.map(()=>'?').join(',')+')').bind(...part.map(s_=>pref(p.markets?.[s_]||'KOSPI')+s_)).all();for(const r of rows.results){try{const x=JSON.parse(r.payload);if(x.collectedFor===p.date)records.push(x)}catch{}}}

@@ -10,4 +10,4 @@ test('stock statistics report 52-week highs, drawdown, relative strength and bre
  const mk=(sym,market,f)=>({symbol:sym,market,bars:days.map((d,i)=>({date:d,close:f(i),volume:100}))}),recs=[];for(let k=0;k<200;k++)recs.push(mk(String(k).padStart(6,'0'),'KOSPI',i=>100+i));
  recs.push(mk('999999','KOSPI',i=>i<200?200:100));const idx=days.map((d,i)=>({date:d,close:1000+i}));
  const s=stockStats(recs,{date:'2026-09-17',indices:idx,kosdaqIndices:[],names:{'000001':'에이'}});const up=s.stocks.find(x=>x.s==='000001'),dn=s.stocks.find(x=>x.s==='999999');
- assert.equal(up.nh,1);assert.equal(up.n,'에이');assert.equal(dn.dd,-50);assert.equal(dn.nh,0);assert.ok(up.rs20>0);const last=s.series.KOSPI.at(-1);assert.equal(last.newHigh,200);assert.equal(last.n52,201);assert.ok(last.above20Pct>99);});
+ assert.equal(up.nh,1);assert.equal(up.n,'에이');assert.equal(dn.dd,-50);assert.equal(dn.mdd,-50);assert.equal(dn.p.length,20);assert.equal(s.index.KOSPI.c,1259);assert.equal(dn.nh,0);assert.ok(up.rs20>0);const last=s.series.KOSPI.at(-1);assert.equal(last.newHigh,200);assert.equal(last.n52,201);assert.ok(last.above20Pct>99);});
