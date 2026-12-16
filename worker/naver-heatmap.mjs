@@ -1,6 +1,7 @@
 import {recordDataHealth} from './data-health.mjs';
 import bundled from '../src/data/naver-heatmap-baseline.json' with {type:'json'};
 import {kst} from './ls.mjs';
+import {recordSectorPath} from './sector-path.mjs';
 export const NAVER_HEATMAP_REVISION='naver-industries-v2-krx-v1';
 const ROOT='https://stock.naver.com';
 const DAY=/^\d{4}-\d{2}-\d{2}$/;
@@ -88,6 +89,7 @@ async function collectNaverHeatmapCore(env,date,{fetcher=naverJson,now=new Date(
  // Refuse to label a collection that crossed midnight as the previous day.
  if(kst().date!==date)throw Error('NAVER_DAY_CHANGED');
  await write(env,'naver-heatmap:'+date,heatmap);
+ await recordSectorPath(env,heatmap).catch(()=>null);
  await env.DB.prepare('DELETE FROM state WHERE id=?').bind(key).run();
  return {complete:true,heatmap,requests};
 }
