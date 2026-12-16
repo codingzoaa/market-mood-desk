@@ -27,3 +27,5 @@ test('fallback only fills a missed collection slot, retains actual quote time an
  assert.equal(saved.retrievedAt,now.toISOString());
  assert.equal(saved.rows[0].asOf,normalized('nasdaq').asOf);
 });
+import {normalizeDaily,usQuoteSources} from '../worker/us-quotes.mjs';
+test('pulse US quote list stays separate and daily history needs enough verified closes',()=>{assert.equal(new Set(usQuoteSources.map(s=>s.id)).size,usQuoteSources.length);const ts=Array.from({length:130},(_,i)=>1700000000+i*86400);const body={chart:{result:[{meta:{symbol:'KRW=X'},timestamp:ts,indicators:{quote:[{close:ts.map((_,i)=>1300+i)}]}}]}};assert.equal(normalizeDaily(body,{symbol:'KRW=X'}).length,130);assert.throws(()=>normalizeDaily({chart:{result:[{meta:{symbol:'X'}}]}},{symbol:'KRW=X'}),/IDENTITY/);assert.throws(()=>normalizeDaily({...body,chart:{result:[{...body.chart.result[0],timestamp:ts.slice(0,10)}]}},{symbol:'KRW=X'}),/SHORT/);});

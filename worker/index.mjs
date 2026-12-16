@@ -6,6 +6,7 @@ import {autoClassifyPending,readAutoClassificationStatus,handleAutoClassificatio
 import {collectSessionLeaders,readSessionLeaders} from './session-leaders.mjs';
 import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
 import {recoverGlobalFeed,readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
+import {collectUSQuotes,readUSQuotes} from './us-quotes.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
 import {deliverVwmaScheduled,handleVwmaRelay} from './vwma-relay.mjs';
 import {handleVwmaBootstrap} from './vwma-bootstrap.mjs';
@@ -23,7 +24,7 @@ import {collectProgramFlow,programWindow} from './program-flow.mjs';
 import {probeVenueFlows} from './flow-venue-probe.mjs';
 import {deliverScheduled,DELIVERY_CRONS} from './telegram-delivery.mjs';
 import {safeCollectNaverHeatmap,readNaverHeatmap,naverHeatmapWindow} from './naver-heatmap.mjs';
-import {collectBreadthClose,breadthCloseFeed,breadthCloseWindow} from './breadth-close.mjs';
+import {collectBreadthClose,breadthCloseFeed,breadthCloseWindow,stockStatsFeed} from './breadth-close.mjs';
 import {recoverPutHistory} from './put-history.mjs';
 import {putDailyFeed} from './put-daily.mjs';
 import {readStockRegistry,syncStockRegistry,attachStockSectors} from './stock-registry.mjs';
@@ -149,11 +150,12 @@ export default {
   if(path==='/api/radar'){const date=new URL(request.url).searchParams.get('date');if(!date||date>kst().date)return reply({error:'DATE'},400);try{return reply(await getRadar(env,date))}catch{return reply({error:'RADAR_UNAVAILABLE'},503)}}
   if(path==='/api/market-briefing'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketBriefing(env,date,new URL(request.url).searchParams.get('history')==='1'));}catch{return reply({error:'BRIEFING_UNAVAILABLE'},503);}}
   if(path==='/api/market-indicators'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketIndicators(env,date));}catch{return reply({error:'MARKET_FEED_UNAVAILABLE'},503);}}
+  if(path==='/api/us-quotes'){try{return reply(await readUSQuotes(env));}catch{return reply({error:'US_QUOTES_UNAVAILABLE'},503);}}
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
   if(path==='/api/vwma-scanner'){try{return reply({...await readVwmaScanner(env),notificationPolicy:{hourlyEnabled:hourlyVwmaEnabled(env),finalReportEnabled:true},alerts:await readVwmaAlertStatus(env)});}catch{return reply({error:'SCANNER_STORAGE_UNAVAILABLE'},503);}}
   if(path==='/health')return reply({service:'market-note-ls',status:READY(env)?'configured':'setup_required'});
   if(path==='/api/sector-stock-news'){const date=new URL(request.url).searchParams.get('date'),id=new URL(request.url).searchParams.get('id');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||(id&&!/^[a-zA-Z0-9]{24}$/.test(id)))return reply({error:'INVALID_NEWS_QUERY'},400);try{return reply(await readStockNews(env,date,id));}catch{return reply({error:'NEWS_STORAGE_UNAVAILABLE'},503);}}
-  if(!['/api/drawdown','/api/stock-search','/api/breadth-close','/api/put-kospi-daily','/api/stock-map','/api/dashboard','/api/sector-stock-news','/api/status','/api/market-details','/api/correlation','/api/sector-etfs','/api/etf-holdings','/api/pension-kospi-daily','/api/telegram-delivery-status','/api/investor-flow-venues'].includes(path))return reply({error:'NOT_FOUND'},404);
+  if(!['/api/drawdown','/api/stock-search','/api/breadth-close','/api/stock-stats','/api/put-kospi-daily','/api/stock-map','/api/dashboard','/api/sector-stock-news','/api/status','/api/market-details','/api/correlation','/api/sector-etfs','/api/etf-holdings','/api/pension-kospi-daily','/api/telegram-delivery-status','/api/investor-flow-venues'].includes(path))return reply({error:'NOT_FOUND'},404);
   if(!READY(env))return reply({error:'LS_KEYS_REQUIRED'},503);
   try{
    const row=await env.DB.prepare("SELECT payload FROM state WHERE id='sync'").first();const sync=row?JSON.parse(row.payload):{};
@@ -180,6 +182,7 @@ export default {
     return reply({date,reports,sectorNews:{provider:'NAVER_NEWS_SEARCH_XML',mode:'GITHUB_RELAY',configured:Boolean(env.NAVER_CLIENT_ID&&env.NAVER_CLIENT_SECRET),relay:await relayNewsStatus(env,date)},source:'Cloudflare D1 / Telegram API'});
    }
    if(path==='/api/breadth-close')return reply(await breadthCloseFeed(env));
+   if(path==='/api/stock-stats')return reply(await stockStatsFeed(env));
    if(path==='/api/put-kospi-daily')return reply(await putDailyFeed(env));
    if(path==='/api/stock-map')return reply(await readStockRegistry(env));
    if(path==='/api/pension-kospi-daily'){
@@ -246,7 +249,7 @@ export default {
  scheduled(event,env,ctx){
   if(env.MARKET_COLLECTION_PAUSED==='1')return;
   ctx.waitUntil(autoClassifyPending(env));
-  if(event.cron==='*/5 * * * *')ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));
+  if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
   ctx.waitUntil(collectDailyInvestor(env));
   // The all-day classification tick only reuses the former 08–15 quote slots.
   // Existing briefing cron strings and market collectors retain their schedule.
