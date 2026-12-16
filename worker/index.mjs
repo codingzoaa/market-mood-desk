@@ -7,6 +7,7 @@ import {collectSessionLeaders,readSessionLeaders} from './session-leaders.mjs';
 import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
 import {recoverGlobalFeed,readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
 import {collectUSQuotes,readUSQuotes,handleUSQuotes} from './us-quotes.mjs';
+import {collectMacroKR,readMacroKR} from './macro-kr.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
 import {deliverVwmaScheduled,handleVwmaRelay} from './vwma-relay.mjs';
 import {handleVwmaBootstrap} from './vwma-bootstrap.mjs';
@@ -151,6 +152,7 @@ export default {
   if(path==='/api/radar'){const date=new URL(request.url).searchParams.get('date');if(!date||date>kst().date)return reply({error:'DATE'},400);try{return reply(await getRadar(env,date))}catch{return reply({error:'RADAR_UNAVAILABLE'},503)}}
   if(path==='/api/market-briefing'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketBriefing(env,date,new URL(request.url).searchParams.get('history')==='1'));}catch{return reply({error:'BRIEFING_UNAVAILABLE'},503);}}
   if(path==='/api/market-indicators'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketIndicators(env,date));}catch{return reply({error:'MARKET_FEED_UNAVAILABLE'},503);}}
+  if(path==='/api/macro-kr'){try{return reply(await readMacroKR(env));}catch{return reply({error:'MACRO_KR_UNAVAILABLE'},503);}}
   if(path==='/api/us-quotes'){try{return reply(await readUSQuotes(env));}catch{return reply({error:'US_QUOTES_UNAVAILABLE'},503);}}
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
   if(path==='/api/vwma-scanner'){try{return reply({...await readVwmaScanner(env),notificationPolicy:{hourlyEnabled:hourlyVwmaEnabled(env),finalReportEnabled:true},alerts:await readVwmaAlertStatus(env)});}catch{return reply({error:'SCANNER_STORAGE_UNAVAILABLE'},503);}}
@@ -250,7 +252,7 @@ export default {
  scheduled(event,env,ctx){
   if(env.MARKET_COLLECTION_PAUSED==='1')return;
   ctx.waitUntil(autoClassifyPending(env));
-  if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
+  if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
   ctx.waitUntil(collectDailyInvestor(env));
   // The all-day classification tick only reuses the former 08–15 quote slots.
   // Existing briefing cron strings and market collectors retain their schedule.
