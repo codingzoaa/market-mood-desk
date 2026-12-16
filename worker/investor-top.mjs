@@ -2,10 +2,11 @@ import {krxDayStatus} from '../shared/krx-calendar.mjs';
 import {kst,accessToken,tr,number} from './ls.mjs';
 import {createCoordinatedSession} from './ls-session.mjs';
 
+// LS t1702 fields (verified on 005930): tjj0008 개인, tjj0016 외국인계, tjj0018 기관계, tjj0006 기금(연기금), tjj0017 기타법인; amounts in 백만원.
 // 20-trading-day cumulative net buying by foreigners, institutions and pension funds.
 // After the 16:00 close, each 5-minute tick reads LS t1702 for a slice of the market-cap
 // leaders (KOSPI 150 + KOSDAQ 100), then ranks the top 5 for each investor group.
-export const INVESTORS={foreign:{field:'tjj0017',name:'외국인'},institution:{field:'tjj0018',name:'기관'},pension:{field:'tjj0006',name:'연기금'}};
+export const INVESTORS={foreign:{field:'tjj0016',name:'외국인'},institution:{field:'tjj0018',name:'기관'},pension:{field:'tjj0006',name:'연기금'}};
 const UNIVERSE={KOSPI:['001',150],KOSDAQ:['301',100]},SLICE=40,DAYS=20;
 const put=(env,id,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(value)).run();
 const get=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
@@ -47,7 +48,7 @@ async function universe(token,fetcher,pause){
 }
 export async function collectInvestorTop(env,{now=new Date(),pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
  if(!investorTopWindow(now)||!env.LS_APP_KEY||!env.LS_APP_SECRET||!env.DB)return;
- const date=kst(now).date,id='investor-top:'+date,runId='investor-top-run:'+date;
+ const date=kst(now).date,id='investor-top:'+date,runId='investor-top-run2:'+date;
  if(await get(env,id))return; // finished for today: no more LS calls
  let run=await get(env,runId)||{date,startedAt:now.toISOString(),list:null,done:{},sample:null,errors:0};
  if(run.errors>=40)return;
@@ -80,6 +81,6 @@ export async function readInvestorTop(env,date){
  const row=date?await get(env,'investor-top:'+date):null;
  if(row)return row;
  const last=await env.DB.prepare('SELECT payload FROM state WHERE id >= ? AND id < ? ORDER BY id DESC LIMIT 1').bind('investor-top:','investor-top;').first();
- const run=date?await get(env,'investor-top-run:'+date):null;
+ const run=date?await get(env,'investor-top-run2:'+date):null;
  return last?{...JSON.parse(last.payload),pending:run?{remaining:run.remaining??null,checkedAt:run.checkedAt||null,lastError:run.lastError||null}:null}:{status:'waiting',run:run?{remaining:run.remaining??null,errors:run.errors,phase:run.phase||null,tickAt:run.tickAt||null,listed:run.list?run.list.length:0,lastError:run.lastError||null,sample:run.sample||null}:null};
 }
