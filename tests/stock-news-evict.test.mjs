@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {evictKey} from '../worker/stock-news.mjs';
+test('evicts oldest untagged headline before stock-tagged ones',()=>{const m=new Map([['a',{symbols:['005930']}],['b',{symbols:['000000']}],['c',{symbols:[]}]]);assert.equal(evictKey(m),'b');m.delete('b');assert.equal(evictKey(m),'c');m.delete('c');assert.equal(evictKey(m),'a');});
