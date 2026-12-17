@@ -149,3 +149,32 @@ export async function handlePersonalNotes(request,env,reply){
  if(added.size)await runPersonalNotes(env,{itemsOnly:added}).catch(()=>null);
  const v=await get(env,ID);return reply({claimed:true,notes:v.notes,items:v.items,evaluatedFor:v.evaluatedFor||null});
 }
+
+/* ---------- 텔레그램 하루 정리 (개인 노트 전용, 다른 텔레그램 발송 멈춤과 별개) ---------- */
+const PN_ML={up:'낙관',flat:'중립',down:'비관'};
+const PN_UP=/오를|상승|반등|매수|좋아|기대|돌파|강세|낙관|바닥|저점|기회|달릴|광기|나쁘지 않/g,PN_DN=/떨어|하락|빠질|조정|매도|손절|불안|걱정|무섭|위험|고점|과열|비싸|약세|비관|거품|폭락|경계|메리트는 없|매리트는 없/g;
+const moodOf=n=>n.m||(()=>{const t=(n.b||[]).join(' '),u=(t.match(PN_UP)||[]).length,d=(t.match(PN_DN)||[]).length;return u>d?'up':d>u?'down':'flat';})();
+export function pnoteTitle(i){return i.type==='index'?`${i.market==='KOSDAQ'?'코스닥':'코스피'} 흐름`:i.type==='level'?`${i.names[0]} ${won(i.level)} ${i.dir==='below'?'지지':'돌파'}`:i.type==='warn'?`${i.names[0]} 시장경보 해제${i.hold?'까지 버티는지':''}${i.date?` (${fmd(i.date)})`:''}`:i.type==='pair'?`${i.names.join('·')} 같이 움직이는지`:i.type==='theme'?`${i.theme} 테마 강세 지속`:`${i.names[0]} 흐름`;}
+export function pnoteDigest(v,D,idx={}){
+ const k=idx.KOSPI?.changePct,q=idx.KOSDAQ?.changePct,wd=['일','월','화','수','목','금','토'][new Date(D+'T12:00:00Z').getUTCDay()];
+ const L=[`📒 마킨뷰 개인 노트 · ${fmd(D)}(${wd}) 마감 정리`,`코스피 ${pct(k,2)} · 코스닥 ${pct(q,2)}`];
+ const notes=(v.notes||[]).filter(n=>!n.del&&n.d===D);
+ if(notes.length){L.push('','[오늘 쓴 노트]');notes.forEach(n=>{const m=moodOf(n);const dir=Number.isFinite(k)?(m==='up'?(k>=.5?'생각한 방향과 시장이 같았습니다':k<=-.5?'낙관했지만 시장은 밀렸습니다':'시장은 크게 움직이지 않았습니다'):m==='down'?(k<=-.5?'걱정한 대로 시장이 밀렸습니다':k>=.5?'걱정과 달리 시장은 올랐습니다':'시장은 크게 흔들리지 않았습니다'):''):'';L.push(`• ${PN_ML[m]} · “${String(n.b[0]||'').slice(0,60)}”${dir?` → ${dir}`:''}`);});}
+ const today=(v.items||[]).map(i=>({i,u:(i.updates||[]).find(u=>u.date===D)})).filter(x=>x.u);
+ const act=today.filter(x=>!(x.i.status==='done'&&x.i.verdict)),fin=today.filter(x=>x.i.status==='done'&&x.i.verdict);
+ if(act.length){L.push('','[관찰 포인트 업데이트]');act.slice(0,15).forEach(({i,u})=>{L.push(`• ${pnoteTitle(i)} (~${fmd(i.end)})`,`  ${u.text}`);});}
+ if(fin.length){L.push('','[기한 종료 · 판정]');fin.forEach(({i})=>{L.push(`• ${pnoteTitle(i)}`,`  ${i.verdict}`);});}
+ const rec=(v.notes||[]).filter(n=>!n.del&&n.d).sort((a,b)=>b.d.localeCompare(a.d)).slice(0,10);
+ if(rec.length>=3){const c={up:0,flat:0,down:0};rec.forEach(n=>c[moodOf(n)]++);L.push('',`[내 생각 흐름] 최근 노트 ${rec.length}개 · 낙관 ${c.up} · 중립 ${c.flat} · 비관 ${c.down}`);}
+ const live=(v.items||[]).filter(i=>i.status==='active').length;L.push('',`추적 중 ${live}개 · 규칙에 따라 자동으로 쓴 정리이며 투자 권유가 아닙니다.`);
+ let t=L.join('\n');if(t.length>3900)t=t.slice(0,3880)+'\n…(이하 생략, 사이트 개인 노트에서 확인)';return t;
+}
+export async function sendPnoteDigest(env,{fetcher=fetch}={}){
+ if(env?.PNOTE_TELEGRAM!=='1'||!env.TELEGRAM_BOT_TOKEN||!env.PNOTE_CHAT_ID&&!env.TELEGRAM_CHAT_ID)return{status:'off'};
+ const v=await get(env,ID);const D=v?.evaluatedFor;if(!v||!D||v.sentFor===D)return{status:'skip'};
+ const hasToday=(v.notes||[]).some(n=>!n.del&&n.d===D)||(v.items||[]).some(i=>(i.updates||[]).some(u=>u.date===D));if(!hasToday)return{status:'nothing'};
+ const det=await get(env,'details:'+D);const text=pnoteDigest(v,D,det?.indices||{});
+ const r=await fetcher('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:env.PNOTE_CHAT_ID||env.TELEGRAM_CHAT_ID,text,disable_web_page_preview:true})});
+ const ok=r.ok&&(await r.json().catch(()=>({}))).ok===true;if(!ok)return{status:'failed',http:r.status};
+ const w=await get(env,ID);w.sentFor=D;w.sentAt=new Date().toISOString();await put(env,ID,w);return{status:'sent',date:D};
+}

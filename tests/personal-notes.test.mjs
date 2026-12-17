@@ -18,3 +18,7 @@ test('release condition math and verdicts',()=>{const closes=Array.from({length:
  assert.match(verdict({type:'level',level:1260000,hits:0,best:1250000,start:'2026-12-17',end:'2026-12-31'}),/확인되지 않았습니다/);
  assert.match(verdict({type:'pair',n:5,same:4}),/같이 움직였습니다/);});
 test('key hash is stable hex',async()=>{const h=await keyHash('a'.repeat(40));assert.match(h,/^[0-9a-f]{64}$/);assert.equal(h,await keyHash('a'.repeat(40)));});
+import {pnoteDigest,sendPnoteDigest} from '../worker/personal-notes.mjs';
+test('digest lists today updates and verdicts',()=>{const v={notes:[{id:'u1',d:'2026-12-18',m:'up',b:['반도체 더 갈 듯']}],items:[{type:'level',names:['SK하이닉스'],level:1260000,end:'2027-01-05',status:'active',updates:[{date:'2026-12-18',text:'SK하이닉스 +1.0%'}]},{type:'pair',names:['A','B'],end:'2026-12-18',status:'done',verdict:'5거래일 중 4일 같은 방향',updates:[{date:'2026-12-18',text:'x'}]}]};
+ const t=pnoteDigest(v,'2026-12-18',{KOSPI:{changePct:1.2},KOSDAQ:{changePct:-.3}});assert.match(t,/12\/18\(금\)/);assert.match(t,/생각한 방향과 시장이 같았습니다/);assert.match(t,/SK하이닉스 1,260,000원 돌파/);assert.match(t,/\[기한 종료 · 판정\]/);});
+test('digest stays off without the flag',async()=>{assert.equal((await sendPnoteDigest({})).status,'off');});
