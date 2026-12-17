@@ -44,7 +44,7 @@ test('signed high-only refresh preserves news, calendar and their verification s
  const now=new Date('2026-12-03T16:00:00+09:00'),DB=database(),env={DB,TELEGRAM_BOT_TOKEN:'test-key'},id='market-briefing:v1:news:'+snap.date;
  DB.rows.set(id,{updatedAt:'2026-12-03T06:00:00Z',news:[{headline:'기존 뉴스'}],events:[{title:'기존 일정'}],sourceStatus:{news:'ready',events:'ready'}});
  const row={symbol:'005930',date:snap.date,price:50000,is52WeekHigh:true,isAllTimeHigh:false,isLimitUp:false,sourceUrl:'https://stock.naver.com/005930'};
- const body=JSON.stringify({schemaVersion:1,kind:'stock-highlights',date:snap.date,retrievedAt:now.toISOString(),stockHighlights:Array.from({length:101},(_,i)=>({...row,symbol:String(i).padStart(6,'0')})),news:[],events:[]}),time=String(+now),nonce=crypto.randomUUID();
+ const body=JSON.stringify({schemaVersion:1,kind:'stock-highlights',date:snap.date,retrievedAt:now.toISOString(),stockHighlights:Array.from({length:101},(_,i)=>({...row,symbol:i===100?'0091L0':String(i).padStart(6,'0')})),news:[],events:[]}),time=String(+now),nonce=crypto.randomUUID();
  const r=await handleMarketBriefing(new Request('https://worker.test/internal/market-briefing',{method:'POST',headers:{'X-Market-Time':time,'X-Market-Nonce':nonce,'X-Market-Signature':await briefingSignature(env.TELEGRAM_BOT_TOKEN,time,nonce,body)},body}),env,now);assert.equal(r.status,200);
  const report=await readMarketBriefing(env,snap.date);assert.equal(report.stockHighlights.length,101);assert.equal(report.news[0].headline,'기존 뉴스');assert.equal(report.events[0].title,'기존 일정');assert.equal(report.sourceStatus.news,'ready');assert.equal(report.stockHighlightsUpdatedAt,now.toISOString());
 });
