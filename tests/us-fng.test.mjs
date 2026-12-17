@@ -15,3 +15,7 @@ test('storeUSQuotes keeps the previous Fear & Greed when a run has none',async()
 test('parseFng keeps one point per day for the trend popup',()=>{const f=parseFng(body);assert.deepEqual(f.hist.fg,[['2025-12-16',51.3],['2025-12-17',62.4]]);assert.deepEqual(f.hist.pc,[['2025-12-16',0.83],['2025-12-17',0.781]]);
  const v=okFng({...f,fetchedAt:'2026-12-17T21:00:00Z'});assert.equal(v.hist.fg.length,2);assert.deepEqual(okFng({...f,fetchedAt:'2026-12-17T21:00:00Z',hist:{fg:[['x',1],['2026-01-01',500]],pc:'no'}}).hist,{fg:[],pc:[]});});
 test('a stored value without history is refetched even if fresh',async()=>{let n=0;await fetchFng(async()=>{n++;return {ok:true,json:async()=>body}},new Date('2026-12-17T21:00:00Z'),{fng:{fetchedAt:'2026-12-17T20:55:00Z'}});assert.equal(n,1);});
+test('history accumulates beyond what CNN returns',async()=>{const {mergeFng}=await import('../worker/us-quotes.mjs');
+ const old={score:1,hist:{fg:[['2024-01-02',10],['2025-12-16',40]],pc:[['2024-01-02',0.7]]}},nf={score:2,hist:{fg:[['2025-12-16',51.3],['2025-12-17',62.4]],pc:[['2025-12-17',0.78]]}};
+ const m=mergeFng(old,nf);assert.equal(m.score,2);assert.deepEqual(m.hist.fg,[['2024-01-02',10],['2025-12-16',51.3],['2025-12-17',62.4]]);assert.deepEqual(m.hist.pc,[['2024-01-02',0.7],['2025-12-17',0.78]]);
+ assert.equal(mergeFng(old,null),old);assert.deepEqual(mergeFng(null,nf).hist.fg,nf.hist.fg);});
