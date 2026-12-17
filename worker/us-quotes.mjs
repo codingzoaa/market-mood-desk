@@ -48,7 +48,7 @@ export function fixPrevFromDaily(rows,series){const v=series?.vix;if(!Array.isAr
 const encoder=new TextEncoder(),hkey=x=>crypto.subtle.importKey('raw',encoder.encode(x),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']),hbytes=(t,n,b)=>encoder.encode('market-note/us-quotes/v1|'+t+'|'+n+'|'+b);
 export async function usQuotesSignature(secret,time,nonce,body){return [...new Uint8Array(await crypto.subtle.sign('HMAC',await hkey(secret),hbytes(time,nonce,body)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 /** Fetches quotes (5-minute chart meta) and, once per KST day, two years of daily closes. */
-/** CNN Fear & Greed (미장 공탐지수)와 그 구성 지표인 풋/콜 비율(5일 평균). 25분에 한 번만 받습니다. */
+/** CNN Fear & Greed (미장 공탐지수)와 그 구성 지표인 풋/콜 비율(5일 평균). 25분에 한 번만 받고, 실패하면 이전 값을 유지합니다. */
 export const FNG_URL='https://production.dataviz.cnn.io/index/fearandgreed/graphdata';
 const r1=(v,d=1)=>Math.round(v*10**d)/10**d,rate=x=>String(x||'').replace(/[^a-z ]/gi,'').trim().slice(0,20)||null;
 export function parseFng(b){const f=b?.fear_and_greed,sc=Number(f?.score),at=Date.parse(f?.timestamp);if(!Number.isFinite(sc)||sc<0||sc>100||!Number.isFinite(at))throw Error('FNG_SHAPE');
