@@ -40,7 +40,7 @@ async function universe(token,fetcher,pause){
   let idx=0,continuation;const seen=new Set();
   for(let page=0;page<6&&seen.size<limit;page++){
    await pause(1100);const r=await tr(token,'t1444',{upcode,idx},continuation,fetcher);const rows=r.data.t1444OutBlock1;if(!Array.isArray(rows))throw Error('INVESTOR_TOP_UNIVERSE');
-   for(const row of rows){if(/^\d{6}$/.test(row.shcode)&&!seen.has(row.shcode)&&seen.size<limit&&!isFund(row.hname)){seen.add(row.shcode);out.push({symbol:row.shcode,name:String(row.hname||'').trim().slice(0,40),market});}}
+   for(const row of rows){if(/^[0-9A-Z]{6}$/.test(row.shcode)&&!seen.has(row.shcode)&&seen.size<limit&&!isFund(row.hname)){seen.add(row.shcode);out.push({symbol:row.shcode,name:String(row.hname||'').trim().slice(0,40),market});}}
    const next=Number(r.data.t1444OutBlock?.idx);if(!rows.length||!next||next===idx)break;idx=next;continuation=r.continuation;
   }
  }

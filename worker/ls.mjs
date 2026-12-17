@@ -43,8 +43,9 @@ export function number(value,min=-1e15,max=1e15){
  const n=Number(value);if(!Number.isFinite(n)||n<min||n>max)throw new LSFailure('LS_RESPONSE_INVALID');return n;
 }
 export function signed(value,sign){const n=number(value,-100,10000);if(['4','5'].includes(String(sign)))return -Math.abs(n);if(['1','2'].includes(String(sign)))return Math.abs(n);return n;}
+export const FUND_NAME=/^(?:1Q|KTOP|WOORI|KODEX|TIGER|ACE|KINDEX|RISE|KBSTAR|PLUS|ARIRANG|SOL|HANARO|KIWOOM|KOSEF|KOACT|TIMEFOLIO|TIME|WON|BNK|FOCUS|VITA|TREX|POWER|HK|ITF|MASTER|UNICORN|TRUSTON|DAISHIN343|마이티|에셋플러스|히어로즈|파워|마이다스)(?=\s|[0-9가-힣])|(ETF|ETN)/i;
 export function normalizeStock(row,market,themes=[]){
- if(!/^\d{6}$/.test(row.shcode)||typeof row.hname!=='string'||!row.hname.trim()||row.hname.length>80)throw new LSFailure('LS_RESPONSE_INVALID');
+ if(!/^[0-9A-Z]{6}$/.test(row.shcode)||typeof row.hname!=='string'||!row.hname.trim()||row.hname.length>80)throw new LSFailure('LS_RESPONSE_INVALID');
  return {symbol:row.shcode,name:row.hname.trim(),market,shareClass:shareClass(row.hname),themes:themes.slice(0,5),price:number(row.price,0,1e9),changePct:signed(row.diff,row.sign),turnoverKRW:number(row.value,0,1e9)*1000000};
 }
 export function kst(now=new Date()){return {date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now),time:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(now).replace(':',''),weekday:new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',weekday:'short'}).format(now)};}

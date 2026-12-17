@@ -43,7 +43,7 @@ export function publicDayObservation(raw) {
     .filter(
       (x) =>
         x &&
-        /^\d{6}$/.test(x.symbol) &&
+        /^[0-9A-Z]{6}$/.test(x.symbol) &&
         typeof x.name === 'string' &&
         finite(x.changePct) &&
         finite(x.turnoverKRW),

@@ -41,7 +41,7 @@ import {recoverIntradayFlows} from './intraday-recovery.mjs';
 import {pensionDailyFeed} from './pension-signal.mjs';
 import {recoverPensionAfterClose,composeRecoveredPension} from './pension-evening-recovery.mjs';
 import {createCoordinatedSession as createSession} from './ls-session.mjs';
-import {accessToken,tr,normalizeStock,signed,number,kst,collectWindow,assertCollectionWindow,collectionFetch,verifySession,LSFailure} from './ls.mjs';
+import {accessToken,tr,normalizeStock,signed,number,kst,collectWindow,assertCollectionWindow,collectionFetch,verifySession,LSFailure,FUND_NAME} from './ls.mjs';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const READY=env=>!!(env.LS_APP_KEY&&env.LS_APP_SECRET);
 async function state(env,id,value){await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(value)).run();}
@@ -73,7 +73,7 @@ export async function collect(env){
     const rows=response.data.t1463OutBlock1;if(!Array.isArray(rows))throw new LSFailure('LS_RESPONSE_INVALID');
     for(const row of rows){if(count>=100)break;if(seen.has(row.shcode))throw new LSFailure('LS_RESPONSE_INVALID');seen.add(row.shcode);count++;
      stage='RANK_NORMALIZE_'+market;
-     if(/^[0-9A-Z]{6}$/.test(row.shcode)&&!/^\d{6}$/.test(row.shcode)){if(typeof row.hname==='string'&&/^KODEX/i.test(row.hname))etfs.push({symbol:row.shcode,name:row.hname,price:number(row.price,0,1e9),changePct:signed(row.diff,row.sign),turnoverKRW:number(row.value,0,1e9)*1000000});continue;}
+     if(/^[0-9A-Z]{6}$/.test(row.shcode)&&!/^\d{6}$/.test(row.shcode)&&(typeof row.hname!=='string'||FUND_NAME.test(row.hname))){if(typeof row.hname==='string'&&/^KODEX/i.test(row.hname))etfs.push({symbol:row.shcode,name:row.hname,price:number(row.price,0,1e9),changePct:signed(row.diff,row.sign),turnoverKRW:number(row.value,0,1e9)*1000000});continue;}
      const item=normalizeStock(row,market,[]);stocks.push(item);if(/^KODEX/i.test(item.name))etfs.push({symbol:item.symbol,name:item.name,price:item.price,changePct:item.changePct,turnoverKRW:item.turnoverKRW});
     }
     stage='RANK_CURSOR_'+market;
