@@ -50,7 +50,7 @@ export async function usQuotesSignature(secret,time,nonce,body){return [...new U
 /** Fetches quotes (5-minute chart meta) and, once per KST day, two years of daily closes. */
 /** CNN Fear & Greed (미장 공탐지수)와 그 구성 지표인 풋/콜 비율(5일 평균). 25분에 한 번만 받고, 실패하면 이전 값을 유지합니다. */
 export const FNG_URL='https://production.dataviz.cnn.io/index/fearandgreed/graphdata';
-const fngUrl=now=>FNG_URL+'/'+new Date(+now-370*864e5).toISOString().slice(0,10);// 1년 남짓의 추이를 함께 받습니다
+const fngUrl=now=>FNG_URL+'/'+new Date(+now-370*864e5).toISOString().slice(0,10);// 1년 남짓의 추이를 함께 받습니다 (하루 한 점)
 const r1=(v,d=1)=>Math.round(v*10**d)/10**d,rate=x=>String(x||'').replace(/[^a-z ]/gi,'').trim().slice(0,20)||null;
 export function parseFng(b){const f=b?.fear_and_greed,sc=Number(f?.score),at=Date.parse(f?.timestamp);if(!Number.isFinite(sc)||sc<0||sc>100||!Number.isFinite(at))throw Error('FNG_SHAPE');
  const o=x=>{const n=Number(x);return Number.isFinite(n)&&n>=0&&n<=100?r1(n):null;},p=b?.put_call_options,pd=Array.isArray(p?.data)?p.data.filter(d=>Number.isFinite(d?.x)&&Number.isFinite(d?.y)&&d.y>0&&d.y<5).at(-1):null;
