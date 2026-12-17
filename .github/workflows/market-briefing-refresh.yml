@@ -8,6 +8,8 @@ on:
     - cron: '40 23 * * 0-4'
     - cron: '10,40 0-10 * * 1-5'
     - cron: '10 11 * * 1-5'
+    # 저녁(20:40–23:40 KST): 미국 프리마켓·지표·실적 뉴스를 받기 위해 한 시간마다
+    - cron: '40 11-14 * * 1-5'
   workflow_dispatch:
   push:
     branches: [main]
