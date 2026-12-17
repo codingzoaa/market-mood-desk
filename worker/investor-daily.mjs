@@ -15,7 +15,7 @@ export function normalizeDailyInvestor(rows,prices,references){
  const need=Math.min(2,overlap.length);if(!need)throw Error('DAILY_UNIT_REFERENCE_MISSING');
  const factors=[1,.01,.0001].filter(f=>matches(f).length>=need&&matches(f).some(r=>Math.abs(val(r.sa_08)*f)>10));if(factors.length!==1){const error=Error('DAILY_UNIT_UNVERIFIED');error.evidence=overlap.slice(-3).map(r=>({date:day(r.date),raw:groups.map(([k])=>val(r[k])),reference:groups.map(([,k])=>refs.get(day(r.date))[k])}));throw error;}
  const factor=factors[0],seen=new Set(),points=[];
- for(const r of rows){const date=day(r.date),index=quotes.get(date);if(!date||seen.has(date)||!index||!groups.every(([k])=>val(r[k])!==null))continue;seen.add(date);points.push({date,index,individual:val(r.sa_08)*factor,foreign:val(r.sa_17)*factor,institution:val(r.sa_18)*factor,source:'LS증권 KRX · t1665/t1617·t8429'});}
+ for(const r of rows){const date=day(r.date),index=quotes.get(date);if(!date||seen.has(date)||!index||!groups.every(([k])=>val(r[k])!==null))continue;seen.add(date);points.push({date,index,individual:val(r.sa_08)*factor,foreign:val(r.sa_17)*factor,institution:val(r.sa_18)*factor,...(val(r.sa_06)!==null?{pension:val(r.sa_06)*factor}:{}),source:'LS증권 KRX · t1665/t1617·t8429'});}
  if(!points.length)throw Error('DAILY_INDEX_MISSING');return {points:points.sort((a,b)=>a.date.localeCompare(b.date)),factor,referenceDates:matches(factor).map(r=>day(r.date))};
 }
 const INTEGRATED_KEY='investor-daily:integrated:v1';
@@ -66,7 +66,7 @@ export async function collectDailyInvestor(env,{now=new Date(),openSession=creat
    const venues={};for(const flag of ['K','N','U']){try{venues[flag]=(await request('t1665',{market,upcode:code,gubun2:'1',gubun3:'1',from_date:from.replaceAll('-',''),to_date:to.replaceAll('-',''),exchgubun:flag})).data.t1665OutBlock1;}catch{venues[flag]=[];}}
    try{markets[board]=normalizeIntegratedInvestor(venues,prices,reference);}catch{
     for(const flag of ['K','N','U']){const data=new Map();let cts_date=' ',cts_time=' ',continuation;
-     for(let i=0;i<8;i++){const r=await request('t1617',{gubun1:market,gubun2:'2',gubun3:'2',cts_date,cts_time,exchgubun:flag},continuation),list=r.data.t1617OutBlock1||[];for(const p of list)if(day(p.date)>=from)data.set(p.date,{date:p.date,sa_08:p.sv_08,sa_17:p.sv_17,sa_18:p.sv_18});const head=r.data.t1617OutBlock;if(data.size>=130||!list.length||day(list.at(-1)?.date)<from||!head?.cts_date||cts_date===head.cts_date&&cts_time===head.cts_time)break;cts_date=head.cts_date;cts_time=head.cts_time||' ';continuation=r.continuation;}venues[flag]=[...data.values()];
+     for(let i=0;i<8;i++){const r=await request('t1617',{gubun1:market,gubun2:'2',gubun3:'2',cts_date,cts_time,exchgubun:flag},continuation),list=r.data.t1617OutBlock1||[];for(const p of list)if(day(p.date)>=from)data.set(p.date,{date:p.date,sa_08:p.sv_08,sa_17:p.sv_17,sa_18:p.sv_18,sa_06:p.sv_06});const head=r.data.t1617OutBlock;if(data.size>=130||!list.length||day(list.at(-1)?.date)<from||!head?.cts_date||cts_date===head.cts_date&&cts_time===head.cts_time)break;cts_date=head.cts_date;cts_time=head.cts_time||' ';continuation=r.continuation;}venues[flag]=[...data.values()];
     }
     markets[board]=normalizeIntegratedInvestor(venues,prices,reference);
    }
