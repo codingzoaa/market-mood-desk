@@ -50,7 +50,7 @@ export function extractItems(note,stocks,themeNames=[]){
   if(st.length>=2&&/같이|함께|동반|같은\s*방향|따라|짝/.test(line)){const h=horizon(line,start,10);add({type:'pair',symbols:st.slice(0,2).map(x=>x.symbol),names:st.slice(0,2).map(x=>x.name),...h},line);}
   const kws=[...new Set(THEME_KW.filter(([k])=>line.includes(k)).map(([,t])=>t))];
   if(kws.includes('양자')&&!/(^|[^자])보안/.test(line.replace(/양자\s*보안/g,'')))kws.splice(kws.indexOf('보안주'),kws.indexOf('보안주')>=0?1:0);
-  kws.forEach(k=>{const th=themeNames.filter(t=>t.includes(k)).slice(0,4);if(th.length){const h=horizon(line,start,10);add({type:'theme',theme:k,themes:th,...h},line);}});
+  kws.forEach(k=>{const th=themeNames.filter(t=>t.includes(k)).slice(0,4);if(th.length){const h=horizon(line,start,10);add({type:'theme',theme:{'보안주':'보안','양자':'양자암호·양자컴퓨팅','원자력':'원전','방위산업':'방산'}[k]||k,themes:th,...h},line);}});
   if(/지수|코스피|코스닥|시장/.test(line)&&!st.length&&!kws.length){const h=horizon(line,start,10);add({type:'index',market:/코스닥/.test(line)?'KOSDAQ':'KOSPI',...h},line);}
   st.forEach(x=>{if(!items.some(i=>i.symbols&&i.symbols.includes(x.symbol))){const h=horizon(line,start,5);add({type:'stock',symbols:[x.symbol],names:[x.name],...h},line);}});
  }
@@ -88,7 +88,7 @@ export async function evaluateItem(env,it,M,ctx){
   if(it.type==='level'&&c){const gap=(c/it.level-1)*100,above=c>=it.level;it.best=Math.max(it.best||0,c);it.hits=(it.hits||0)+(above?1:0);data.gap=gap;
    out.push(above?`${won(it.level)} 위에서 마감(${it.hits}일째)`:`${won(it.level)}까지 ${pct(-gap)} 남음`);}
   if(it.type==='warn'){const st=mwStatus(s,ctx.warn);
-   if(!st)out.push('지금 시장경보 목록에 없습니다');
+   if(!st)out.push('시장경보(투자경고·위험·단기과열) 목록에 없습니다');
    else if(st.k==='released'){out.push(`${KL[st.x.kind]||'시장경보'} 해제 확인(${fmd(st.x.releasedOn)})`);it.released=st.x.releasedOn;}
    else{const cd=mwCond(st.x);out.push(`${KL[st.k]} 중${st.x.since?`(지정 ${fmd(st.x.since)})`:''}`+(cd?` · 해제 조건 점검: 5거래일 전 대비 ${pct(cd.r5)}(60% 미만 ${cd.r5<60?'충족':'미충족'}), 15거래일 전 대비 ${pct(cd.r15)}(100% 미만 ${cd.r15<100?'충족':'미충족'}), 15일 최고가 ${cd.hi?'맞음(미충족)':'아님(충족)'}`:''));data.cond=cd;}
    if(it.date&&D<it.date)out.push(`${fmd(it.date)}까지 ${tradingDaysBetween(D,it.date)}거래일`);}}

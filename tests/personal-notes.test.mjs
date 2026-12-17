@@ -10,7 +10,7 @@ test('extracts watch items from a free-form note',()=>{const it=extractItems(not
  assert.equal(t('warn').find(i=>i.names[0]==='한국정보인증').date,'2026-12-22');
  assert.ok(t('warn').find(i=>i.names[0]==='엑스게이트').hold);
  assert.deepEqual(t('pair')[0].names,['한국정보인증','한국전자인증']);
- const th=t('theme').map(i=>i.theme).sort();assert.deepEqual(th,['보안주','양자']);assert.equal(t('theme')[0].end,'2026-12-25');
+ const th=t('theme').map(i=>i.theme).sort();assert.deepEqual(th,['보안','양자암호·양자컴퓨팅']);assert.equal(t('theme')[0].end,'2026-12-25');
  assert.ok(t('stock').some(i=>i.names[0]==='엔키화이트햇'));
  assert.equal(new Set(it.map(i=>i.id)).size,it.length);});
 test('merge keeps history of unchanged items',()=>{const a=extractItems(note,stocks,themes);a[0].updates=[{date:'2026-12-17',text:'x'}];const b=mergeItems(a,extractItems(note,stocks,themes));assert.equal(b[0].updates.length,1);});
