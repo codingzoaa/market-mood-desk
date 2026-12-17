@@ -1,10 +1,10 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {parseFng,fetchFng,okFng,storeUSQuotes} from '../worker/us-quotes.mjs';
-const body={fear_and_greed:{score:62.4571,rating:'greed',timestamp:'2026-12-17T20:59:59+00:00',previous_close:55.1,previous_1_week:48.2,previous_1_month:40},put_call_options:{score:70.2,rating:'greed',data:[{x:1765900800000,y:0.83,rating:'greed'},{x:1765987200000,y:0.7812,rating:'greed'}]}};
+const body={fear_and_greed:{score:62.4571,rating:'greed',timestamp:'2026-12-17T20:59:59+00:00',previous_close:55.1,previous_1_week:48.2,previous_1_month:40},fear_and_greed_historical:{data:[{x:1765900800000,y:50.1},{x:1765904400000,y:51.26},{x:1765987200000,y:62.4}]},put_call_options:{score:70.2,rating:'greed',data:[{x:1765900800000,y:0.83,rating:'greed'},{x:1765987200000,y:0.7812,rating:'greed'}]}};
 test('parseFng keeps score, rating and latest put/call ratio',()=>{const f=parseFng(body);assert.equal(f.score,62.5);assert.equal(f.rating,'greed');assert.equal(f.prev,55.1);assert.equal(f.putCall.value,0.781);assert.equal(f.putCall.score,70.2);});
 test('parseFng rejects a bad shape',()=>{assert.throws(()=>parseFng({}),/FNG_SHAPE/);assert.throws(()=>parseFng({fear_and_greed:{score:120,timestamp:'2026-12-17T00:00:00Z'}}),/FNG_SHAPE/);});
 test('fetchFng skips when the stored value is fresh, fetches otherwise',async()=>{const now=new Date('2026-12-17T21:00:00Z');let n=0;const f=async()=>{n++;return {ok:true,json:async()=>body}};
- assert.equal(await fetchFng(f,now,{fng:{fetchedAt:'2026-12-17T20:50:00Z'}}),null);assert.equal(n,0);
+ assert.equal(await fetchFng(f,now,{fng:{fetchedAt:'2026-12-17T20:50:00Z',hist:{fg:[['2026-12-17',50]]}}}),null);assert.equal(n,0);
  const v=await fetchFng(f,now,{fng:{fetchedAt:'2026-12-17T20:20:00Z'}});assert.equal(n,1);assert.equal(v.fetchedAt,now.toISOString());
  await assert.rejects(fetchFng(async()=>({ok:false,status:418}),now,null),/HTTP_418/);});
 test('okFng drops out-of-range fields',()=>{const v=okFng({...parseFng(body),fetchedAt:'2026-12-17T21:00:00Z',putCall:{value:9,asOf:'2026-12-17T00:00:00Z'}});assert.equal(v.putCall,null);assert.equal(okFng({score:-1}),null);});
@@ -12,3 +12,6 @@ test('storeUSQuotes keeps the previous Fear & Greed when a run has none',async()
  const env={DB:{prepare:q=>({bind:(...a)=>({first:async()=>({payload:JSON.stringify(old)}),run:async()=>{saved=JSON.parse(a[1]);return {}}})})}};
  const v=await storeUSQuotes(env,{schemaVersion:1,retrievedAt:now.toISOString(),rows:[]},now);assert.deepEqual(v.fng,{score:50});
  const w=await storeUSQuotes(env,{schemaVersion:1,retrievedAt:new Date(+now+1000).toISOString(),rows:[],fng:{...parseFng(body),fetchedAt:now.toISOString()}},new Date(+now+1000));assert.equal(w.fng.score,62.5);assert.equal(saved.fng.putCall.value,0.781);});
+test('parseFng keeps one point per day for the trend popup',()=>{const f=parseFng(body);assert.deepEqual(f.hist.fg,[['2025-12-16',51.3],['2025-12-17',62.4]]);assert.deepEqual(f.hist.pc,[['2025-12-16',0.83],['2025-12-17',0.781]]);
+ const v=okFng({...f,fetchedAt:'2026-12-17T21:00:00Z'});assert.equal(v.hist.fg.length,2);assert.deepEqual(okFng({...f,fetchedAt:'2026-12-17T21:00:00Z',hist:{fg:[['x',1],['2026-01-01',500]],pc:'no'}}).hist,{fg:[],pc:[]});});
+test('a stored value without history is refetched even if fresh',async()=>{let n=0;await fetchFng(async()=>{n++;return {ok:true,json:async()=>body}},new Date('2026-12-17T21:00:00Z'),{fng:{fetchedAt:'2026-12-17T20:55:00Z'}});assert.equal(n,1);});

@@ -50,17 +50,22 @@ export async function usQuotesSignature(secret,time,nonce,body){return [...new U
 /** Fetches quotes (5-minute chart meta) and, once per KST day, two years of daily closes. */
 /** CNN Fear & Greed (미장 공탐지수)와 그 구성 지표인 풋/콜 비율(5일 평균). 25분에 한 번만 받고, 실패하면 이전 값을 유지합니다. */
 export const FNG_URL='https://production.dataviz.cnn.io/index/fearandgreed/graphdata';
+const fngUrl=now=>FNG_URL+'/'+new Date(+now-370*864e5).toISOString().slice(0,10);// 1년 남짓의 추이를 함께 받습니다
 const r1=(v,d=1)=>Math.round(v*10**d)/10**d,rate=x=>String(x||'').replace(/[^a-z ]/gi,'').trim().slice(0,20)||null;
 export function parseFng(b){const f=b?.fear_and_greed,sc=Number(f?.score),at=Date.parse(f?.timestamp);if(!Number.isFinite(sc)||sc<0||sc>100||!Number.isFinite(at))throw Error('FNG_SHAPE');
  const o=x=>{const n=Number(x);return Number.isFinite(n)&&n>=0&&n<=100?r1(n):null;},p=b?.put_call_options,pd=Array.isArray(p?.data)?p.data.filter(d=>Number.isFinite(d?.x)&&Number.isFinite(d?.y)&&d.y>0&&d.y<5).at(-1):null;
  return {score:r1(sc),rating:rate(f.rating),prev:o(f.previous_close),week:o(f.previous_1_week),month:o(f.previous_1_month),asOf:new Date(at).toISOString(),
-  putCall:pd?{value:r1(pd.y,3),score:o(p.score),rating:rate(p.rating),asOf:new Date(pd.x).toISOString()}:null};}
-export async function fetchFng(fetch,now=new Date(),old=null){if(old?.fng&&+now-Date.parse(old.fng.fetchedAt)<25*60000)return null;
- const r=await fetch(FNG_URL,{headers:{Accept:'application/json','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',Referer:'https://edition.cnn.com/'},redirect:'error',signal:AbortSignal.timeout(15000)});
+  putCall:pd?{value:r1(pd.y,3),score:o(p.score),rating:rate(p.rating),asOf:new Date(pd.x).toISOString()}:null,
+  hist:{fg:fngDaily(b?.fear_and_greed_historical?.data,v=>v>=0&&v<=100,1),pc:fngDaily(p?.data,v=>v>0&&v<5,3)}};}
+const fngDaily=(d,ok,k)=>{const m=new Map();for(const x of Array.isArray(d)?d:[]){if(!Number.isFinite(x?.x)||!Number.isFinite(x?.y)||!ok(x.y))continue;m.set(new Date(x.x).toISOString().slice(0,10),r1(x.y,k));}return [...m].sort((a,b)=>a[0]<b[0]?-1:1).slice(-400);};
+const okHist=(h,ok)=>Array.isArray(h)?h.filter(x=>Array.isArray(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x[0])&&Number.isFinite(x[1])&&ok(x[1])).slice(-400).map(x=>[x[0],x[1]]):[];
+export async function fetchFng(fetch,now=new Date(),old=null){if(old?.fng?.hist?.fg?.length&&+now-Date.parse(old.fng.fetchedAt)<25*60000)return null;
+ const r=await fetch(fngUrl(now),{headers:{Accept:'application/json','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',Referer:'https://edition.cnn.com/'},redirect:'error',signal:AbortSignal.timeout(15000)});
  if(!r.ok)throw Error('HTTP_'+r.status);return {...parseFng(await r.json()),fetchedAt:now.toISOString()};}
 export const okFng=f=>{if(!f||!Number.isFinite(f.score)||f.score<0||f.score>100||!Number.isFinite(Date.parse(f.asOf))||!Number.isFinite(Date.parse(f.fetchedAt)))return null;const n=x=>Number.isFinite(x)&&x>=0&&x<=100?x:null,pc=f.putCall;
  return {score:f.score,rating:rate(f.rating),prev:n(f.prev),week:n(f.week),month:n(f.month),asOf:new Date(Date.parse(f.asOf)).toISOString(),fetchedAt:new Date(Date.parse(f.fetchedAt)).toISOString(),
-  putCall:pc&&Number.isFinite(pc.value)&&pc.value>0&&pc.value<5&&Number.isFinite(Date.parse(pc.asOf))?{value:pc.value,score:n(pc.score),rating:rate(pc.rating),asOf:new Date(Date.parse(pc.asOf)).toISOString()}:null};};
+  putCall:pc&&Number.isFinite(pc.value)&&pc.value>0&&pc.value<5&&Number.isFinite(Date.parse(pc.asOf))?{value:pc.value,score:n(pc.score),rating:rate(pc.rating),asOf:new Date(Date.parse(pc.asOf)).toISOString()}:null,
+  hist:{fg:okHist(f.hist?.fg,v=>v>=0&&v<=100),pc:okHist(f.hist?.pc,v=>v>0&&v<5)}};};
 export async function fetchUSQuotes(fetch=globalThis.fetch,now=new Date(),old=null){const retrievedAt=now.toISOString();
  const {ok,errors}=await batch(usQuoteSources,async s=>{const r=normalizeGlobalChart(await get(fetch,s.symbol,'?interval=5m&range=1d'),s,retrievedAt);return {id:s.id,value:r.value,change:r.change,changePct:r.changePct,previousClose:r.previousClose,asOf:r.asOf,quoteDate:r.quoteDate,marketState:r.marketState,currency:r.currency};});
  let daily=null;if(old?.daily?.date!==day(now)||dailySources.some(s=>!old.daily.series?.[s.id])){const d=await batch(dailySources,async s=>({id:s.id,rows:normalizeDaily(await get(fetch,s.symbol,'?interval=1d&range='+(s.range||'2y')),s)}));errors.push(...d.errors);if(d.ok.length)daily={date:day(now),series:Object.fromEntries(d.ok.map(x=>[x.id,x.rows]))};}
