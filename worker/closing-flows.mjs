@@ -2,7 +2,7 @@ import {marketSession,sessionRecoveryAllowed,minutes,timeOf} from '../shared/mar
 import {accessToken,tr,kst,collectionFetch} from './ls.mjs';
 import {archivePutClose} from './put-daily.mjs';
 import {appendFlowHistory} from './flow-history.mjs';
-import {rawFlows,indexQuote} from './details.mjs';
+import {rawFlows,indexQuote,unifiedFlows} from './details.mjs';
 import {createCoordinatedSession as createSession} from './ls-session.mjs';
 
 // Capture the final flow/index sample; today alone can recover a missed closing sample.
@@ -30,7 +30,7 @@ export async function collectClosingFlows(env,{clock=()=>new Date(),openSession=
   const token=await accessToken(env,fetcher,clock().getTime(),false);
   const daily=(await tr(token,'t8410',{shcode:'005930',gubun:'2',qrycnt:2,sdate:'',edate:date.replaceAll('-',''),cts_date:'',comp_yn:'N',sujung:'N'},undefined,fetcher)).data;
   if(daily.t8410OutBlock1?.map(r=>r.date).sort().at(-1)!==date.replaceAll('-',''))throw Error('TRADE_DATE');
-  const data=(await tr(token,'t1601',{gubun1:'2',gubun2:'2',gubun3:'',gubun4:'2',exchgubun:'K'},undefined,fetcher)).data;
+  const unified=await unifiedFlows((c,b)=>tr(token,c,b,undefined,fetcher));
   const indices={};
   const observedAt=clock().toISOString();
   for(const [code,market] of [['001','KOSPI'],['301','KOSDAQ']]){
@@ -39,7 +39,7 @@ export async function collectClosingFlows(env,{clock=()=>new Date(),openSession=
    indices[market]={...old.indices?.[market],...quote,asOf:observedAt};
   }
   if(kst(clock()).date!==date||!(closingFlowWindow(clock())||closingFlowRecoveryWindow(clock())))return;
-  const flows={asOf:observedAt,unit:'억원',source:'LS증권 KRX · t1601 금액 순매수'+(recovery?' · 마감 후 재조회':''),segments:rawFlows(data)};
+  const flows={asOf:observedAt,unit:'억원',scope:unified.venue==='U'?'KRX+NXT 통합':'KRX',source:'LS증권 '+(unified.venue==='U'?'KRX+NXT 통합':'KRX')+' · t1601 금액 순매수'+(unified.derivativesVenue?' (선물·옵션은 KRX)':'')+(recovery?' · 마감 후 재조회':''),segments:unified.segments};
   const merged={...old,asOf:flows.asOf,checkedAt:flows.asOf,flows,indices,errors:{...old.errors}};
   for(const key of ['flows','ls','KOSPI','KOSDAQ'])delete merged.errors[key];
   if(recovery)merged.closingRecovery={method:'LS_KRX_CLOSING_RECOVERY_V1',tradeDate:date,observedAt:flows.asOf,targetClose:marketSession(date).flowEnd.slice(0,2)+':'+marketSession(date).flowEnd.slice(2)+' KST',note:'마감 이후 재조회 · 실제 관측 시각 보존'};

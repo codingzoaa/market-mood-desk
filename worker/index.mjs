@@ -70,7 +70,7 @@ export async function collect(env){
    for(let page=0;page<5&&count<100;page++){
     await wait(1100);
     stage='RANK_'+market+'_PAGE_'+page;
-    const response=await requestTR('t1463',{gubun,jnilgubun:'0',jc_num:0,sprice:0,eprice:0,volume:0,idx,jc_num2:0},continuation);
+    const response=await requestTR('t1463',{gubun,jnilgubun:'0',jc_num:0,sprice:0,eprice:0,volume:0,idx,jc_num2:0,exchgubun:'U'},continuation);
     const rows=response.data.t1463OutBlock1;if(!Array.isArray(rows))throw new LSFailure('LS_RESPONSE_INVALID');
     for(const row of rows){if(count>=100)break;if(seen.has(row.shcode))throw new LSFailure('LS_RESPONSE_INVALID');seen.add(row.shcode);count++;
      stage='RANK_NORMALIZE_'+market;
@@ -93,7 +93,7 @@ export async function collect(env){
   stage='STORE';
   const asOf=new Date(now).toISOString();
   const registry=await readStockRegistry(env).catch(()=>({entries:[]}));
-  const snapshot=attachStockSectors({date:end.date,asOf,source:'LS증권 KRX · 시장별 거래대금 최대100개 수집 · 섹터맵 분류 연결',stocks,etfs,metrics,note:''},registry);
+  const snapshot=attachStockSectors({date:end.date,asOf,source:'LS증권 KRX+NXT 통합 · 시장별 거래대금 최대100개 수집 · 섹터맵 분류 연결',stocks,etfs,metrics,note:''},registry);
   await env.DB.batch([env.DB.prepare('INSERT INTO snapshots(date,payload,updated_at) VALUES(?,?,?) ON CONFLICT(date) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind(snapshot.date,JSON.stringify(snapshot),new Date().toISOString()),env.DB.prepare("DELETE FROM snapshots WHERE date < date('now','-365 day')")]);
   try{await persistBriefingObservation(env,snapshot);}catch{/* Briefing failure never interrupts quote collection. */}
   try{await recordRadar(env,snapshot)}catch{console.warn("RADAR_SAMPLE_UNAVAILABLE")}

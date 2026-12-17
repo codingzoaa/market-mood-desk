@@ -1,5 +1,5 @@
 import {marketSession,sessionRecoveryAllowed,minutes,timeOf} from '../shared/market-session.mjs';
-import {accessToken,tr,kst,number,collectionFetch} from './ls.mjs';
+import {accessToken,tr,kst,number,collectionFetch,venueTR,VENUE_LABEL} from './ls.mjs';
 import {createCoordinatedSession as createSession} from './ls-session.mjs';
 const pause=()=>new Promise(r=>setTimeout(r,1100));
 export function programWindow(now=new Date()){const d=kst(now);return !['Sat','Sun'].includes(d.weekday)&&d.time>=marketSession(d.date).open&&d.time<=marketSession(d.date).flowEnd;}
@@ -48,7 +48,7 @@ export async function collectProgramFlow(env){
   const details=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('details:'+day.date).first(),d=JSON.parse(details?.payload||'{}');
   for(const [market,gubun,upcode] of [['KOSPI','0','001'],['KOSDAQ','1','301']]){
    try{
-    await pause();const flow=(await request('t1662',{gubun,gubun1:'0',gubun3:'0',exchgubun:'K'})).data;
+    await pause();const fv=await venueTR(request,'t1662',{gubun,gubun1:'0',gubun3:'0'}),flow=fv.data;status.scope=VENUE_LABEL[fv.venue];status.source='LS증권 '+VENUE_LABEL[fv.venue]+' · t1662 비차익 누적 금액 / t8409 지수';
     await pause();const index=(await request('t8409',{shcode:upcode,ncnt:5,qrycnt:100,nday:'1',sdate:day.date.replaceAll('-',''),stime:'',edate:day.date.replaceAll('-',''),etime:marketSession(day.date).flowEnd+'00',cts_date:'',cts_time:'',comp_yn:'N'})).data;
     const q=d.indices?.[market],previous=q?.value-q?.change;
     const points=normalizeProgram(flow.t1662OutBlock,(index.t8409OutBlock1||[]).filter(r=>r.date===day.date.replaceAll('-','')),previous,{endTime:bucket,date:day.date});

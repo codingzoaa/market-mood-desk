@@ -43,6 +43,12 @@ export function number(value,min=-1e15,max=1e15){
  const n=Number(value);if(!Number.isFinite(n)||n<min||n>max)throw new LSFailure('LS_RESPONSE_INVALID');return n;
 }
 export function signed(value,sign){const n=number(value,-100,10000);if(['4','5'].includes(String(sign)))return -Math.abs(n);if(['1','2'].includes(String(sign)))return Math.abs(n);return n;}
+/** Ask LS for KRX+NXT combined (exchgubun U); fall back to KRX-only (K) only when LS rejects U. */
+export async function venueTR(request,code,body,continuation){
+ try{return {...await request(code,{...body,exchgubun:'U'},continuation),venue:'U'};}
+ catch(e){if(e?.code!=='LS_TR_FAILED')throw e;return {...await request(code,{...body,exchgubun:'K'},continuation),venue:'K'};}
+}
+export const VENUE_LABEL={U:'KRX+NXT 통합',K:'KRX'};
 export const FUND_NAME=/^(?:1Q|KTOP|WOORI|KODEX|TIGER|ACE|KINDEX|RISE|KBSTAR|PLUS|ARIRANG|SOL|HANARO|KIWOOM|KOSEF|KOACT|TIMEFOLIO|TIME|WON|BNK|FOCUS|VITA|TREX|POWER|HK|ITF|MASTER|UNICORN|TRUSTON|DAISHIN343|마이티|에셋플러스|히어로즈|파워|마이다스)(?=\s|[0-9가-힣])|(ETF|ETN)/i;
 export function normalizeStock(row,market,themes=[]){
  if(!/^[0-9A-Z]{6}$/.test(row.shcode)||typeof row.hname!=='string'||!row.hname.trim()||row.hname.length>80)throw new LSFailure('LS_RESPONSE_INVALID');

@@ -1,4 +1,4 @@
-import {accessToken,tr,kst,collectWindow,collectionFetch} from './ls.mjs';
+import {accessToken,tr,kst,collectWindow,collectionFetch,venueTR} from './ls.mjs';
 import {createCoordinatedSession as createSession} from './ls-session.mjs';
 import {historicalFlowPoints,verifiedFlowScale,sourceTime} from './intraday-recovery.mjs';
 import {indexSeries} from './details.mjs';
@@ -36,9 +36,9 @@ export async function recoverPreviousIntraday(env){
   const original=await read(env,'details:'+date);if(!original)throw Error('PREVIOUS_DETAILS_MISSING');
   const d=original.value,flows={},indices={},programs={},programErrors={};
   for(const [board,market,upcode,gubun] of [['KOSPI','1','001','0'],['KOSDAQ','3','301','1']]){
-   stage='FLOWS_'+board;const rows=[];let cursor='',continuation,header,scale,complete=false;const cursors=new Set();
+   stage='FLOWS_'+board;let venue=null;const rows=[];let cursor='',continuation,header,scale,complete=false;const cursors=new Set();
    for(let page=0;page<20;page++){
-    const result=await request('t1602',{market,upcode,gubun1:'2',gubun2:'1',cts_time:cursor||' ',cts_idx:0,cnt:100,gubun3:'',exchgubun:'K'},continuation);
+    const body={market,upcode,gubun1:'2',gubun2:'1',cts_time:cursor||' ',cts_idx:0,cnt:100,gubun3:''},result=venue?await request('t1602',{...body,exchgubun:venue},continuation):await venueTR(request,'t1602',body,continuation);if(!venue)venue=result.venue;
     if(!Array.isArray(result.data.t1602OutBlock1))throw Error('PREVIOUS_FLOW_SHAPE');
     if(page===0){header=result.data.t1602OutBlock;scale=verifiedFlowScale(header,d.flows?.segments?.[board]||{});}
     rows.push(...result.data.t1602OutBlock1);
@@ -53,7 +53,7 @@ export async function recoverPreviousIntraday(env){
    indices[board]={quote:d.indices?.[board],series:indexSeries(indexRows,date)};
    if(!indices[board].quote||!d.indices[board].asOf||kst(new Date(d.indices[board].asOf)).date!==date)throw Error('PREVIOUS_INDEX_DATE');
    try{
-    const response=(await request('t1662',{gubun,gubun1:'0',gubun3:'1',exchgubun:'K'})).data;
+    const response=(await venueTR(request,'t1662',{gubun,gubun1:'0',gubun3:'1'})).data;
     programs[board]=normalizeProgram(response.t1662OutBlock,indexRows,d.indices[board].value-d.indices[board].change,{date,endTime:marketSession(date).flowEnd});if(!programs[board].length)throw Error('PROGRAM_NO_POINTS');
    }catch(e){programErrors[board]=String(e.code||e.message).replace(/[^A-Z0-9_]/g,'').slice(0,80);}
   }

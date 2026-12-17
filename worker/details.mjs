@@ -6,7 +6,7 @@ import {archivePutClose} from './put-daily.mjs';
 import {appendFlowHistory} from './flow-history.mjs';
 import {lsIndexOHLC} from './index-ohlc.mjs';
 import {createCoordinatedSession as createSession} from './ls-session.mjs';
-import {accessToken,tr,number,signed,kst,collectWindow,collectionFetch,LSFailure} from './ls.mjs';
+import {accessToken,tr,number,signed,kst,collectWindow,collectionFetch,LSFailure,venueTR,VENUE_LABEL} from './ls.mjs';
 const pause=()=>new Promise(r=>setTimeout(r,1100));
 const put=(env,id,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(value)).run();
 export function indexQuote(row){
@@ -19,6 +19,21 @@ export function indexSeries(rows,date){
  const points=rows.filter(r=>r.date===date.replaceAll('-','')).map(r=>{if(!/^\d{6}$/.test(r.time))throw new Error('CHART_TIME');return {time:r.time,value:number(r.close,0,1e7)};}).filter(p=>p.time>=marketSession(date).open+'00'&&p.time<=marketSession(date).collectEnd+'00').sort((a,b)=>a.time.localeCompare(b.time));
  if(!points.length)throw new Error('CHART_DATE');return points;
 }
+const FLOW_BODY={gubun1:'2',gubun2:'2',gubun3:'',gubun4:'2'};
+/** Spot (KOSPI·KOSDAQ) from KRX+NXT combined; derivatives stay KRX (NXT has no derivatives). */
+export async function unifiedFlows(request){
+ const u=await venueTR(request,'t1601',FLOW_BODY);
+ if(u.venue==='K')return {segments:rawFlows(u.data),venue:'K'};
+ let seg=null;try{seg=rawFlows(u.data);}catch{}
+ const spot=seg||spotFlows(u.data);
+ const derivOk=seg&&['FUTURES','CALL','PUT'].some(k=>Object.values(seg[k]).some(v=>v!==0));
+ if(derivOk)return {segments:seg,venue:'U'};
+ const k=rawFlows((await request('t1601',{...FLOW_BODY,exchgubun:'K'})).data);
+ return {segments:{...k,KOSPI:spot.KOSPI,KOSDAQ:spot.KOSDAQ},venue:'U',derivativesVenue:'K'};
+}
+const ZERO={svolume_17:0,svolume_18:0,svolume_08:0,svolume_01:0};
+/** KOSPI·KOSDAQ only (derivative blocks may be absent for NXT/combined). */
+export function spotFlows(data){return rawFlows({...data,t1601OutBlock3:data?.t1601OutBlock3||ZERO,t1601OutBlock4:data?.t1601OutBlock4||ZERO,t1601OutBlock5:data?.t1601OutBlock5||ZERO});}
 export function rawFlows(data){
  return Object.fromEntries(['KOSPI','KOSDAQ','FUTURES','CALL','PUT'].map((key,i)=>{
   const row=data['t1601OutBlock'+(i+1)];if(!row)throw new Error('FLOW_SHAPE');
@@ -55,7 +70,7 @@ export async function collectDetails(env){
    try{const quote=indexQuote((await request('t1511',{upcode:code})).data.t1511OutBlock);details.indices[market]={...quote,series:old.indices?.[market]?.series||[],asOf:details.asOf};}catch(e){details.errors[market]=e instanceof LSFailure?e.code:String(e.message).slice(0,80);}
    await pause();
   }
-  try{details.flows={asOf:details.asOf,unit:'억원',source:'LS증권 KRX · t1601 금액 순매수',segments:rawFlows((await request('t1601',{gubun1:'2',gubun2:'2',gubun3:'',gubun4:'2',exchgubun:'K'})).data)};}catch(e){details.errors.flows=e instanceof LSFailure?e.code:String(e.message).slice(0,80);}
+  try{const f=await unifiedFlows(request);details.flows={asOf:details.asOf,unit:'억원',scope:VENUE_LABEL[f.venue],source:'LS증권 '+VENUE_LABEL[f.venue]+' · t1601 금액 순매수'+(f.derivativesVenue?' (선물·옵션은 KRX)':''),segments:f.segments};}catch(e){details.errors.flows=e instanceof LSFailure?e.code:String(e.message).slice(0,80);}
   // Optional OI: disabled unless the actual 8-character near-month KOSPI200 contract is configured.
   // Never reuse an old-contract observation when the futures contract rolls.
   if(typeof env.LS_KOSPI200_FUTURES_CODE==='string' && /^[0-9A-Z]{8}$/.test(env.LS_KOSPI200_FUTURES_CODE)){

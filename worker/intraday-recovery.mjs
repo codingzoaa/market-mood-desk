@@ -1,7 +1,7 @@
 import {marketSession,sessionRecoveryAllowed,minutes,timeOf} from '../shared/market-session.mjs';
 import {createCoordinatedSession as createSession} from './ls-session.mjs';
-import {accessToken,tr,number,kst,collectWindow,collectionFetch} from './ls.mjs';
-import {indexQuote,indexSeries,rawFlows} from './details.mjs';
+import {accessToken,tr,number,kst,collectWindow,collectionFetch,venueTR} from './ls.mjs';
+import {indexQuote,indexSeries,rawFlows,spotFlows} from './details.mjs';
 const pause=()=>new Promise(r=>setTimeout(r,1100));
 const put=(env,id,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(value)).run();
 export function sourceTime(value){
@@ -53,9 +53,10 @@ export async function recoverIntradayFlows(env){
   session=await createSession(env);const fetcher=sessionRecoveryAllowed(env)?session.fetch:collectionFetch(session.fetch),token=await accessToken(env,fetcher,Date.now(),false),request=(c,b,cont)=>tr(token,c,b,cont,fetcher);
   const flows={},indices={};
   for(const [b,market,upcode] of [['KOSPI','1','001'],['KOSDAQ','3','301']]){
-   stage='HISTORY_'+b;await put(env,statusId,{date,status:'RUNNING',checkedAt,stage});await pause();const reference=rawFlows((await request('t1601',{gubun1:'2',gubun2:'2',gubun3:'',gubun4:'2',exchgubun:'K'})).data);const rows=[];let cursor='',continuation,header,scale,complete=false;const seen=new Set();
+   stage='HISTORY_'+b;await put(env,statusId,{date,status:'RUNNING',checkedAt,stage});await pause();let venue=null,reference=null;const rows=[];let cursor='',continuation,header,scale,complete=false;const seen=new Set();
    for(let page=0;page<20;page++){
-    const r=await request('t1602',{market,upcode,gubun1:'2',gubun2:'0',cts_time:cursor||' ',cts_idx:0,cnt:100,gubun3:'',exchgubun:'K'},continuation);
+    const body={market,upcode,gubun1:'2',gubun2:'0',cts_time:cursor||' ',cts_idx:0,cnt:100,gubun3:''},r=venue?await request('t1602',{...body,exchgubun:venue},continuation):await venueTR(request,'t1602',body,continuation);
+    if(!venue){venue=r.venue;await pause();const ref=(await request('t1601',{gubun1:'2',gubun2:'2',gubun3:'',gubun4:'2',exchgubun:venue})).data;reference=spotFlows(ref);}
     if(!Array.isArray(r.data.t1602OutBlock1))throw Error('FLOW_HISTORY_SHAPE');
     if(page===0){header=r.data.t1602OutBlock;scale=verifiedFlowScale(header,reference[b]);}
     rows.push(...r.data.t1602OutBlock1);await put(env,statusId,{date,status:'RUNNING',checkedAt,stage,page:page+1,rows:rows.length});const next=String(r.data.t1602OutBlock?.cts_time||'').trim();
