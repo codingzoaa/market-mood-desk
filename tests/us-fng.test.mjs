@@ -1,0 +1,14 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {parseFng,fetchFng,okFng,storeUSQuotes} from '../worker/us-quotes.mjs';
+const body={fear_and_greed:{score:62.4571,rating:'greed',timestamp:'2026-12-17T20:59:59+00:00',previous_close:55.1,previous_1_week:48.2,previous_1_month:40},put_call_options:{score:70.2,rating:'greed',data:[{x:1765900800000,y:0.83,rating:'greed'},{x:1765987200000,y:0.7812,rating:'greed'}]}};
+test('parseFng keeps score, rating and latest put/call ratio',()=>{const f=parseFng(body);assert.equal(f.score,62.5);assert.equal(f.rating,'greed');assert.equal(f.prev,55.1);assert.equal(f.putCall.value,0.781);assert.equal(f.putCall.score,70.2);});
+test('parseFng rejects a bad shape',()=>{assert.throws(()=>parseFng({}),/FNG_SHAPE/);assert.throws(()=>parseFng({fear_and_greed:{score:120,timestamp:'2026-12-17T00:00:00Z'}}),/FNG_SHAPE/);});
+test('fetchFng skips when the stored value is fresh, fetches otherwise',async()=>{const now=new Date('2026-12-17T21:00:00Z');let n=0;const f=async()=>{n++;return {ok:true,json:async()=>body}};
+ assert.equal(await fetchFng(f,now,{fng:{fetchedAt:'2026-12-17T20:50:00Z'}}),null);assert.equal(n,0);
+ const v=await fetchFng(f,now,{fng:{fetchedAt:'2026-12-17T20:20:00Z'}});assert.equal(n,1);assert.equal(v.fetchedAt,now.toISOString());
+ await assert.rejects(fetchFng(async()=>({ok:false,status:418}),now,null),/HTTP_418/);});
+test('okFng drops out-of-range fields',()=>{const v=okFng({...parseFng(body),fetchedAt:'2026-12-17T21:00:00Z',putCall:{value:9,asOf:'2026-12-17T00:00:00Z'}});assert.equal(v.putCall,null);assert.equal(okFng({score:-1}),null);});
+test('storeUSQuotes keeps the previous Fear & Greed when a run has none',async()=>{const now=new Date('2026-12-17T21:00:00Z');const old={retrievedAt:'2026-12-17T20:00:00Z',rows:[],fng:{score:50}};let saved;
+ const env={DB:{prepare:q=>({bind:(...a)=>({first:async()=>({payload:JSON.stringify(old)}),run:async()=>{saved=JSON.parse(a[1]);return {}}})})}};
+ const v=await storeUSQuotes(env,{schemaVersion:1,retrievedAt:now.toISOString(),rows:[]},now);assert.deepEqual(v.fng,{score:50});
+ const w=await storeUSQuotes(env,{schemaVersion:1,retrievedAt:new Date(+now+1000).toISOString(),rows:[],fng:{...parseFng(body),fetchedAt:now.toISOString()}},new Date(+now+1000));assert.equal(w.fng.score,62.5);assert.equal(saved.fng.putCall.value,0.781);});
