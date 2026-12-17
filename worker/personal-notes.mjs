@@ -65,7 +65,7 @@ async function marketFor(env,date){
  const by={};H.forEach(x=>by[x.symbol]=x);
  return{date,idx:det?.indices||{},by,stocks:H};
 }
-async function barsOf(env,sym){const r=await get(env,'breadth-prices:'+sym).catch(()=>null)||await get(env,'breadth-prices-q:'+sym).catch(()=>null);return(r?.bars||[]).map(b=>({d:String(b.date).replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'),c:+b.close})).filter(b=>b.c>0);}
+async function barsOf(env,sym){const r=await get(env,'breadth-prices:'+sym).catch(()=>null)||await get(env,'breadth-prices-q:'+sym).catch(()=>null);return(r?.bars||[]).map(b=>({d:String(b.date).replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'),c:+b.close,h:+b.high||null,l:+b.low||null})).filter(b=>b.c>0);}
 function closeOn(bars,date,chg){const b=bars.find(x=>x.d===date);if(b)return b.c;const prev=[...bars].filter(x=>x.d<date).at(-1);return prev&&Number.isFinite(chg)?prev.c*(1+chg/100):null;}
 const corr=(a,b)=>{const n=Math.min(a.length,b.length);if(n<5)return null;const x=a.slice(-n),y=b.slice(-n),mx=x.reduce((s,v)=>s+v,0)/n,my=y.reduce((s,v)=>s+v,0)/n;let sxy=0,sxx=0,syy=0;for(let i=0;i<n;i++){sxy+=(x[i]-mx)*(y[i]-my);sxx+=(x[i]-mx)**2;syy+=(y[i]-my)**2;}return sxx&&syy?sxy/Math.sqrt(sxx*syy):null;};
 const rets=bars=>bars.slice(1).map((b,i)=>({d:b.d,r:(b.c/bars[i].c-1)*100}));
@@ -85,8 +85,11 @@ export async function evaluateItem(env,it,M,ctx){
  if(it.type==='stock'||it.type==='level'||it.type==='warn'){const s=it.symbols[0],h=M.by[s],chg=h?.changePct;const bars=await barsOf(env,s);const c=closeOn(bars,D,chg);
   if(!h&&c==null)return null;it.base??={c:D===it.start?c:closeOn(bars,it.start,null)??c,d:it.start};const cum=c&&it.base.c?(c/it.base.c-1)*100:null;data={chg,c,cum};
   out.push(`${it.names[0]} ${pct(chg)}${Number.isFinite(kc)&&Number.isFinite(chg)?` (코스피보다 ${chg-kc>=0?'강함':'약함'})`:''}${c?` · 종가 약 ${won(c)}`:''}${D>it.start&&Number.isFinite(cum)?` · 노트 뒤 누적 ${pct(cum)}`:''}`);
-  if(it.type==='level'&&c){const gap=(c/it.level-1)*100,above=c>=it.level;it.best=Math.max(it.best||0,c);it.hits=(it.hits||0)+(above?1:0);data.gap=gap;
-   out.push(above?`${won(it.level)} 위에서 마감(${it.hits}일째)`:`${won(it.level)}까지 ${pct(-gap)} 남음`);}
+  if(it.type==='level'&&c){const gap=(c/it.level-1)*100,above=c>=it.level,bar=bars.find(x=>x.d===D),hi=bar?.h,lo=bar?.l;it.best=Math.max(it.best||0,c);it.hits=(it.hits||0)+(above?1:0);data.gap=gap;
+   // 장중 고가·저가가 있으면 종가와 따로 '장중 도달'을 셉니다.
+   if(hi){it.hiMax=Math.max(it.hiMax||0,hi);data.hi=hi;}if(lo){it.loMin=Math.min(it.loMin||Infinity,lo);data.lo=lo;}
+   const touch=it.dir==='below'?lo&&lo<=it.level&&above:hi&&hi>=it.level&&!above;if(touch)it.touch=(it.touch||0)+1;
+   out.push(above?(touch?`종가는 ${won(it.level)} 위(${it.hits}일째)지만 장중 ${won(lo)}까지 밀렸습니다`:`${won(it.level)} 위에서 마감(${it.hits}일째)`):touch?`장중 고가 ${won(hi)}으로 ${won(it.level)}을 넘었지만 종가는 ${pct(-gap)} 아래`:`${won(it.level)}까지 ${pct(-gap)} 남음${hi?` · 장중 고가 ${won(hi)}`:''}`);}
   if(it.type==='warn'){const st=mwStatus(s,ctx.warn);
    if(!st)out.push('시장경보(투자경고·위험·단기과열) 목록에 없습니다');
    else if(st.k==='released'){out.push(`${KL[st.x.kind]||'시장경보'} 해제 확인(${fmd(st.x.releasedOn)})`);it.released=st.x.releasedOn;}
@@ -107,7 +110,7 @@ export async function evaluateItem(env,it,M,ctx){
 }
 export function verdict(it,last){
  const d=last?.data||{};
- if(it.type==='level')return it.dir==='below'?((it.hits||0)<tradingDaysBetween(it.start,it.end)?`기한 동안 ${won(it.level)} 아래로 마감한 날이 있었습니다.`:`기한 동안 ${won(it.level)}을 지켰습니다.`):it.hits?`기한 동안 ${won(it.level)} 위 마감 ${it.hits}일 · 종가 최고 ${won(it.best)}. 돌파는 확인됐습니다.`:`기한 동안 종가 최고 ${won(it.best)}로 ${won(it.level)} 돌파는 확인되지 않았습니다.`;
+ if(it.type==='level')return it.dir==='below'?((it.hits||0)<tradingDaysBetween(it.start,it.end)?`기한 동안 ${won(it.level)} 아래로 마감한 날이 있었습니다.`:it.touch?`종가로는 ${won(it.level)}을 지켰지만 장중에는 ${it.touch}일 그 아래로 밀렸습니다(장중 최저 ${won(it.loMin)}).`:`기한 동안 ${won(it.level)}을 지켰습니다.`):it.hits?`기한 동안 ${won(it.level)} 위 마감 ${it.hits}일 · 종가 최고 ${won(it.best)}. 돌파는 확인됐습니다.`:it.touch?`종가 돌파는 없었지만 장중에는 ${it.touch}일 ${won(it.level)}을 넘었습니다(장중 최고 ${won(it.hiMax)}, 종가 최고 ${won(it.best)}).`:`기한 동안 종가 최고 ${won(it.best)}로 ${won(it.level)} 돌파는 확인되지 않았습니다.`;
  if(it.type==='warn')return it.released?`${fmd(it.released)} 해제됐고, 노트 뒤 누적 ${pct(d.cum)}입니다.`:it.hold?`노트 뒤 누적 ${pct(d.cum)}로 ${d.cum>=-5?'잘 버텼습니다':'밀렸습니다'}.`:`노트 뒤 누적 ${pct(d.cum)}입니다.`;
  if(it.type==='pair')return it.n?`${it.n}거래일 중 ${it.same}일 같은 방향(${Math.round(it.same/it.n*100)}%)으로 ${it.same/it.n>=.7?'같이 움직였습니다':it.same/it.n<=.4?'따로 움직였습니다':'반반이었습니다'}.`:'비교할 거래일이 없었습니다.';
  if(it.type==='theme')return`기한 동안 테마 누적 약 ${pct(it.cum)}로 ${it.cum>0?'강세가 이어졌습니다':'강세가 이어지지 않았습니다'}.`;
