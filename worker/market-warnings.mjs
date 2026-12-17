@@ -62,7 +62,17 @@ export async function collectMarketWarnings(env,{now=new Date(),force=false,paus
  }catch(e){const err=String(e?.code||e?.message||'FAILED').replace(/[^A-Z0-9_]/gi,'').slice(0,60);await put(env,'market-warnings:error',{at:new Date().toISOString(),error:err}).catch(()=>{});return {status:'failed',error:err};}
  finally{if(session)await session.close();}
 }
+/** Attach the last 21 daily closes (KRX raw, trading days only) from the breadth price store. */
+export async function attachCloses(env,v){
+ const rows=[...(v.lists?.warning||[]),...(v.lists?.risk||[])];
+ await Promise.all(rows.map(async x=>{
+  const r=await get(env,'breadth-prices:'+x.symbol).catch(()=>null)||await get(env,'breadth-prices-q:'+x.symbol).catch(()=>null);
+  const bars=Array.isArray(r?.bars)?r.bars.filter(b=>b&&/^\d{8}$/.test(b.date)&&b.close>0):[];
+  if(bars.length)x.closes=bars.slice(-21).map(b=>[b.date.slice(0,4)+'-'+b.date.slice(4,6)+'-'+b.date.slice(6),b.close]);
+ }));
+ return v;
+}
 export async function readMarketWarnings(env){
- const v=await get(env,ID);if(v)return v;
+ const v=await get(env,ID);if(v)return attachCloses(env,v);
  const e=await get(env,'market-warnings:error');return {status:'waiting',error:e?.error||null,at:e?.at||null};
 }
