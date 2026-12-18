@@ -56,3 +56,8 @@ test('free allowance: cap is enforced atomically and exhausted budget skips the 
  assert.ok(ALL_CAP<10000);assert.ok(neurons(LIVE_MODEL,1000,1000)<40);});
 test('cadence: 10 minutes 20-06 KST, 30 minutes otherwise',async()=>{const {everyAt}=await import('../worker/us-live.mjs');
  assert.equal(everyAt(new Date('2026-12-18T11:00:00Z')),6e5);assert.equal(everyAt(new Date('2026-12-18T20:59:00Z')),6e5);assert.equal(everyAt(new Date('2026-12-18T21:00:00Z')),18e5);assert.equal(everyAt(new Date('2026-12-18T05:00:00Z')),18e5);});
+test('rejects Japanese/Chinese characters, clickbait and unrelated same-company items',async()=>{const m=await import('../worker/us-live.mjs');
+ assert.equal(m.checkKo('Jim Cramer on Nvidia','ジム 크라머, 엔비디아'),'FOREIGN_SCRIPT');assert.equal(m.checkKo('Procter & Gamble','프로ク터 앤 갬블'),'FOREIGN_SCRIPT');
+ for(const t of ['Could These 4 Letters Destroy Nvidia?','What Moved Robinhood Stock?',"Alphabet Stock: What Is Behind Thursday's Move?",'Jim Cramer has a new verdict on SpaceX, Nvidia and Micron stocks'])assert.ok(m.CLICK.test(t),t);
+ assert.ok(!m.CLICK.test('Wells Fargo Sets $650 AMD Stock Target on AI Chip Growth'));
+ const p='2026-12-18T15:00:00.000Z';assert.notEqual(m.eventKey('Nvidia shares slip in late trading',p),m.eventKey('Nvidia CEO speaks at conference about robots',p));});
