@@ -2,6 +2,7 @@ import {recordRadar,getRadar} from './radar.mjs';
 import {recordThemeFlow,readThemeFlow} from './theme-flow.mjs';
 import {readCatalysts} from './catalysts.mjs';
 import {collectUSNews,readUSNews} from './us-news.mjs';
+import {collectNewsInsight,readNewsInsight} from './news-insight.mjs';
 import {recordDataHealth,readDataHealth} from './data-health.mjs';
 import {hourlyVwmaEnabled} from './vwma-notification-policy.mjs';
 import {readDailyInvestor,collectDailyInvestor,handleCollectDailyInvestor} from './investor-daily.mjs';
@@ -169,6 +170,7 @@ export default {
   if(path==='/api/market-warnings'){try{return reply(await readMarketWarnings(env));}catch{return reply({error:'MARKET_WARNINGS_UNAVAILABLE'},503);}}
   if(path==='/api/investor-top'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return reply({error:'DATE'},400);try{return reply(await readInvestorTop(env,date));}catch{return reply({error:'INVESTOR_TOP_UNAVAILABLE'},503);}}
   if(path==='/api/macro-kr'){try{return reply(await readMacroKR(env));}catch{return reply({error:'MACRO_KR_UNAVAILABLE'},503);}}
+  if(path==='/api/news-insight'){const m=new URL(request.url).searchParams.get('m')||'us';if(!['kr','us'].includes(m))return reply({error:'MARKET'},400);try{return reply(await readNewsInsight(env,m));}catch{return reply({error:'NEWS_INSIGHT_UNAVAILABLE'},503);}}
   if(path==='/api/us-news'){try{return reply(await readUSNews(env));}catch{return reply({error:'US_NEWS_UNAVAILABLE'},503);}}
   if(path==='/api/us-quotes'){try{return reply(await readUSQuotes(env));}catch{return reply({error:'US_QUOTES_UNAVAILABLE'},503);}}
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
@@ -270,7 +272,7 @@ export default {
   if(env.MARKET_COLLECTION_PAUSED==='1')return;
   ctx.waitUntil(autoClassifyPending(env));
   if(event.cron!=='*/5 * * * *'&&pnotesWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(runPersonalNotes(env).catch(()=>null).then(()=>sendPnoteDigest(env)).catch(()=>null));
-  if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectUSNews(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectFinnhub(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
+  if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectUSNews(env,new Date(event.scheduledTime||Date.now())).catch(()=>null).then(()=>collectNewsInsight(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null));ctx.waitUntil(collectFinnhub(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
   ctx.waitUntil(collectDailyInvestor(env));
   if(event.cron==='*/5 * * * *')ctx.waitUntil(collectInvestorTop(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null).then(()=>collectMarketWarnings(env,{now:new Date(event.scheduledTime||Date.now())})).catch(()=>null).then(()=>collectStockThemes(env,{now:new Date(event.scheduledTime||Date.now())})).catch(()=>null));
   // The all-day classification tick only reuses the former 08–15 quote slots.
