@@ -54,3 +54,5 @@ test('free allowance: cap is enforced atomically and exhausted budget skips the 
  let called=false;env.AI={run:async()=>{called=true;}};await fetchFeed(env,cnbc,now,async()=>new Response(FEED,{status:200}));
  await reserve(env,'us-live',2899,0,now);assert.equal((await translateBatch(env,now)).status,'budget');assert.equal(called,false);
  assert.ok(ALL_CAP<10000);assert.ok(neurons(LIVE_MODEL,1000,1000)<40);});
+test('cadence: 10 minutes 20-06 KST, 30 minutes otherwise',async()=>{const {everyAt}=await import('../worker/us-live.mjs');
+ assert.equal(everyAt(new Date('2026-12-18T11:00:00Z')),6e5);assert.equal(everyAt(new Date('2026-12-18T20:59:00Z')),6e5);assert.equal(everyAt(new Date('2026-12-18T21:00:00Z')),18e5);assert.equal(everyAt(new Date('2026-12-18T05:00:00Z')),18e5);});
