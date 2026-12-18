@@ -36,7 +36,7 @@ const norm=t=>t.toLowerCase().replace(/[^a-z0-9]+/g,'');
 export function mergeUSNews(old,fresh,now=new Date()){
  const seen=new Set(),out=[];
  for(const r of [...fresh,...(old||[])].sort((a,b)=>Date.parse(b.published)-Date.parse(a.published))){
-  const t=Date.parse(r.published);if(!(t>+now-36*36e5&&t<+now+10*60000))continue;
+  if(US_JUNK.test(r.headline))continue;const t=Date.parse(r.published);if(!(t>+now-36*36e5&&t<+now+10*60000))continue;
   const k=norm(r.headline);if(seen.has(k)||seen.has(r.link))continue;seen.add(k);seen.add(r.link);out.push(r);
  }
  return out.slice(0,200);
