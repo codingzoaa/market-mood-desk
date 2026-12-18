@@ -9,13 +9,13 @@ const put=(env,id,v)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) 
 export function dailyReference(details,board){return details.flatMap(d=>{const f=d.flows?.segments?.[board],q=d.indices?.[board];return f&&q&&[f.individual,f.foreign,f.institution,q.value].every(Number.isFinite)&&!d.errors?.flows?[{date:d.date,index:q.value,individual:f.individual,foreign:f.foreign,institution:f.institution,asOf:d.flows.asOf,source:'LS증권 KRX · 일별 관측'}]:[];});}
 export function normalizeDailyInvestor(rows,prices,references){
  if(!Array.isArray(rows)||!rows.length||!Array.isArray(prices)||!prices.length)throw Error('DAILY_HISTORY_EMPTY');
- const refs=new Map(references.map(r=>[r.date,r])),quotes=new Map(prices.map(p=>[day(p.date),val(p.close)])),groups=[['sa_08','individual'],['sa_17','foreign'],['sa_18','institution']];
+ const refs=new Map(references.map(r=>[r.date,r])),quotes=new Map(prices.map(p=>[day(p.date),val(p.close)])),turn=new Map(prices.map(p=>[day(p.date),val(p.value)])),groups=[['sa_08','individual'],['sa_17','foreign'],['sa_18','institution']];
  const overlap=rows.filter(r=>refs.has(day(r.date))&&groups.every(([k])=>val(r[k])!==null));
  const matches=factor=>overlap.filter(r=>groups.every(([k,key])=>Math.abs(val(r[k])*factor-refs.get(day(r.date))[key])<=Math.max(5,Math.abs(refs.get(day(r.date))[key])*.003)));
  const need=Math.min(2,overlap.length);if(!need)throw Error('DAILY_UNIT_REFERENCE_MISSING');
  const factors=[1,.01,.0001].filter(f=>matches(f).length>=need&&matches(f).some(r=>Math.abs(val(r.sa_08)*f)>10));if(factors.length!==1){const error=Error('DAILY_UNIT_UNVERIFIED');error.evidence=overlap.slice(-3).map(r=>({date:day(r.date),raw:groups.map(([k])=>val(r[k])),reference:groups.map(([,k])=>refs.get(day(r.date))[k])}));throw error;}
  const factor=factors[0],seen=new Set(),points=[];
- for(const r of rows){const date=day(r.date),index=quotes.get(date);if(!date||seen.has(date)||!index||!groups.every(([k])=>val(r[k])!==null))continue;seen.add(date);points.push({date,index,individual:val(r.sa_08)*factor,foreign:val(r.sa_17)*factor,institution:val(r.sa_18)*factor,...(val(r.sa_06)!==null?{pension:val(r.sa_06)*factor}:{}),source:'LS증권 KRX · t1665/t1617·t8429'});}
+ for(const r of rows){const date=day(r.date),index=quotes.get(date);if(!date||seen.has(date)||!index||!groups.every(([k])=>val(r[k])!==null))continue;seen.add(date);points.push({date,index,individual:val(r.sa_08)*factor,foreign:val(r.sa_17)*factor,institution:val(r.sa_18)*factor,...(val(r.sa_06)!==null?{pension:val(r.sa_06)*factor}:{}),...(turn.get(date)>0?{turnoverEok:Math.round(turn.get(date)/100)}:{}),source:'LS증권 KRX · t1665/t1617·t8429'});}
  if(!points.length)throw Error('DAILY_INDEX_MISSING');return {points:points.sort((a,b)=>a.date.localeCompare(b.date)),factor,referenceDates:matches(factor).map(r=>day(r.date))};
 }
 const INTEGRATED_KEY='investor-daily:integrated:v1';
