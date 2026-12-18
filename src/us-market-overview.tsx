@@ -44,7 +44,7 @@ export default function USMarketOverview({date,demo,now,compact=false}:{compact?
  const q=close?.rows?.find((r:any)=>r.symbol===id);
  return <li key={id}><span>{label} · {id}</span><b title={q?fmtMarketTime(q.asOf):undefined}>{q?(id in usExtras?q.value.toLocaleString('ko-KR')+' ':'')+fmtPct(q.changePct):'미확인'}</b></li>
  });
- const ordered=groups;
+ const ordered=phase==='pre'?[groups[1],groups[0]]:groups;
  const pending=!demo&&!failed&&feed?.observationDate!==date;
  const collected=feed?.observationDate===date?feed.retrievedAt:null;
  const status=pending?'해외 지표 확인 중…':!collected?'수집 기록 없음':(now-Date.parse(collected)>30*60000?'수집 지연 · ':'')+'최근 수집 '+fmtMarketTime(collected);
@@ -57,7 +57,7 @@ export default function USMarketOverview({date,demo,now,compact=false}:{compact?
    {ordered.map(group=><section key={group.title} className="panel"><h3>{group.title}</h3><div className="mn32-us-quotes">{!pending&&group.ids.map(quote)}</div></section>)}
    <section className="panel"><h3>미국 11개 섹터 · ETF 기준</h3><small>{close?close.date+' 뉴욕 종가 · '+close.provider:'제공 계약 대기 · 미확인'}</small><ul className="mn32-us-sectors">{instruments(sectorFunds)}</ul></section>
    <section className="panel"><h3>변동성 · 금리 · 원자재</h3><ul className="mn4-macro">{instruments(usExtras)}</ul></section>
-   <section className="panel"><h3>미국 거래대금 TOP10</h3><p>NYSE · 나스닥 보통주 / ETF 제외 / 정규장 USD</p>{close?.rows.some((r:any)=>r.turnoverUSD)?close.rows.filter((r:any)=>r.turnoverUSD).sort((a:any,b:any)=>b.turnoverUSD-a.turnoverUSD).map((r:any)=><p key={r.symbol}>{r.symbol} · {fmtPct(r.changePct)} · ${r.turnoverUSD.toLocaleString()} · {fmtMarketTime(r.asOf)}</p>):'거래대금 미연동'}</section>
+   <section className="panel"><h3>미국 거래대금 TOP10</h3><p>NYSE · 나스닥 보통주 / ETF 제외 / 정규장 USD</p>{close?.rows.some((r:any)=>Number.isFinite(r.turnoverUSD)&&r.turnoverUSD>0)?close.rows.filter((r:any)=>Number.isFinite(r.turnoverUSD)&&r.turnoverUSD>0).sort((a:any,b:any)=>b.turnoverUSD-a.turnoverUSD).slice(0,10).map((r:any)=><p key={r.symbol}>{r.symbol} · {fmtPct(r.changePct)} · ${r.turnoverUSD.toLocaleString()} · {fmtMarketTime(r.asOf)}</p>):'거래대금 미연동'}</section>
   </div>
   <p className="v2-caption">지연 시세 포함 · ETF 등락률은 섹터 지수와 다를 수 있습니다. 미국 거래일은 2026~2027 NYSE 정규장 기준입니다.</p>
  </section>;

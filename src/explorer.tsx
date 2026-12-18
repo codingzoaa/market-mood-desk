@@ -56,7 +56,8 @@ export default function Explorer({
     }
   });
   const [limit, more] = useState(50),
-    [feed, save] = useState<any>(null);
+    [feed, save] = useState<any>(null),
+    [showMetrics, setShowMetrics] = useState(false);
   useEffect(() => {
     if (demo) return;
     const ac = new AbortController();
@@ -101,6 +102,11 @@ export default function Explorer({
       sessionStorage.setItem('mn4-explorer', JSON.stringify(next));
     } catch {}
   };
+  const reset = () => {
+    set({ ...defaults });
+    more(50);
+    try { sessionStorage.removeItem('mn4-explorer'); } catch {}
+  };
   const options = (key: string, label: string, values: string[]) => (
     <select aria-label={label} value={filters[key]} onChange={(e) => update(key, e.target.value)}>
       <option value="">{label}</option>
@@ -115,7 +121,7 @@ export default function Explorer({
         {selected.length} / {rows.length}종목 ·{' '}
         {current ? fmtMarketTime(current.stockAsOf || current.asOf) : '자료 없음'}
       </strong>
-      <div className="mn4-actions">
+      <div className="mn4-actions mn4-explorer-filters">
         <input
           aria-label="종목명 또는 코드"
           placeholder="종목명 · 코드"
@@ -172,7 +178,8 @@ export default function Explorer({
         강세 +4% 이상 · 주도주 강세 중 1,500억 이상 · 신규/이탈은 직전 거래일과 공통 관측 종목만
         비교 · 신고가/상한가는 100억 이상 검증분
       </p>
-      <div className="mn4-scroll">
+      <div className="mn4-explorer-controls"><button className="btn" onClick={reset}>필터 초기화</button><button className="btn mn4-mobile-metrics" aria-pressed={showMetrics} onClick={() => setShowMetrics(v => !v)}>{showMetrics ? '핵심 열만 보기' : 'RS·점수 상세 보기'}</button></div>
+      <div className={'mn4-scroll mn4-explorer-scroll' + (showMetrics ? ' show-metrics' : '')} tabIndex={0} role="region" aria-label="종목 탐색 결과">
         <table>
           <thead>
             <tr>
@@ -189,7 +196,7 @@ export default function Explorer({
                   <td>
                     <button className="text-link" onClick={() => onStock(s)}>
                       {s.name}
-                    </button>
+                    </button><small className="mn4-stock-subtitle">{s.symbol} · {sector || '미분류'}{s.move && s.move !== '해당 없음' ? ' · '+s.move : ''}</small>
                   </td>
                   <td>
                     <ChangePct value={s.changePct} />
@@ -206,7 +213,7 @@ export default function Explorer({
           </tbody>
         </table>
       </div>
-      {!selected.length && <p>조건 일치 또는 검증 자료 없음</p>}
+      {!selected.length && <p role="status">{!current ? '선택한 날짜의 시세 자료가 없습니다. 조회 기준일을 확인하세요.' : !rows.length ? '수집된 유효 종목이 없습니다.' : '조건에 맞는 종목이 없습니다. 필터를 초기화하거나 조건을 변경하세요.'}</p>}
       {selected.length > limit && (
         <button className="btn" onClick={() => more(limit + 50)}>
           50개 더 보기
