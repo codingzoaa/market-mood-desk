@@ -1,5 +1,6 @@
 import {recordRadar,getRadar} from './radar.mjs';
 import {recordThemeFlow,readThemeFlow} from './theme-flow.mjs';
+import {readCatalysts} from './catalysts.mjs';
 import {recordDataHealth,readDataHealth} from './data-health.mjs';
 import {hourlyVwmaEnabled} from './vwma-notification-policy.mjs';
 import {readDailyInvestor,collectDailyInvestor,handleCollectDailyInvestor} from './investor-daily.mjs';
@@ -157,6 +158,7 @@ export default {
   if(path==='/api/session-recovery-status'){const date=new URL(request.url).searchParams.get('date');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('session-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{date,status:'not_attempted'});}
   if(path==='/api/intraday-backfill-status'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('previous-intraday-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{checkedOn:date,status:'NOT_ATTEMPTED'});}
   if(path==='/api/investor-daily'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readDailyInvestor(env,date));}catch{return reply({error:'DAILY_FLOW_UNAVAILABLE'},503);}}
+  if(path==='/api/catalysts'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readCatalysts(env,date));}catch{return reply({error:'CATALYSTS_UNAVAILABLE'},503);}}
   if(path==='/api/theme-flow'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readThemeFlow(env,date));}catch{return reply({error:'THEME_FLOW_UNAVAILABLE'},503);}}
   if(path==='/api/radar'){const date=new URL(request.url).searchParams.get('date');if(!date||date>kst().date)return reply({error:'DATE'},400);try{return reply(await getRadar(env,date))}catch{return reply({error:'RADAR_UNAVAILABLE'},503)}}
   if(path==='/api/market-briefing'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketBriefing(env,date,new URL(request.url).searchParams.get('history')==='1'));}catch{return reply({error:'BRIEFING_UNAVAILABLE'},503);}}

@@ -19,7 +19,9 @@ const write=(env,key,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUE
 export async function readStockNews(env,date,id){const row=await read(env,'stock-news:'+date);const items=row?.items||[];return {date,provider:'LS증권 종목뉴스',coverage:'실시간 수신 표본 · 연결 공백 및 수집 시작 전 기사는 포함하지 않음',status:row?.status||'not_collected',error:row?.error||null,checkedAt:row?.checkedAt||null,items:id?items.filter(x=>x.id===id):items};}
 // Over the cap, drop the oldest item that names no listed stock first, so stock-tagged headlines survive the whole day.
 // 하루 보관 한도. 넘치면 종목이 안 걸린 오래된 뉴스부터 지웁니다.
-export const NEWS_CAP=2000;
+export const NEWS_CAP=3000;
+// ETF·ETN 괴리율/투자유의 같은 기계 공시는 저장하지 않습니다(하루 한도를 종목 재료 기사에 씁니다).
+export const NEWS_SKIP=/괴리율 초과|투자유의 안내|상장지수(?:증권|투자신탁)/;
 export const evictKey=items=>{for(const [k,v] of items)if(!(v?.symbols||[]).some(s=>s&&s!=='000000'))return k;return items.keys().next().value;};
 // Dedicated alarm: OAuth uses the shared gate briefly; the read-only NWS socket
 // never blocks price/account sessions, subscribes to orders, or exposes a token.
@@ -32,7 +34,7 @@ export async function collectStockNews(env,{now=new Date(),open=createCoordinate
   await new Promise((resolve,reject)=>{let settled=false;const finish=error=>{if(settled)return;settled=true;clearTimeout(timer);try{socket?.close(1000,'window completed');}catch{}error?reject(error):resolve();};const timer=setTimeout(()=>finish(),duration);
    socket=new Socket(ENDPOINT);socket.addEventListener('open',()=>socket.send(JSON.stringify({header:{token,tr_type:'3'},body:{tr_cd:'NWS',tr_key:'NWS001'}})));
    socket.addEventListener('message',event=>{let payload;try{payload=JSON.parse(event.data);}catch{return;}if(payload?.header?.rsp_cd&&payload.header.rsp_cd!=='00000'&&payload.header.rsp_cd!=='0000'){finish(Object.assign(Error('LS_NEWS_SUBSCRIPTION_REJECTED'),{code:'LS_NEWS_SUBSCRIPTION_REJECTED'}));return;}
-    const item=parseLSHeadline(payload,date);if(!item)return;accepted=true;items.set(item.id,item);while(items.size>NEWS_CAP)items.delete(evictKey(items));chain=chain.then(()=>write(env,key,{date,status:'receiving',checkedAt:new Date().toISOString(),items:[...items.values()]}));chain.catch(()=>finish(Object.assign(Error('LS_NEWS_STORAGE_FAILED'),{code:'LS_NEWS_STORAGE_FAILED'})));
+    const item=parseLSHeadline(payload,date);if(!item||NEWS_SKIP.test(item.headline))return;accepted=true;items.set(item.id,item);while(items.size>NEWS_CAP)items.delete(evictKey(items));chain=chain.then(()=>write(env,key,{date,status:'receiving',checkedAt:new Date().toISOString(),items:[...items.values()]}));chain.catch(()=>finish(Object.assign(Error('LS_NEWS_STORAGE_FAILED'),{code:'LS_NEWS_STORAGE_FAILED'})));
    });socket.addEventListener('error',()=>finish(Object.assign(Error('LS_NEWS_CONNECTION_FAILED'),{code:'LS_NEWS_CONNECTION_FAILED'})));socket.addEventListener('close',()=>finish());
   });
   await chain;await write(env,key,{date,status:accepted?'received':'no_verified_messages',checkedAt:new Date().toISOString(),items:[...items.values()]});await recordDataHealth(env,'news','success');

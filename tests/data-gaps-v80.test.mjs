@@ -20,4 +20,4 @@ test('price-level items count intraday touches separately from closes',async()=>
  const M={date:'2026-12-17',by:{'000660':{changePct:3.33}},idx:{KOSPI:{changePct:2}}};
  const r=await evaluateItem(env,it,M,{});assert.match(r.text,/장중 고가 1,265,000원으로 1,260,000원을 넘었지만/);assert.equal(it.touch,1);assert.equal(it.hits,0);
  assert.match(verdict(it,r),/장중에는 1일 1,260,000원을 넘었습니다/);});
-test('stock news keeps up to 2000 headlines a day',()=>assert.equal(NEWS_CAP,2000));
+test('stock news keeps up to 3000 headlines a day',()=>assert.equal(NEWS_CAP,3000));
