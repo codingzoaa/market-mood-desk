@@ -3,7 +3,7 @@
 // 기존 */5 크론 안에서 실행마다 가벼운 일만 합니다: 기한이 된 피드 최대 2개 조회 + 번역 1묶음(최대 8건).
 import {US_JUNK} from './us-news.mjs';
 import {reserve,settle,usageOf,neurons,budgetStatus} from './ai-budget.mjs';
-export const LIVE_MODEL='@cf/qwen/qwen3-30b-a3b-fp8';
+export const LIVE_MODEL='@cf/qwen/qwen3-30b-a3b-fp8',LIVE_FALLBACK='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 // 사용하는 피드. 이미 운영 중이던 공개 RSS만 켭니다. Google News는 다른 피드가 모두 막혔을 때만 대체로 씁니다.
 // Bloomberg Markets·FT US equities·Benzinga는 공개 번역 표시 허용 여부를 확인하지 못해 보류(HELD)합니다.
@@ -19,7 +19,7 @@ const KSTH=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',hour:'2-digit'
 export const everyAt=now=>{const h=+KSTH.format(now);return h>=20||h<6?10*60000:30*60000;};
 const EVERY0=10*60000,MAX_BYTES=2e6,BATCH=8,DAY_ITEMS=300;
 // 생활·은퇴·재무상담·광고성 기사 (us-news의 목록에 더해서)
-export const LIFE_JUNK=/\b(mortgage rates? today|savings account|CD rates?|credit card|retire(e|ment|d)?|RMD|annuit(y|ies)|estate plan|inheritance|my (wife|husband|son|daughter|mother|father|parents|boyfriend|girlfriend)|dear|ask (an|the) (advisor|expert)|best .* to buy now|deal(s)? of the day|black friday|cyber monday|gift guide|coupon|sweepstakes|horoscope|recipe)\b/i;
+export const LIFE_JUNK=/(\b(my|me|mine)\b|\bI(['’](m|ve|d|ll))?\b|\byour (money|savings|kids|family|retirement|impulse|budget|taxes)\b|impulse buys?|keeps me awake|^‘|\b(mortgage rates? today|savings account|CD rates?|credit card|retire(e|ment|d)?|RMD|annuit(y|ies)|estate plan|inheritance|my (wife|husband|son|daughter|mother|father|parents|boyfriend|girlfriend)|dear|ask (an|the) (advisor|expert)|best .* to buy now|deal(s)? of the day|black friday|cyber monday|gift guide|coupon|sweepstakes|horoscope|recipe)\b)/i;
 // --- 텍스트 ---
 const ENT={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',ndash:'–',mdash:'—',lsquo:'‘',rsquo:'’',ldquo:'“',rdquo:'”',hellip:'…'};
 /** CDATA·태그를 걷어 내고 HTML 엔티티를 제한적으로(2번까지) 해독해 순수 텍스트로 만듭니다. */
@@ -111,24 +111,27 @@ export function parseLiveAI(raw,items){let j=raw;
   let sum=null,basis='title';if(x.excerpt&&r.basis==='excerpt'&&typeof r.summaryKo==='string'&&r.summaryKo.trim()){const s=r.summaryKo.replace(/\s+/g,' ').trim().slice(0,160),src=new Set(nums(x.excerpt+' '+x.title));if(/[가-힣]/.test(s)&&!/[<>]/.test(s)&&nums(s).every(n=>src.has(n))){sum=s;basis='excerpt';}}
   out.set(i,err?{error:err}:{ko,sum,basis});}
  return out;}
+const junk=t=>US_JUNK.test(t)||LIFE_JUNK.test(t);
 const textOf=r=>r?.response??r?.choices?.[0]?.message?.content??r?.result?.response??r;
 /** 번역 대기 기사 최대 8건을 한 번의 AI 호출로 번역합니다. 무료량 예약이 거절되면 아무것도 하지 않습니다. */
 export async function translateBatch(env,now=new Date()){
  if(!env.AI||String(env.US_LIVE_AI||'1')==='0')return {status:'off'};await ensureLiveTables(env);
- const rows=(await env.DB.prepare("SELECT id,title,excerpt,content_hash FROM us_live_news WHERE status='pending' AND tries<3 AND published>? ORDER BY published DESC LIMIT ?").bind(new Date(+now-24*36e5).toISOString(),BATCH).all()).results||[];
+ const all=(await env.DB.prepare("SELECT id,title,excerpt,content_hash FROM us_live_news WHERE status='pending' AND tries<3 AND published>? ORDER BY published DESC LIMIT ?").bind(new Date(+now-24*36e5).toISOString(),BATCH*3).all()).results||[];
+ for(const x of all.filter(x=>junk(x.title)))await env.DB.prepare("UPDATE us_live_news SET status='skipped' WHERE id=?").bind(x.id).run();
+ const rows=all.filter(x=>!junk(x.title)).slice(0,BATCH);
  if(!rows.length)return {status:'idle'};
- const prompt=livePrompt(rows),inEst=Math.ceil((SYS.length+prompt.length)/2.5)+50,outMax=110*rows.length+60,max=neurons(LIVE_MODEL,inEst,outMax);
+ const prompt=livePrompt(rows),inEst=Math.ceil((SYS.length+prompt.length)/2.5)+50,outMax=110*rows.length+60,max=Math.max(neurons(LIVE_MODEL,inEst,outMax),neurons(LIVE_FALLBACK,inEst,outMax));
  const res=await reserve(env,'us-live',max,rows.length,now,DAY_ITEMS).catch(()=>null);if(!res)return {status:'budget'};
- let r,used=max;
- try{r=await env.AI.run(LIVE_MODEL,{messages:[{role:'system',content:SYS},{role:'user',content:prompt}],max_tokens:outMax,temperature:0.1});const u=usageOf(r);if(u)used=neurons(LIVE_MODEL,u.in,u.out);}
- catch(e){await settle(env,res,0,0);for(const x of rows)await env.DB.prepare('UPDATE us_live_news SET tries=tries+1,error=? WHERE id=?').bind('AI_UNAVAILABLE',x.id).run();return {status:'ai-failed'};}
+ let r,used=max,model=LIVE_MODEL,errs=[];const inp={messages:[{role:'system',content:SYS},{role:'user',content:prompt}],max_tokens:outMax,temperature:0.1};
+ for(const m of [LIVE_MODEL,LIVE_FALLBACK]){try{r=await env.AI.run(m,inp);model=m;const u=usageOf(r);used=u?neurons(m,u.in,u.out):neurons(m,inEst,outMax);break;}catch(e){errs.push(m.split('/').pop()+': '+String(e?.message||e).replace(/[^\w .:,()-]/g,'').slice(0,120));r=null;}}
+ if(!r){await settle(env,res,0,0);for(const x of rows)await env.DB.prepare('UPDATE us_live_news SET tries=tries+1,error=? WHERE id=?').bind('AI_UNAVAILABLE',x.id).run();await writeJ(env,'us-live:last-translate',{at:null,failedAt:now.toISOString(),errors:errs});return {status:'ai-failed',errors:errs};}
  let parsed;try{parsed=parseLiveAI(textOf(r),rows);}catch(e){parsed=new Map();}
  let ok=0;const at=now.toISOString();
  for(let i=0;i<rows.length;i++){const x=rows[i],p=parsed.get(i+1);
-  if(p&&!p.error){ok++;await env.DB.prepare("UPDATE us_live_news SET status='done',title_ko=?,summary_ko=?,basis=?,model=?,translated_at=?,error=NULL WHERE id=?").bind(p.ko,p.sum,p.basis,LIVE_MODEL,at,x.id).run();
-   await env.DB.prepare('INSERT OR REPLACE INTO us_live_tcache(content_hash,title_ko,summary_ko,basis,model,at) VALUES(?,?,?,?,?,?)').bind(x.content_hash,p.ko,p.sum,p.basis,LIVE_MODEL,at).run();}
+  if(p&&!p.error){ok++;await env.DB.prepare("UPDATE us_live_news SET status='done',title_ko=?,summary_ko=?,basis=?,model=?,translated_at=?,error=NULL WHERE id=?").bind(p.ko,p.sum,p.basis,model,at,x.id).run();
+   await env.DB.prepare('INSERT OR REPLACE INTO us_live_tcache(content_hash,title_ko,summary_ko,basis,model,at) VALUES(?,?,?,?,?,?)').bind(x.content_hash,p.ko,p.sum,p.basis,model,at).run();}
   else await env.DB.prepare("UPDATE us_live_news SET tries=tries+1,status=CASE WHEN tries+1>=3 THEN 'failed' ELSE 'pending' END,error=? WHERE id=?").bind(p?.error||'LIVE_AI_SHAPE',x.id).run();}
- await settle(env,res,used,ok);await writeJ(env,'us-live:last-translate',{at,ok,tried:rows.length,neurons:Math.round(used*10)/10,model:LIVE_MODEL});
+ await settle(env,res,used,ok);await writeJ(env,'us-live:last-translate',{at,ok,tried:rows.length,neurons:Math.round(used*10)/10,model,errors:errs});
  return {status:'ready',ok,tried:rows.length,neurons:used};}
 /** 크론 한 번: 기한이 된 피드 최대 2개 + 번역 1묶음. */
 export async function runUsLive(env,now=new Date(),fetch=globalThis.fetch){
@@ -145,14 +148,14 @@ export async function readUsLive(env,now=new Date()){await ensureLiveTables(env)
  const st=await Promise.all(LIVE_FEEDS.map(f=>readJ(env,ST+f.id)));
  const sources=LIVE_FEEDS.map((f,i)=>({id:f.id,name:f.name,fallback:!!f.fallback,lastOk:st[i]?.lastOk||null,lastTry:st[i]?.lastTry||null,status:st[i]?.status||'waiting'}));
  const checkedAt=sources.filter(s=>!s.fallback||s.lastOk).map(s=>s.lastOk).filter(Boolean).sort().at(-1)||null;
- const g=new Map();for(const r of rows){const k=r.event_key;if(!g.has(k))g.set(k,[]);g.get(k).push(r);}
+ const g=new Map();for(const r of rows.filter(r=>r.status!=='skipped'&&!junk(r.title))){const k=r.event_key;if(!g.has(k))g.set(k,[]);g.get(k).push(r);}
  const groups=[...g.entries()].map(([key,it])=>{const rep=it.find(x=>x.status==='done')||it[0];return {key,sector:rep.sector,count:it.length,
   items:[rep,...it.filter(x=>x!==rep)].slice(0,6).map(x=>({headline:x.title,source:x.source,link:x.link,published:x.published,headlineKo:x.title_ko||null,summaryKo:x.summary_ko||null,basis:x.basis||null,status:x.status,lastTranslatedAt:x.translated_at||null}))}})
   .sort((a,b)=>Date.parse(b.items[0].published)-Date.parse(a.items[0].published));
- const lt=await readJ(env,'us-live:last-translate');const pend=rows.filter(r=>r.status==='pending').length;
+ const lt=await readJ(env,'us-live:last-translate');const pend=rows.filter(r=>r.status==='pending'&&!junk(r.title)).length;
  const revision=hash(JSON.stringify(groups.map(x=>[x.key,x.items.map(i=>i.headlineKo||i.status)]))+checkedAt);
  const budget=await budgetStatus(env,now).catch(()=>null);
- return {schemaVersion:1,budget,checkedAt,lastTranslatedAt:lt?.at||null,model:LIVE_MODEL,pending:pend,revision,sources,held:HELD_FEEDS.map(([n])=>n),groups};}
+ return {schemaVersion:1,budget,checkedAt,lastTranslatedAt:lt?.at||null,translate:lt?{ok:lt.ok??0,tried:lt.tried??0,neurons:lt.neurons??0,model:lt.model||null,errors:lt.errors||[],failedAt:lt.failedAt||null}:null,model:LIVE_MODEL,pending:pend,revision,sources,held:HELD_FEEDS.map(([n])=>n),groups};}
 /** 다른 화면(간밤·개장 전 뉴스, AI 묶음)이 쓰던 /api/us-news 형식으로도 내 줍니다. */
 export async function legacyItems(env,now=new Date()){await ensureLiveTables(env);
  const rows=(await env.DB.prepare('SELECT source,link,title,published,src FROM us_live_news WHERE published>? ORDER BY published DESC LIMIT 200').bind(new Date(+now-36*36e5).toISOString()).all()).results||[];
