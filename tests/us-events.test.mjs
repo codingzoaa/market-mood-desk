@@ -17,7 +17,10 @@ test('koProfile turns Nasdaq sector and industry into a short Korean line',async
 test('Nasdaq earnings carry EPS previous, estimate and actual as metrics',async()=>{
  const {epsNum,usEarnDates}=await import('../scripts/event-sources.mjs');
  const e=parseNasdaqEarnings({data:{rows:[{symbol:'CCL',name:'Carnival Corporation',marketCap:'$40,000,000,000',time:'time-pre-market',epsForecast:'$0.23',lastYearEPS:'$0.14',eps:'$0.34'}]}},'2026-12-18');
- assert.deepEqual(e[0].metrics[0].previous,0.14);assert.equal(e[0].metrics[0].forecast,0.23);assert.equal(e[0].metrics[0].actual,0.34);
+ assert.equal(e[0].metrics[0].previous,null);assert.match(e[0].metrics[0].name,/전분기/);
+ const {prevQuarterEps}=await import('../scripts/event-sources.mjs');
+ const t={data:{earningsSurpriseTable:{rows:[{dateReported:'12/18/2026',eps:'0.34'},{dateReported:'9/29/2026',eps:'1.43'},{dateReported:'6/24/2026',eps:'0.35'}]}}};
+ assert.equal(prevQuarterEps(t,'2026-12-18'),1.43);assert.equal(prevQuarterEps(t,'2026-12-19'),0.34);assert.equal(prevQuarterEps({},'2026-12-18'),null);assert.equal(e[0].metrics[0].forecast,0.23);assert.equal(e[0].metrics[0].actual,0.34);
  assert.equal(epsNum('($0.05)'),-0.05);assert.equal(epsNum('N/A'),null);
  assert.equal(parseNasdaqEarnings({data:{rows:[{symbol:'MU',marketCap:'$120,000,000,000'}]}},'2026-12-17')[0].metrics,undefined);
  assert.deepEqual(usEarnDates({now:new Date('2026-12-18T02:00:00Z'),from:-1,days:2}),['2026-12-17','2026-12-18']);
