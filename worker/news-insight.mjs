@@ -22,9 +22,9 @@ const SYSTEM='너는 한국 주식 투자자를 돕는 시장 뉴스 편집자�
 export function insightPrompt(m,items){
  const list=items.map((x,i)=>`${i+1}. ${x.headline} (${x.source})`).join('\n');
  return `${m==='us'?'미국 시장 관련 외신':'한국 시장 관련 국내'} 뉴스 제목 ${items.length}건이다.\n${list}\n\n`+
- '같은 섹터나 같은 이슈끼리 묶어 중요한 순서로 최대 6개 묶음을 만들어라. 중요하지 않거나 시장과 무관한 기사는 빼도 된다.\n'+
- '각 묶음: issue=이슈 이름(한국어 12자 이내), sector=관련 섹터(한국어 10자 이내, 없으면 "시장 전체"), tone=강세|약세|혼조|중립 중 하나, '+
- `take=${m==='us'?'이 뉴스가 미국 증시와 한국 증시(관련 국장 섹터)에 주는 의미':'이 뉴스가 한국 증시와 관련 섹터에 주는 의미'}를 한두 문장(90자 이내)으로, ids=묶음에 속한 기사 번호 배열.\n`+
+ '같은 섹터나 같은 이슈끼리 묶어 시장에 중요한 순서로 최대 6개 묶음을 만들어라. 시장 조사 보고서 광고, 보도자료, 개별 종목 투자 칼럼처럼 시장 전체에 의미가 작은 기사는 빼라.\n'+
+ '각 묶음: issue=무슨 일인지 드러나는 구체적인 이슈 이름(한국어 14자 이내, 예: "마이크론 실적 쇼크", "연준 금리 동결"), sector=관련 섹터(한국어 10자 이내, 없으면 "시장 전체"), tone=강세|약세|혼조|중립 중 하나, '+
+ `take=두 문장. 첫 문장은 제목들이 말하는 사실을 요약하고, 둘째 문장은 ${m==='us'?'이것이 미국 증시와 한국 증시의 관련 섹터(예: 반도체, 2차전지, 자동차)에 어떤 의미인지':'이것이 한국 증시와 관련 섹터에 어떤 의미인지'} 설명하라(합쳐서 60~120자), ids=묶음에 속한 기사 번호 배열.\n`+
  '출력 형식: {"groups":[{"issue":"","sector":"","tone":"","take":"","ids":[1,2]}]}';}
 const SCHEMA={type:'object',properties:{groups:{type:'array',items:{type:'object',properties:{issue:{type:'string'},sector:{type:'string'},tone:{type:'string',enum:TONES},take:{type:'string'},ids:{type:'array',items:{type:'integer'}}},required:['issue','sector','tone','take','ids']}}},required:['groups']};
 /** 모델 답을 검사해 묶음 목록으로 바꿉니다. 형식이 틀리면 INSIGHT_SHAPE 오류. */
@@ -33,7 +33,7 @@ export function parseInsight(raw,items){let j=raw;
  if(!j||!Array.isArray(j.groups))throw Error('INSIGHT_SHAPE');const used=new Set(),out=[];
  for(const g of j.groups.slice(0,8)){if(!g||typeof g.issue!=='string'||typeof g.take!=='string'||!Array.isArray(g.ids))continue;
   const ids=[...new Set(g.ids.map(Number))].filter(n=>Number.isInteger(n)&&n>=1&&n<=items.length&&!used.has(n));if(!ids.length)continue;ids.forEach(n=>used.add(n));
-  const take=g.take.replace(/\s+/g,' ').trim().slice(0,160),issue=g.issue.replace(/\s+/g,' ').trim().slice(0,24);if(!take||!issue)continue;
+  const take=g.take.replace(/\s+/g,' ').trim().slice(0,200),issue=g.issue.replace(/\s+/g,' ').trim().slice(0,24);if(!take||!issue)continue;
   out.push({issue,sector:typeof g.sector==='string'&&g.sector.trim()?g.sector.trim().slice(0,20):'시장 전체',tone:TONES.includes(g.tone)?g.tone:'중립',take,items:ids.map(n=>items[n-1])});
   if(out.length>=6)break;}
  if(!out.length)throw Error('INSIGHT_SHAPE');return out;}
