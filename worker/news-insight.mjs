@@ -2,6 +2,8 @@
 // Cloudflare Workers AI(env.AI)를 씁니다. 기사 본문은 보내지 않고 제목·출처만 보냅니다.
 // 시장마다 활동 시간대에 60분에 한 번, 헤드라인이 바뀌었을 때만 호출합니다 (하루 25회 안팎, 무료 한도 안).
 export const INSIGHT_MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+import {reserve,settle,usageOf,neurons} from './ai-budget.mjs';
+import {legacyItems} from './us-live.mjs';
 const KEY=m=>'news-insight:v1:'+m;
 const TONES=['강세','약세','혼조','중립'];
 const kstParts=now=>{const f=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));return {date:f.year+'-'+f.month+'-'+f.day,wd:f.weekday,t:+f.hour*60+ +f.minute};};
@@ -38,7 +40,7 @@ export function parseInsight(raw,items){let j=raw;
   if(out.length>=6)break;}
  if(!out.length)throw Error('INSIGHT_SHAPE');return out;}
 async function sourceRows(env,m,now){
- if(m==='us'){const v=await read(env,'us-news:v1');return v?.items||[];}
+ if(m==='us'){const L=await legacyItems(env,now).catch(()=>[]);if(L.length)return L;const v=await read(env,'us-news:v1');return v?.items||[];}
  const v=await read(env,'market-briefing:v1:news:'+kstParts(now).date);return v?.news||[];}
 /** 한 시장의 해석을 (필요하면) 새로 만듭니다. */
 export async function buildInsight(env,m,now=new Date(),{force=false}={}){
@@ -47,8 +49,10 @@ export async function buildInsight(env,m,now=new Date(),{force=false}={}){
  const items=pickHeadlines(await sourceRows(env,m,now),now);if(items.length<5)return null;
  const sig=hash(items.map(x=>x.headline).join('|'));
  if(!force&&old&&old.sig===sig){await write(env,KEY(m),{...old,checkedAt:now.toISOString()});return null;}
- let groups;try{const r=await env.AI.run(INSIGHT_MODEL,{messages:[{role:'system',content:SYSTEM},{role:'user',content:insightPrompt(m,items)}],max_tokens:1400,temperature:0.2,response_format:{type:'json_schema',json_schema:SCHEMA}});groups=parseInsight(r?.response??r,items);}
- catch(e){await write(env,KEY(m),{...(old||{market:m,groups:[]}),checkedAt:now.toISOString(),error:/^INSIGHT_[A-Z]+$/.test(e?.message||'')?e.message:'AI_UNAVAILABLE'});return {status:'failed'};}
+ const prompt=insightPrompt(m,items),max=neurons(INSIGHT_MODEL,Math.ceil((SYSTEM.length+prompt.length)/2)+80,1400),res=await reserve(env,'news-insight',max,0,now).catch(()=>null);
+ if(!res){await write(env,KEY(m),{...(old||{market:m,groups:[]}),checkedAt:now.toISOString(),error:'BUDGET'});return {status:'budget'};}
+ let groups;try{const r=await env.AI.run(INSIGHT_MODEL,{messages:[{role:'system',content:SYSTEM},{role:'user',content:prompt}],max_tokens:1400,temperature:0.2,response_format:{type:'json_schema',json_schema:SCHEMA}});const u=usageOf(r);await settle(env,res,u?neurons(INSIGHT_MODEL,u.in,u.out):max,0);groups=parseInsight(r?.response??r,items);}
+ catch(e){if(!/^INSIGHT_/.test(e?.message||''))await settle(env,res,0,0).catch(()=>{});await write(env,KEY(m),{...(old||{market:m,groups:[]}),checkedAt:now.toISOString(),error:/^INSIGHT_[A-Z]+$/.test(e?.message||'')?e.message:'AI_UNAVAILABLE'});return {status:'failed'};}
  const value={schemaVersion:1,market:m,model:INSIGHT_MODEL,asOf:now.toISOString(),checkedAt:now.toISOString(),sig,count:items.length,groups};
  await write(env,KEY(m),value);return {status:'ready',groups:groups.length};}
 export async function collectNewsInsight(env,now=new Date()){const out={};for(const m of ['kr','us'])out[m]=await buildInsight(env,m,now).catch(()=>null);return out;}
