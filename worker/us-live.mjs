@@ -14,7 +14,10 @@ export const LIVE_FEEDS=[
  {id:'google',name:'Google News',fallback:true,url:'https://news.google.com/rss/search?q='+encodeURIComponent('(stocks OR "stock market" OR "Wall Street" OR Nasdaq OR "S&P 500" OR "Federal Reserve") when:1d')+'&hl=en-US&gl=US&ceid=US:en'}];
 export const HELD_FEEDS=[['Bloomberg Markets','https://feeds.bloomberg.com/markets/news.rss'],['FT US equities','https://www.ft.com/us-equities?format=rss'],['Benzinga','https://www.benzinga.com/feed']];
 const OUTLETS=['Reuters','Bloomberg','CNBC','The Wall Street Journal','Financial Times','MarketWatch',"Barron's",'Yahoo Finance','Associated Press','AP News','The New York Times','Fox Business','CNN','Business Insider','Axios','Forbes','Fortune','Investopedia','Morningstar','Nasdaq'];
-const EVERY=10*60000,MAX_BYTES=2e6,BATCH=8,DAY_ITEMS=300;
+// 한국 시간 20~06시(미국 장 전후)는 10분, 그 밖에는 30분 간격으로 피드를 확인합니다.
+const KSTH=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',hour:'2-digit',hourCycle:'h23'});
+export const everyAt=now=>{const h=+KSTH.format(now);return h>=20||h<6?10*60000:30*60000;};
+const EVERY0=10*60000,MAX_BYTES=2e6,BATCH=8,DAY_ITEMS=300;
 // 생활·은퇴·재무상담·광고성 기사 (us-news의 목록에 더해서)
 export const LIFE_JUNK=/\b(mortgage rates? today|savings account|CD rates?|credit card|retire(e|ment|d)?|RMD|annuit(y|ies)|estate plan|inheritance|my (wife|husband|son|daughter|mother|father|parents|boyfriend|girlfriend)|dear|ask (an|the) (advisor|expert)|best .* to buy now|deal(s)? of the day|black friday|cyber monday|gift guide|coupon|sweepstakes|horoscope|recipe)\b/i;
 // --- 텍스트 ---
@@ -71,14 +74,14 @@ export async function fetchFeed(env,feed,now=new Date(),fetch=globalThis.fetch){
  const h={'User-Agent':UA,Accept:'application/rss+xml,application/atom+xml,application/xml,text/xml'};if(st.etag)h['If-None-Match']=st.etag;if(st.lastModified)h['If-Modified-Since']=st.lastModified;
  let added=0;
  try{const r=await fetch(feed.url,{headers:h,redirect:'follow',signal:AbortSignal.timeout(15000)});
-  if(r.status===304){st.lastOk=now.toISOString();st.fails=0;st.status='not-modified';st.next=+now+EVERY;}
-  else if(r.status===429){const ra=r.headers.get('Retry-After'),s=/^\d+$/.test(ra||'')?+ra*1000:Number.isFinite(Date.parse(ra))?Date.parse(ra)-now:30*60000;st.next=+now+Math.min(6*36e5,Math.max(EVERY,s));st.fails++;st.status='HTTP_429';}
-  else if(!r.ok){st.fails++;st.status='HTTP_'+r.status;st.next=+now+Math.min(4*36e5,EVERY*2**Math.min(st.fails,5));}
+  if(r.status===304){st.lastOk=now.toISOString();st.fails=0;st.status='not-modified';st.next=+now+everyAt(now);}
+  else if(r.status===429){const ra=r.headers.get('Retry-After'),s=/^\d+$/.test(ra||'')?+ra*1000:Number.isFinite(Date.parse(ra))?Date.parse(ra)-now:30*60000;st.next=+now+Math.min(6*36e5,Math.max(everyAt(now),s));st.fails++;st.status='HTTP_429';}
+  else if(!r.ok){st.fails++;st.status='HTTP_'+r.status;st.next=+now+Math.min(4*36e5,everyAt(now)*2**Math.min(st.fails,5));}
   else{const len=+r.headers.get('content-length');if(len>MAX_BYTES)throw Error('LIVE_TOO_LARGE');const xml=await r.text();
    const items=parseLive(xml,feed,now);added=await storeItems(env,items,now);
-   st.etag=r.headers.get('ETag')||null;st.lastModified=r.headers.get('Last-Modified')||null;st.lastOk=now.toISOString();st.fails=0;st.status='ok';st.count=items.length;st.added=added;st.next=+now+EVERY;
+   st.etag=r.headers.get('ETag')||null;st.lastModified=r.headers.get('Last-Modified')||null;st.lastOk=now.toISOString();st.fails=0;st.status='ok';st.count=items.length;st.added=added;st.next=+now+everyAt(now);
    st.newest=items.reduce((a,x)=>x.published>a?x.published:a,'')||st.newest||null;}
- }catch(e){st.fails++;st.status=/^LIVE_[A-Z_]+$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE';st.next=+now+Math.min(4*36e5,EVERY*2**Math.min(st.fails,5));}
+ }catch(e){st.fails++;st.status=/^LIVE_[A-Z_]+$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE';st.next=+now+Math.min(4*36e5,everyAt(now)*2**Math.min(st.fails,5));}
  await writeJ(env,ST+feed.id,st);return {id:feed.id,status:st.status,added};}
 export async function storeItems(env,items,now=new Date()){await ensureLiveTables(env);let n=0;if(!items.length)return 0;
  const ids=items.map(x=>hash(x.guid||x.link)),have=new Set();for(let i=0;i<ids.length;i+=50){const part=ids.slice(i,i+50);((await env.DB.prepare('SELECT id FROM us_live_news WHERE id IN ('+part.map(()=>'?').join(',')+')').bind(...part).all()).results||[]).forEach(r=>have.add(r.id));}
