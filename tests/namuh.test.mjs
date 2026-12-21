@@ -62,7 +62,7 @@ test('개인 노트 소유 키가 아니면 나무 조회를 막는다',async()=
  assert.equal((await handleNamuh(req(key),env,reply)).d.error,'OWNER_NOT_SET');
  env.DB.m.set('pnote:owner',JSON.stringify({hash:await keyHash(key)}));
  assert.equal((await handleNamuh(req('b'.repeat(40)),env,reply)).s,403);
- assert.deepEqual((await handleNamuh(req(key),env,reply)).d,{configured:true});
+ assert.deepEqual((await handleNamuh(req(key),env,reply)).d,{configured:true,notice:null});
  assert.equal((await handleNamuh(req(key),{...env,NHPLUG_APP_KEY:''},reply)).d.configured,false);
  assert.equal((await handleNamuh(req(key,'/api/namuh/fills?from=x&to=y'),{DB:env.DB},reply)).d.error,'NAMUH_NOT_CONFIGURED');
 });
