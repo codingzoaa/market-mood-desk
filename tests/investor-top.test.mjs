@@ -5,3 +5,7 @@ test('flags new entries against the previous day',()=>{const st=[{symbol:'A',nam
  const prev={groups:{foreign:{top:[{symbol:'A',name:'가'},{symbol:'D',name:'라'}]}}};
  const g=rankTop(st,prev).foreign;assert.deepEqual(g.top.map(x=>x.isNew),[false,true,true]);assert.match(g.comment,/나, 다 새로 진입 · 라 이탈/);});
 test('funds are left out of the ranking',async()=>{const {rankTop:r}=await import('../worker/investor-top.mjs');const g=r([{symbol:'069500',name:'KODEX 200',pension:99},{symbol:'005930',name:'삼성전자',pension:5}],null).pension;assert.deepEqual(g.top.map(x=>x.name),['삼성전자']);});
+test('KOSPI and KOSDAQ are ranked separately with their own new-entry marks',async()=>{const {byMarket}=await import('../worker/investor-top.mjs');
+ const st=[{symbol:'1',name:'가',market:'KOSPI',foreign:500,foreign5:50},{symbol:'2',name:'나',market:'KOSDAQ',foreign:100,foreign5:90},{symbol:'3',name:'다',market:'KOSDAQ',foreign:300,foreign5:10}];
+ const g=byMarket(st,{groupsKOSDAQ:{foreign:{top:[{symbol:'2',name:'나'}]}}});assert.deepEqual(g.groupsKOSPI.foreign.top.map(x=>x.name),['가']);assert.deepEqual(g.groupsKOSDAQ.foreign.top.map(x=>x.name),['다','나']);
+ assert.deepEqual(g.groupsKOSDAQ.foreign.top.map(x=>x.isNew),[true,false]);assert.deepEqual(g.groups5KOSDAQ.foreign.top.map(x=>x.name),['나','다']);assert.equal(g.groups5KOSDAQ.foreign.top[0].isNew,false);});
