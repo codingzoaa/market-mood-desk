@@ -61,3 +61,9 @@ test('rejects Japanese/Chinese characters, clickbait and unrelated same-company 
  for(const t of ['Could These 4 Letters Destroy Nvidia?','What Moved Robinhood Stock?',"Alphabet Stock: What Is Behind Thursday's Move?",'Jim Cramer has a new verdict on SpaceX, Nvidia and Micron stocks'])assert.ok(m.CLICK.test(t),t);
  assert.ok(!m.CLICK.test('Wells Fargo Sets $650 AMD Stock Target on AI Chip Growth'));
  const p='2026-12-18T15:00:00.000Z';assert.notEqual(m.eventKey('Nvidia shares slip in late trading',p),m.eventKey('Nvidia CEO speaks at conference about robots',p));});
+test('thinking model that returns no body: thinking is turned off, items keep their tries, and the fallback takes over for six hours',async()=>{const seen=[];const env=mkEnv({run:async(m,inp)=>{seen.push([m,inp.chat_template_kwargs]);return {choices:[{message:{content:null,reasoning_content:'long thought'},finish_reason:'length'}],usage:{prompt_tokens:500,completion_tokens:900}}}});
+ await fetchFeed(env,cnbc,now,async()=>new Response(FEED,{status:200}));const r=await translateBatch(env,now);assert.equal(r.status,'shape');assert.equal(r.shape.finish,'length');assert.equal(r.shape.reasoning,true);
+ assert.equal(seen[0][0],LIVE_MODEL);assert.deepEqual(seen[0][1],{enable_thinking:false});
+ const rows=(await env.DB.prepare("SELECT status,tries FROM us_live_news").all()).results;assert.ok(rows.every(x=>x.status==='pending'&&x.tries===0));
+ env.AI={run:async(m,inp)=>{seen.push([m,inp.chat_template_kwargs]);return {response:'{"items":[]}',usage:{prompt_tokens:500,completion_tokens:50}}}};
+ await translateBatch(env,new Date(+now+6e4));assert.notEqual(seen.at(-1)[0],LIVE_MODEL);assert.equal(seen.at(-1)[1],undefined);});
