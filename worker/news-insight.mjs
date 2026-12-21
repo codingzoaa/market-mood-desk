@@ -15,9 +15,11 @@ const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h
 const read=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
 const write=(env,id,v)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(v)).run();
 /** 최근 24시간 헤드라인 최대 40건 (최신순, 같은 제목 제외). */
+// 시장 의미가 작은 기사(ETF 홍보·분배금, 칼럼·사설, 포토·인사·부고, 이벤트·세미나)는 AI에 보내기 전에 거릅니다.
+export const NEWS_JUNK=/(분배금|ETF[^\n]{0,20}(수익률|출시|상장|순자산|분배|돌파)|(수익률|순자산)[^\n]{0,20}ETF|\[(칼럼|사설|기고|오피니언|포토|인사|부고|게시판|운세|광고)\]|운세|이벤트|사은품|할인 ?행사|세미나|웨비나|설명회 개최|\b(sponsored|advertorial)\b)/i;
 export function pickHeadlines(rows,now=new Date(),max=40){const seen=new Set(),out=[];
  for(const r of [...(rows||[])].filter(r=>r&&typeof r.headline==='string'&&Number.isFinite(Date.parse(r.published))).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published))){
-  const t=Date.parse(r.published);if(+now-t>24*36e5||t>+now+6e5)continue;const k=r.headline.replace(/\s+/g,'').toLowerCase();if(seen.has(k))continue;seen.add(k);
+  const t=Date.parse(r.published);if(+now-t>24*36e5||t>+now+6e5)continue;if(NEWS_JUNK.test(r.headline))continue;const k=r.headline.replace(/\s+/g,'').toLowerCase();if(seen.has(k))continue;seen.add(k);
   out.push({headline:r.headline.slice(0,200),source:String(r.source||'').slice(0,40),link:r.link,published:new Date(t).toISOString()});if(out.length>=max)break;}
  return out;}
 const SYSTEM='너는 한국 주식 투자자를 돕는 시장 뉴스 편집자다. 주어진 뉴스 제목만 근거로 삼고, 제목에 없는 사실이나 숫자를 지어내지 않는다. 투자 권유나 매수·매도 지시는 하지 않는다. 반드시 한국어로, 지정한 JSON만 출력한다.';
@@ -25,19 +27,28 @@ export function insightPrompt(m,items){
  const list=items.map((x,i)=>`${i+1}. ${x.headline} (${x.source})`).join('\n');
  return `${m==='us'?'미국 시장 관련 외신':'한국 시장 관련 국내'} 뉴스 제목 ${items.length}건이다.\n${list}\n\n`+
  '같은 섹터나 같은 이슈끼리 묶어 시장에 중요한 순서로 최대 6개 묶음을 만들어라. 시장 조사 보고서 광고, 보도자료, 개별 종목 투자 칼럼, 개인 재테크 상담처럼 시장에 의미가 작은 기사는 빼라. "시장 동향"처럼 막연한 묶음은 만들지 말고, 특정 사건이나 지표·기업·정책을 중심으로 묶어라. 묶을 만한 기사가 적으면 묶음 수를 줄여라.\n'+
- '각 묶음: issue=무슨 일인지 드러나는 구체적인 이슈 이름(한국어 14자 이내, 예: "마이크론 실적 쇼크", "연준 금리 동결"), sector=관련 섹터(한국어 10자 이내, 없으면 "시장 전체"), tone=강세|약세|혼조|중립 중 하나, '+
- `take=두 문장. 첫 문장은 제목들이 말하는 사실을 요약하고, 둘째 문장은 ${m==='us'?'이것이 미국 증시와 한국 증시의 관련 섹터(예: 반도체, 2차전지, 자동차)에 어떤 의미인지':'이것이 한국 증시와 관련 섹터에 어떤 의미인지'} 구체적인 방향(유리/불리, 오를/내릴 압력)으로 설명하라. "영향을 줄 수 있다" 같은 막연한 표현은 쓰지 마라(합쳐서 60~120자), ids=묶음에 속한 기사 번호 배열.\n`+
- '출력 형식: {"groups":[{"issue":"","sector":"","tone":"","take":"","ids":[1,2]}]}';}
-const SCHEMA={type:'object',properties:{groups:{type:'array',items:{type:'object',properties:{issue:{type:'string'},sector:{type:'string'},tone:{type:'string',enum:TONES},take:{type:'string'},ids:{type:'array',items:{type:'integer'}}},required:['issue','sector','tone','take','ids']}}},required:['groups']};
+ '각 묶음: issue=무슨 일인지 드러나는 구체적인 이슈 이름(한국어 14자 이내), sector=관련 섹터(한국어 10자 이내, 없으면 "시장 전체"), tone=강세|약세|혼조|중립 중 하나, '+
+ 'line=제목들이 말하는 핵심 사실 한 줄(한국어 20~45자, 주어와 결과가 드러나게, 숫자는 제목에 있는 것만, 전망·영향·"~할 수 있다" 같은 추측은 쓰지 마라), '+
+ 'em=line 안에서 가장 중요한 구절을 line에서 그대로 복사(16자 이내), tags=제목에 나온 기업·섹터 이름 최대 3개(제목에 있는 글자 그대로), ids=묶음에 속한 기사 번호 배열.\n'+
+ '출력 형식: {"groups":[{"issue":"","sector":"","tone":"","line":"","em":"","tags":[],"ids":[1,2]}]}';}
+const SCHEMA={type:'object',properties:{groups:{type:'array',items:{type:'object',properties:{issue:{type:'string'},sector:{type:'string'},tone:{type:'string',enum:TONES},line:{type:'string'},em:{type:'string'},tags:{type:'array',items:{type:'string'}},ids:{type:'array',items:{type:'integer'}}},required:['issue','sector','tone','line','em','tags','ids']}}},required:['groups']};
 /** 모델 답을 검사해 묶음 목록으로 바꿉니다. 형식이 틀리면 INSIGHT_SHAPE 오류. */
 export function parseInsight(raw,items){let j=raw;
  if(typeof j==='string'){const s=j.indexOf('{'),e=j.lastIndexOf('}');if(s<0||e<s)throw Error('INSIGHT_SHAPE');try{j=JSON.parse(j.slice(s,e+1));}catch{throw Error('INSIGHT_SHAPE');}}
  if(!j||!Array.isArray(j.groups))throw Error('INSIGHT_SHAPE');const used=new Set(),out=[];
- for(const g of j.groups.slice(0,8)){if(!g||typeof g.issue!=='string'||typeof g.take!=='string'||!Array.isArray(g.ids))continue;
-  const ids=[...new Set(g.ids.map(Number))].filter(n=>Number.isInteger(n)&&n>=1&&n<=items.length&&!used.has(n));if(!ids.length)continue;ids.forEach(n=>used.add(n));
-  const take=g.take.replace(/\s+/g,' ').trim().slice(0,200),issue=g.issue.replace(/\s+/g,' ').trim().slice(0,24);if(!take||!issue)continue;
-  out.push({issue,sector:typeof g.sector==='string'&&g.sector.trim()?g.sector.trim().slice(0,20):'시장 전체',tone:TONES.includes(g.tone)?g.tone:'중립',take,items:ids.map(n=>items[n-1])});
-  if(out.length>=6)break;}
+ for(const g of j.groups.slice(0,8)){if(!g||typeof g.issue!=='string'||typeof (g.line??g.take)!=='string'||!Array.isArray(g.ids))continue;
+  const ids=[...new Set(g.ids.map(Number))].filter(n=>Number.isInteger(n)&&n>=1&&n<=items.length&&!used.has(n));if(!ids.length)continue;
+  const its=ids.map(n=>items[n-1]),text=its.map(x=>x.headline).join(' '),clean=v=>String(v||'').replace(/\s+/g,' ').trim();
+  const line=clean(g.line??g.take).slice(0,80),issue=clean(g.issue).slice(0,24);
+  // 한 줄 검사: 한글이어야 하고, 한자·일본어(株 등)가 없고, 숫자는 제목에 있는 것만, 추측 표현 금지.
+  const nums=line.match(/\d+(?:[.,]\d+)?/g)||[];
+  if(!issue||line.length<8||!/[가-힣]/.test(line)||/[\u3040-\u30ff\u4e00-\u9fff]/.test(line+issue)||nums.some(n=>!text.includes(n))||/(수 있|전망이다|보인다|예상된다|압력이 형성)/.test(line))continue;
+  ids.forEach(n=>used.add(n));
+  const em=clean(g.em);const tags=[...new Set((Array.isArray(g.tags)?g.tags:[]).map(clean).filter(t=>t&&t.length<=14&&text.includes(t)))].slice(0,3);
+  const srcs=new Set(its.map(x=>x.source).filter(Boolean)).size;
+  const score=srcs*2+its.length+(/(정책|금리|실적|수주|계약|공시|인수|합병|허가|승인|규제|관세|수출)/.test(text)?2:0);
+  out.push({issue,sector:clean(g.sector)&&!/[\u4e00-\u9fff]/.test(g.sector)?clean(g.sector).slice(0,20):'시장 전체',tone:TONES.includes(g.tone)?g.tone:'중립',line,em:em&&em.length<=20&&line.includes(em)?em:null,tags,take:line,sources:srcs,score,items:its});}
+ out.sort((a,b)=>b.score-a.score);out.splice(6);
  if(!out.length)throw Error('INSIGHT_SHAPE');return out;}
 async function sourceRows(env,m,now){
  if(m==='us'){const L=await legacyItems(env,now).catch(()=>[]);if(L.length)return L;const v=await read(env,'us-news:v1');return v?.items||[];}
@@ -53,7 +64,7 @@ export async function buildInsight(env,m,now=new Date(),{force=false}={}){
  if(!res){await write(env,KEY(m),{...(old||{market:m,groups:[]}),checkedAt:now.toISOString(),error:'BUDGET'});return {status:'budget'};}
  let groups;try{const r=await env.AI.run(INSIGHT_MODEL,{messages:[{role:'system',content:SYSTEM},{role:'user',content:prompt}],max_tokens:1400,temperature:0.2,response_format:{type:'json_schema',json_schema:SCHEMA}});const u=usageOf(r);await settle(env,res,u?neurons(INSIGHT_MODEL,u.in,u.out):max,0);groups=parseInsight(r?.response??r,items);}
  catch(e){if(!/^INSIGHT_/.test(e?.message||''))await settle(env,res,0,0).catch(()=>{});await write(env,KEY(m),{...(old||{market:m,groups:[]}),checkedAt:now.toISOString(),error:/^INSIGHT_[A-Z]+$/.test(e?.message||'')?e.message:'AI_UNAVAILABLE'});return {status:'failed'};}
- const value={schemaVersion:1,market:m,model:INSIGHT_MODEL,asOf:now.toISOString(),checkedAt:now.toISOString(),sig,count:items.length,groups};
+ const value={schemaVersion:2,market:m,model:INSIGHT_MODEL,asOf:now.toISOString(),checkedAt:now.toISOString(),sig,count:items.length,groups};
  await write(env,KEY(m),value);return {status:'ready',groups:groups.length};}
 export async function collectNewsInsight(env,now=new Date()){const out={};for(const m of ['kr','us'])out[m]=await buildInsight(env,m,now).catch(()=>null);return out;}
 export async function readNewsInsight(env,m){if(!['kr','us'].includes(m))throw Error('MARKET');const v=await read(env,KEY(m));
