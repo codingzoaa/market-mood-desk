@@ -98,7 +98,7 @@ async function fillsOfDay(env,client,accts,date){
  for(const acct of accts){
   let cts=null;const seen=new Set();
   for(let page=0;page<20;page++){
-   const r=await client.call('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,itg_orr_no:'',orr_mkt_cd:'00',ost_cns_dit:'1'},{cts});
+   const r=await client.call('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,orr_mkt_cd:'00',ost_cns_dit:'1'},{cts});
    const rows=Array.isArray(r.json?.Output_0)?r.json.Output_0:[];
    rows.forEach(x=>{const f=normalizeFill(x,date,acct);if(f)out.push(f);});
    const more=r.cts&&(String(r.ctsFlag||'').toUpperCase()==='Y'||(!r.ctsFlag&&['00165','00218'].includes(String(r.json?.rsp_cd))));

@@ -25,7 +25,7 @@ test('일별 체결을 계좌별로 모으고, 지난 날짜는 캐시해 다시
  const io=async(path,o)=>{
   if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});
   if(path==='/n2/acctinfo')return ok({Output_0:[{acct_no:'12345678901',acct_type:'01'},{acct_no:'99999999999',acct_type:'03'}]});
-  exec++;const inp=o.body.Input_0;assert.equal(inp.act_no,'12345678901');assert.equal(inp.ost_cns_dit,'1');
+  exec++;const inp=o.body.Input_0;assert.equal(inp.act_no,'12345678901');assert.equal(inp.ost_cns_dit,'1');assert.ok(!('itg_orr_no' in inp),'빈 통합주문번호는 보내지 않습니다');
   if(inp.orr_dt==='20261216'&&!o.headers.cts)return {...ok({Output_0:[{itg_orr_no:'2',iem_cd:'005930',iem_nm:'삼성전자',sby_dit_cd_nm:'현금매도',tot_cns_qty:'10',cns_avg_uit_pr:'172000',cns_amt:'1720000',cfd_lon_cd:'00'}]}),cts:'k1',ctsFlag:'Y'};
   if(inp.orr_dt==='20261216')return ok({Output_0:[{itg_orr_no:'1',iem_cd:'005930',iem_nm:'삼성전자',sby_dit_cd_nm:'현금매수',tot_cns_qty:'10',cns_avg_uit_pr:'170000',cns_amt:'1700000',cfd_lon_cd:'00'}]});
   return ok({Output_0:[],rsp_cd:'00001',rsp_msg:'조회할 내역이 없습니다'});
