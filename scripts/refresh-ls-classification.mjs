@@ -1,5 +1,5 @@
 import {createHmac} from 'node:crypto';
-const token=String(process.env.TELEGRAM_BOT_TOKEN||'').trim();if(!token)throw Error('CLASSIFICATION_SIGNING_KEY_MISSING');
+const token=String((process.env.INTERNAL_SIGNING_KEY||process.env.TELEGRAM_BOT_TOKEN)||'').trim();if(!token)throw Error('CLASSIFICATION_SIGNING_KEY_MISSING');
 const base='https://market-note-ls-api.kby0991.workers.dev';
 let ready=false;for(let i=0;i<30;i++){try{const r=await fetch(base+'/api/auto-classification-status',{signal:AbortSignal.timeout(12000)});if(r.ok&&(await r.json()).lsThemeVersion===2){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,5000));}if(!ready)throw Error('LS_CLASSIFICATION_DEPLOY_NOT_READY');
 let completed=0;

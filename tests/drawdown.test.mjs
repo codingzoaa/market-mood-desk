@@ -57,3 +57,14 @@ test('public API limiter: over the per-IP budget returns true, missing binding o
  assert.equal(await overLimit(req,{API_LIMIT:{limit:async({key})=>({success:key!=='ip:1.2.3.4'})}}),true);
  assert.equal(await overLimit(req,{API_LIMIT:{limit:async()=>{throw Error('x')}}}),false);
  assert.equal(await overLimit(new Request('https://x/api/status'),{API_LIMIT:{limit:async()=>({success:false})}}),false);});
+
+test('internal signing: the dedicated key is accepted, the old Telegram token still works during the switch, anything else is refused',async()=>{
+ const {verifyAny,signingKeys}=await import('../worker/signing-keys.mjs');const enc=new TextEncoder();
+ const imp=k=>crypto.subtle.importKey('raw',enc.encode(k),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+ const sign=async(k,m)=>new Uint8Array(await crypto.subtle.sign('HMAC',await imp(k),enc.encode(m)));
+ const env={INTERNAL_SIGNING_KEY:'new-key',TELEGRAM_BOT_TOKEN:'old-token'};
+ assert.equal(await verifyAny(env,imp,await sign('new-key','m'),enc.encode('m')),true);
+ assert.equal(await verifyAny(env,imp,await sign('old-token','m'),enc.encode('m')),true);
+ assert.equal(await verifyAny(env,imp,await sign('other','m'),enc.encode('m')),false);
+ assert.equal(await verifyAny({TELEGRAM_BOT_TOKEN:'old-token'},imp,await sign('new-key','m'),enc.encode('m')),false);
+ assert.deepEqual(signingKeys({}),[]);});

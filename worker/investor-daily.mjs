@@ -1,3 +1,4 @@
+import {verifyAny,signingKeys} from './signing-keys.mjs';
 import {rawFlows} from './details.mjs';
 import {spotFromT1601,reconcileVenues} from './flow-venue-probe.mjs';
 import {createCoordinatedSession} from './ls-session.mjs';
@@ -79,7 +80,7 @@ const signKey=secret=>crypto.subtle.importKey('raw',encoder.encode(secret),{name
 export async function investorDailySignature(secret,time){return [...new Uint8Array(await crypto.subtle.sign('HMAC',await signKey(secret),encoder.encode('market-note/investor-daily/v1|POST|'+time)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 export async function handleCollectDailyInvestor(request,env){
  const time=request.headers.get('X-Investor-Time'),signature=request.headers.get('X-Investor-Signature');
- if(request.method!=='POST'||request.headers.has('Origin')||!env.TELEGRAM_BOT_TOKEN||!/^\d{13}$/.test(time||'')||Math.abs(Date.now()-Number(time))>300000||!/^[a-f0-9]{64}$/.test(signature||'')||!await crypto.subtle.verify('HMAC',await signKey(String(env.TELEGRAM_BOT_TOKEN).trim()),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),encoder.encode('market-note/investor-daily/v1|POST|'+time)))return Response.json({error:'AUTH_REQUIRED'},{status:401});
+ if(request.method!=='POST'||request.headers.has('Origin')||!signingKeys(env).length||!/^\d{13}$/.test(time||'')||Math.abs(Date.now()-Number(time))>300000||!/^[a-f0-9]{64}$/.test(signature||'')||!await verifyAny(env,k=>signKey(String(k).trim()),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),encoder.encode('market-note/investor-daily/v1|POST|'+time)))return Response.json({error:'AUTH_REQUIRED'},{status:401});
  await collectDailyInvestor(env);const feed=await readDailyInvestor(env,kst().date);
  return Response.json({scope:feed.scope,status:feed.status,counts:Object.fromEntries(Object.entries(feed.markets).map(([k,v])=>[k,v.length])),errors:feed.errors});
 }

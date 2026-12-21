@@ -28,6 +28,7 @@ jobs:
       - name: Send claimed VWMA reports and persist Telegram acknowledgments
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           VWMA_RECOVER: ${{ github.event_name == 'push' && 'true' || 'false' }}
         run: node scripts/relay-vwma-digest.mjs

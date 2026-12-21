@@ -24,4 +24,5 @@ jobs:
       - name: Classify pending stocks from LS without Telegram delivery
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
         run: node scripts/refresh-ls-classification.mjs

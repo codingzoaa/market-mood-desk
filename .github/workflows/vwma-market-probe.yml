@@ -21,10 +21,11 @@ jobs:
       - name: Verify fixed integrated minute and daily chart requests without sending Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
         run: |
           node --input-type=module <<'JS'
           import {vwmaRelaySignature} from './worker/vwma-relay.mjs';
-          const secret=process.env.TELEGRAM_BOT_TOKEN?.trim();if(!secret)throw Error('PROBE_SECRET_MISSING');
+          const secret=(process.env.INTERNAL_SIGNING_KEY||process.env.TELEGRAM_BOT_TOKEN)?.trim();if(!secret)throw Error('PROBE_SECRET_MISSING');
           let success=false;
           for(let i=0;i<16;i++){
             const body=JSON.stringify({action:'market-probe'}),time=String(Date.now()),nonce=crypto.randomUUID(),signature=await vwmaRelaySignature(secret,time,nonce,body);

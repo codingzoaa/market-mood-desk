@@ -1,3 +1,4 @@
+import {verifyAny,signingKeys} from './signing-keys.mjs';
 import {sessionRecoveryAllowed} from '../shared/market-session.mjs';
 const encode=new TextEncoder();
 const key=secret=>crypto.subtle.importKey('raw',encode.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
@@ -7,8 +8,8 @@ export async function handleSessionRecovery(request,env,deps,now=new Date()){
  const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
  if(request.method!=='POST'||request.headers.has('origin'))return reply({error:'RECOVERY_NOT_ALLOWED'},403);
  const date=request.headers.get('X-Session-Date'),time=request.headers.get('X-Session-Time'),signature=request.headers.get('X-Session-Signature');
- if(date!=='2026-11-19'||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[a-f0-9]{64}$/.test(signature||'')||!env.TELEGRAM_BOT_TOKEN)return reply({error:'RECOVERY_AUTH_REQUIRED'},401);
- if(!await crypto.subtle.verify('HMAC',await key(env.TELEGRAM_BOT_TOKEN),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),input(date,time)))return reply({error:'RECOVERY_AUTH_REQUIRED'},401);
+ if(date!=='2026-11-19'||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[a-f0-9]{64}$/.test(signature||'')||!signingKeys(env).length)return reply({error:'RECOVERY_AUTH_REQUIRED'},401);
+ if(!await verifyAny(env,k=>key(k),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),input(date,time)))return reply({error:'RECOVERY_AUTH_REQUIRED'},401);
  const recoveryEnv={...env,RECOVER_SESSION:date};if(!sessionRecoveryAllowed(recoveryEnv,now))return reply({error:'RECOVERY_DATE_WINDOW'},409);
  const id='session-recovery:'+date,put=body=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(body)).run();
  const startedAt=now.toISOString();let stage='closing';
