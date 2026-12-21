@@ -51,10 +51,12 @@ export async function usQuotesSignature(secret,time,nonce,body){return [...new U
 /** Fetches quotes (5-minute chart meta) and, once per KST day, two years of daily closes. */
 /** CNN Fear & Greed (미장 공탐지수)와 그 구성 지표인 풋/콜 비율(5일 평균). 25분에 한 번만 받고, 실패하면 이전 값을 유지합니다. */
 export const FNG_URL='https://production.dataviz.cnn.io/index/fearandgreed/graphdata';
-export const FNG_BACKFILL_FROM='2020-01-01';
-// 평소에는 1년 남짓만 받고, 처음 한 번만 FNG_BACKFILL_FROM부터 CNN이 가진 과거치를 받아 쌓습니다(하루 한 점).
-export const fngNeedsBackfill=old=>!old?.fng?.backfillAt;
-const fngUrl=(now,back)=>FNG_URL+'/'+(back?FNG_BACKFILL_FROM:new Date(+now-370*864e5).toISOString().slice(0,10));
+// CNN은 너무 오래된 시작일에는 오류(500)를 냅니다. 처음 한 번만 오래된 날짜부터 차례로 시도해 받히는 가장 긴 과거치를 쌓고,
+// 모두 실패해도 다시 시도하지 않도록 backfillAt을 남깁니다. 평소에는 1년 남짓만 받습니다(하루 한 점).
+export const FNG_BACKFILL_FROM=['2020-01-01','2021-01-01','2022-01-01','2023-01-01','2024-01-01'];
+// backfillAt은 예전 코드(2020-01-01 한 번만 시도)의 표시라, 새 시도는 backfill2At으로 따로 셉니다.
+export const fngNeedsBackfill=old=>!old?.fng?.backfill2At;
+const fngUrl=(now,from)=>FNG_URL+'/'+(from||new Date(+now-370*864e5).toISOString().slice(0,10));
 const r1=(v,d=1)=>Math.round(v*10**d)/10**d,rate=x=>String(x||'').replace(/[^a-z ]/gi,'').trim().slice(0,20)||null;
 export function parseFng(b){const f=b?.fear_and_greed,sc=Number(f?.score),at=Date.parse(f?.timestamp);if(!Number.isFinite(sc)||sc<0||sc>100||!Number.isFinite(at))throw Error('FNG_SHAPE');
  const o=x=>{const n=Number(x);return Number.isFinite(n)&&n>=0&&n<=100?r1(n):null;},p=b?.put_call_options,pd=Array.isArray(p?.data)?p.data.filter(d=>Number.isFinite(d?.x)&&Number.isFinite(d?.y)&&d.y>0&&d.y<5).at(-1):null;
@@ -64,12 +66,14 @@ export function parseFng(b){const f=b?.fear_and_greed,sc=Number(f?.score),at=Dat
 const fngDaily=(d,ok,k)=>{const m=new Map();for(const x of Array.isArray(d)?d:[]){if(!Number.isFinite(x?.x)||!Number.isFinite(x?.y)||!ok(x.y))continue;m.set(new Date(x.x).toISOString().slice(0,10),r1(x.y,k));}return [...m].sort((a,b)=>a[0]<b[0]?-1:1).slice(-3650);};
 const okHist=(h,ok)=>Array.isArray(h)?h.filter(x=>Array.isArray(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x[0])&&Number.isFinite(x[1])&&ok(x[1])).slice(-3650).map(x=>[x[0],x[1]]):[];
 export async function fetchFng(fetch,now=new Date(),old=null){if(old?.fng?.hist?.fg?.length&&+now-Date.parse(old.fng.fetchedAt)<25*60000)return null;
- const back=fngNeedsBackfill(old,now);const r=await fetch(fngUrl(now,back),{headers:{Accept:'application/json','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',Referer:'https://edition.cnn.com/'},redirect:'error',signal:AbortSignal.timeout(15000)});
- if(!r.ok)throw Error('HTTP_'+r.status);return {...parseFng(await r.json()),fetchedAt:now.toISOString(),...(back?{backfillAt:now.toISOString()}:{})};}
+ const H=()=>({headers:{Accept:'application/json','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',Referer:'https://edition.cnn.com/'},redirect:'error',signal:AbortSignal.timeout(15000)});
+ if(fngNeedsBackfill(old)){for(const from of FNG_BACKFILL_FROM){try{const r=await fetch(fngUrl(now,from),H());if(r.ok)return {...parseFng(await r.json()),fetchedAt:now.toISOString(),backfill2At:now.toISOString(),backfillFrom:from};}catch{}}}
+ const r=await fetch(fngUrl(now),H());
+ if(!r.ok)throw Error('HTTP_'+r.status);return {...parseFng(await r.json()),fetchedAt:now.toISOString(),...(fngNeedsBackfill(old)?{backfill2At:now.toISOString(),backfillFrom:null}:{})};}
 export const okFng=f=>{if(!f||!Number.isFinite(f.score)||f.score<0||f.score>100||!Number.isFinite(Date.parse(f.asOf))||!Number.isFinite(Date.parse(f.fetchedAt)))return null;const n=x=>Number.isFinite(x)&&x>=0&&x<=100?x:null,pc=f.putCall;
  return {score:f.score,rating:rate(f.rating),prev:n(f.prev),week:n(f.week),month:n(f.month),asOf:new Date(Date.parse(f.asOf)).toISOString(),fetchedAt:new Date(Date.parse(f.fetchedAt)).toISOString(),
   putCall:pc&&Number.isFinite(pc.value)&&pc.value>0&&pc.value<5&&Number.isFinite(Date.parse(pc.asOf))?{value:pc.value,score:n(pc.score),rating:rate(pc.rating),asOf:new Date(Date.parse(pc.asOf)).toISOString()}:null,
-  ...(Number.isFinite(Date.parse(f.backfillAt))?{backfillAt:new Date(Date.parse(f.backfillAt)).toISOString()}:{}),
+  ...Object.fromEntries(['backfillAt','backfill2At'].filter(k=>Number.isFinite(Date.parse(f[k]))).map(k=>[k,new Date(Date.parse(f[k])).toISOString()])),...(/^\d{4}-\d{2}-\d{2}$/.test(f.backfillFrom||'')?{backfillFrom:f.backfillFrom}:{}),
   hist:{fg:okHist(f.hist?.fg,v=>v>=0&&v<=100),pc:okHist(f.hist?.pc,v=>v>0&&v<5)}};};
 export async function fetchUSQuotes(fetch=globalThis.fetch,now=new Date(),old=null){const retrievedAt=now.toISOString();
  const {ok,errors}=await batch(usQuoteSources,async s=>{const r=normalizeGlobalChart(await get(fetch,s.symbol,'?interval=5m&range=1d'),s,retrievedAt);return {id:s.id,value:r.value,change:r.change,changePct:r.changePct,previousClose:r.previousClose,asOf:r.asOf,quoteDate:r.quoteDate,marketState:r.marketState,currency:r.currency};});
@@ -87,11 +91,13 @@ const okDaily=d=>{if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')||!d.series)retu
 /** Validates and merges a snapshot; keeps the last good quote of any symbol that failed this time. */
 /** 차트 데이터 보관: CNN이 주는 1년치에 그치지 않도록, 저장된 일별 값과 새로 받은 값을 날짜로 합쳐 최대 10년(3,650일)까지 쌓습니다. 같은 날은 새 값이 이깁니다. */
 const mergeHist=(a,b)=>{const m=new Map();for(const x of Array.isArray(a)?a:[])m.set(x[0],x[1]);for(const x of Array.isArray(b)?b:[])m.set(x[0],x[1]);return [...m].sort((x,y)=>x[0]<y[0]?-1:1).slice(-3650);};
-export const mergeFng=(old,nf)=>{if(!nf)return old||null;const oh=old?.hist||{},nh=nf.hist||{};const backfillAt=nf.backfillAt||old?.backfillAt;return {...nf,...(backfillAt?{backfillAt}:{}),hist:{fg:mergeHist(oh.fg,nh.fg),pc:mergeHist(oh.pc,nh.pc)}};};
+// 예전 수집 코드는 2020년 요청이 실패하면 계속 다시 시도해 공탐지수 갱신이 멈춥니다. 실패가 오면 backfillAt을 남겨 그 코드도 1년치 요청으로 돌아가게 합니다.
+export const fngMark=(f,errors,now)=>f&&!f.backfillAt&&Array.isArray(errors)&&errors.some(e=>e?.id==='FNG')?{...f,backfillAt:new Date(now).toISOString()}:f;
+export const mergeFng=(old,nf)=>{if(!nf)return old||null;const oh=old?.hist||{},nh=nf.hist||{};const keep=Object.fromEntries(['backfillAt','backfill2At','backfillFrom'].map(k=>[k,nf[k]||old?.[k]]).filter(x=>x[1]));return {...nf,...keep,hist:{fg:mergeHist(oh.fg,nh.fg),pc:mergeHist(oh.pc,nh.pc)}};};
 export async function storeUSQuotes(env,data,now=new Date()){const retrieved=Date.parse(data?.retrievedAt);if(data?.schemaVersion!==1||!Number.isFinite(retrieved)||retrieved>+now+120000||+now-retrieved>30*60000||!Array.isArray(data.rows)||data.rows.length>usQuoteSources.length)throw Error('US_QUOTES_INPUT');
  const rows=data.rows.map(okRow);if(rows.some(r=>!r))throw Error('US_QUOTES_ROW');const old=await read(env);if(old&&Date.parse(old.retrievedAt)>=retrieved)return old;
  const merged=new Map((old?.rows||[]).map(r=>[r.id,{...r,stale:true}]));rows.forEach(r=>{const o=merged.get(r.id);if(o?.src==='finnhub'&&Date.parse(o.asOf)>Date.parse(r.asOf))return;merged.set(r.id,r);});/* a newer Finnhub quote wins over an older Yahoo one */const nd=okDaily(data.daily),daily=nd?{date:nd.date,series:{...(old?.daily?.series||{}),...nd.series}}:old?.daily||null;
- const movers=mergeMovers(old?.movers,okMovers(data.movers)),finnhubAt=old?.finnhubAt,fng=mergeFng(old?.fng,okFng(data.fng));
+ const movers=mergeMovers(old?.movers,okMovers(data.movers)),finnhubAt=old?.finnhubAt,fng=fngMark(mergeFng(old?.fng,okFng(data.fng)),data.errors,now);
  const value={schemaVersion:1,provider:'Yahoo Finance',retrievedAt:new Date(retrieved).toISOString(),status:rows.length===usQuoteSources.length?'ready':rows.length?'partial':'failed',errors:(Array.isArray(data.errors)?data.errors:[]).slice(0,30).map(e=>({id:String(e?.id||'').slice(0,12),error:String(e?.error||'').replace(/[^A-Z0-9_]/g,'').slice(0,30)})),rows:usQuoteSources.map(s=>merged.get(s.id)).filter(Boolean),daily,movers,...(fng?{fng}:{}),...(finnhubAt?{finnhubAt}:{})};
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(KEY,JSON.stringify(value)).run();return value;}
 export async function handleUSQuotes(request,env,now=new Date()){const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
