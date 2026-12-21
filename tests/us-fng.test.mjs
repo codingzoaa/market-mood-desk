@@ -19,3 +19,15 @@ test('history accumulates beyond what CNN returns',async()=>{const {mergeFng}=aw
  const old={score:1,hist:{fg:[['2024-01-02',10],['2025-12-16',40]],pc:[['2024-01-02',0.7]]}},nf={score:2,hist:{fg:[['2025-12-16',51.3],['2025-12-17',62.4]],pc:[['2025-12-17',0.78]]}};
  const m=mergeFng(old,nf);assert.equal(m.score,2);assert.deepEqual(m.hist.fg,[['2024-01-02',10],['2025-12-16',51.3],['2025-12-17',62.4]]);assert.deepEqual(m.hist.pc,[['2024-01-02',0.7],['2025-12-17',0.78]]);
  assert.equal(mergeFng(old,null),old);assert.deepEqual(mergeFng(null,nf).hist.fg,nf.hist.fg);});
+test('fear & greed history: asks CNN for data since 2020 once, then only the last year',async()=>{
+ const {fngNeedsBackfill,mergeFng}=await import('../worker/us-quotes.mjs');const now=new Date('2026-12-21T15:00:00Z');const urls=[];
+ const f=async u=>{urls.push(u);return {ok:true,json:async()=>body}};
+ const v=await fetchFng(f,now,{fng:{fetchedAt:'2026-12-21T14:00:00Z',hist:{fg:[['2025-12-12',39.3]]}}});
+ assert.match(urls[0],/graphdata\/2020-01-01$/);assert.equal(v.backfillAt,now.toISOString());
+ assert.equal(fngNeedsBackfill({fng:{backfillAt:'2026-12-21T10:00:00Z'}}),false);
+ assert.equal(fngNeedsBackfill({fng:{hist:{fg:[['2025-12-12',39]]}}}),true);
+  await fetchFng(f,now,{fng:{fetchedAt:'2026-12-21T14:00:00Z',backfillAt:'2026-12-21T13:00:00Z',hist:{fg:[['2020-09-01',39.3]]}}});assert.match(urls[1],/graphdata\/2025-12-16$/);
+ const long=Array.from({length:2000},(_,i)=>[new Date(Date.UTC(2020,8,1)+i*864e5).toISOString().slice(0,10),50]);
+ const ok=okFng({score:50,asOf:'2026-12-21T00:00:00Z',fetchedAt:'2026-12-21T00:00:00Z',backfillAt:'2026-12-21T00:00:00Z',hist:{fg:long,pc:[]}});
+ assert.equal(ok.hist.fg.length,2000);assert.equal(ok.backfillAt,'2026-12-21T00:00:00.000Z');
+ const m=mergeFng({backfillAt:'2026-12-21T00:00:00.000Z',hist:{fg:long,pc:[]}},{score:50,hist:{fg:[['2026-12-22',51]],pc:[]}});assert.equal(m.hist.fg.length,2001);assert.equal(m.backfillAt,'2026-12-21T00:00:00.000Z');});
