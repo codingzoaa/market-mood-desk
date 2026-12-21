@@ -4,7 +4,7 @@ const encoder=new TextEncoder(),decoder=new TextDecoder();
 const MAX=2000000;
 function join(a,b){const out=new Uint8Array(a.length+b.length);out.set(a);out.set(b,a.length);return out;}
 export class HTTPReader {
- constructor(reader){this.reader=reader;this.buffer=new Uint8Array();this.ended=false;}
+ constructor(reader,keep=[]){this.reader=reader;this.keep=keep;this.buffer=new Uint8Array();this.ended=false;}
  async fill(n){while(this.buffer.length<n&&!this.ended){const {value,done}=await this.reader.read();if(done){this.ended=true;break;}this.buffer=join(this.buffer,value);if(this.buffer.length>MAX+32768)throw Error('LS_TLS_RESPONSE_TOO_LARGE');}if(this.buffer.length<n)throw Error('LS_TLS_TRUNCATED_RESPONSE');}
  take(n){const part=this.buffer.slice(0,n);this.buffer=this.buffer.slice(n);return part;}
  async line(){for(;;){for(let i=0;i<this.buffer.length-1;i++)if(this.buffer[i]===13&&this.buffer[i+1]===10){const result=decoder.decode(this.take(i));this.take(2);return result;}if(this.buffer.length>16384)throw Error('LS_TLS_HEADER_TOO_LARGE');const before=this.buffer.length;await this.fill(before+1);}}
@@ -12,7 +12,7 @@ export class HTTPReader {
   const statusLine=await this.line(),match=/^HTTP\/1\.[01] (\d{3})(?: |$)/.exec(statusLine);if(!match)throw Error('LS_TLS_INVALID_HTTP_STATUS');
   const status=Number(match[1]),headers=new Headers();let headerBytes=statusLine.length;
   for(;;){const line=await this.line();if(!line)break;headerBytes+=line.length;if(headerBytes>32768)throw Error('LS_TLS_HEADER_TOO_LARGE');const colon=line.indexOf(':');if(colon<=0)throw Error('LS_TLS_INVALID_HEADER');const name=line.slice(0,colon).toLowerCase(),value=line.slice(colon+1).trim();
-   if(['content-type','content-length','transfer-encoding','content-encoding','connection','tr_cont','tr_cont_key','location'].includes(name))headers.append(name,value);
+   if(['content-type','content-length','transfer-encoding','content-encoding','connection','tr_cont','tr_cont_key','location',...this.keep].includes(name))headers.append(name,value);
   }
   if(status>=100&&status<200&&status!==101)return this.response();
   if([204,304].includes(status))return new Response(null,{status,headers});

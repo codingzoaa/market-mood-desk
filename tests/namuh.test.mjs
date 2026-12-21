@@ -1,0 +1,80 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createClient,readFills,readChart,handleNamuh,normalizeFill,nhRequest} from '../worker/namuh.mjs';
+import {keyHash} from '../worker/personal-notes.mjs';
+
+function fakeDB(){const m=new Map();return {m,prepare(sql){return {bind(...a){return {
+ first:async()=>m.has(a[0])?{payload:m.get(a[0])}:null,
+ run:async()=>{m.set(a[0],a[1]);}}}}}}}
+const ENV=()=>({DB:fakeDB(),NHPLUG_APP_KEY:'test-app-key',NHPLUG_APP_SECRET:'test-app-secret'});
+const ok=json=>({status:200,json,text:JSON.stringify(json),cts:null,ctsFlag:null});
+const noWait={now:()=>0,wait:async()=>{}};
+
+test('토큰은 한 번만 발급해 암호화 보관하고 401이면 한 번만 다시 받는다',async()=>{
+ const env=ENV();let issued=0,calls=0;
+ const io=async(path,o)=>{if(path==='/oauth2/token'){issued++;assert.equal(o.query.appkey,'test-app-key');return ok({access_token:'tok'+issued,expires_in:86400});}
+  calls++;if(calls===2)return {status:401,json:{},text:'',cts:null};assert.equal(o.headers.Authorization,'Bearer tok'+issued);return ok({Output_0:[]});};
+ const c=createClient(env,{io,...noWait});await c.call('/n2/acctinfo',{});assert.equal(issued,1);
+ const raw=env.DB.m.get('namuh:token');assert.ok(raw&&!raw.includes('tok1'),'토큰 평문이 저장되면 안 됩니다');
+ await createClient(env,{io,...noWait}).call('/n2/acctinfo',{});assert.equal(issued,2);
+ await createClient(env,{io,...noWait}).call('/n2/acctinfo',{});assert.equal(issued,2,'캐시된 토큰을 다시 씁니다');
+});
+
+test('일별 체결을 계좌별로 모으고, 지난 날짜는 캐시해 다시 조회하지 않는다',async()=>{
+ const env=ENV();let exec=0;
+ const io=async(path,o)=>{
+  if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});
+  if(path==='/n2/acctinfo')return ok({Output_0:[{acct_no:'12345678901',acct_type:'01'},{acct_no:'99999999999',acct_type:'03'}]});
+  exec++;const inp=o.body.Input_0;assert.equal(inp.act_no,'12345678901');assert.equal(inp.ost_cns_dit,'1');
+  if(inp.orr_dt==='20261216'&&!o.headers.cts)return {...ok({Output_0:[{itg_orr_no:'2',iem_cd:'005930',iem_nm:'삼성전자',sby_dit_cd_nm:'현금매도',tot_cns_qty:'10',cns_avg_uit_pr:'172000',cns_amt:'1720000',cfd_lon_cd:'00'}]}),cts:'k1',ctsFlag:'Y'};
+  if(inp.orr_dt==='20261216')return ok({Output_0:[{itg_orr_no:'1',iem_cd:'005930',iem_nm:'삼성전자',sby_dit_cd_nm:'현금매수',tot_cns_qty:'10',cns_avg_uit_pr:'170000',cns_amt:'1700000',cfd_lon_cd:'00'}]});
+  return ok({Output_0:[],rsp_cd:'00001',rsp_msg:'조회할 내역이 없습니다'});
+ };
+ const client=createClient(env,{io,...noWait});
+ const r=await readFills(env,'2026-12-16','2026-12-18',{client,today:'2026-12-21'});
+ assert.equal(r.days,3);assert.equal(r.fetched,3);assert.deepEqual(r.fills.map(f=>[f.date,f.no,f.side,f.qty,f.price]),[['2026-12-16','1','buy',10,170000],['2026-12-16','2','sell',10,172000]]);
+ assert.equal(r.fills[0].acct,'*******8901');assert.equal(exec,4);
+ const again=await readFills(env,'2026-12-16','2026-12-18',{client,today:'2026-12-21'});assert.equal(again.fetched,0);assert.equal(exec,4);assert.equal(again.fills.length,2);
+ await assert.rejects(readFills(env,'2026-10-01','2026-12-18',{client,today:'2026-12-21'}),/RANGE_TOO_LONG/);
+});
+
+test('체결 행 정리: 미체결·구분 없는 행은 버린다',()=>{
+ assert.equal(normalizeFill({tot_cns_qty:'0',sby_dit_cd_nm:'현금매수'},'2026-12-16','1'),null);
+ assert.equal(normalizeFill({tot_cns_qty:'3',sby_dit_cd_nm:'정정'},'2026-12-16','1'),null);
+ assert.equal(normalizeFill({tot_cns_qty:'3',sby_dit_cd_nm:'신용매수',iem_cd:'A000660',cfd_lon_cd:'01',cns_avg_uit_pr:'1000'},'2026-12-16','1').code,'000660');
+});
+
+test('차트는 일봉·분봉을 오래된 순으로 정리한다',async()=>{
+ const env=ENV();
+ const io=async(path,o)=>{if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});const i=o.body.Input_0;
+  if(i.gubun==='5'){assert.equal(i.xtick,'5');return ok({Output_0:{iem_nm:'삼성전자'},Output_1:[{bsop_date:'20261216',bsop_time:'091000',stck_oprc:'2',stck_hgpr:'3',stck_lwpr:'1',stck_prpr:'2',vol:'5'},{bsop_date:'20261215',bsop_time:'151500',stck_oprc:'2',stck_hgpr:'3',stck_lwpr:'1',stck_prpr:'2',vol:'5'},{bsop_date:'20261216',bsop_time:'090500',stck_oprc:'2',stck_hgpr:'3',stck_lwpr:'1',stck_prpr:'2',vol:'5'}]});}
+  return ok({Output_0:{iem_nm:'삼성전자'},Output_1:[{bsop_date:'20261218',stck_oprc:'10',stck_hgpr:'12',stck_lwpr:'9',stck_prpr:'11',vol:'100'},{bsop_date:'20261217',stck_oprc:'9',stck_hgpr:'11',stck_lwpr:'8',stck_prpr:'10',vol:'90'}]});};
+ const client=createClient(env,{io,...noWait});
+ const d=await readChart(env,{code:'005930',tf:'D'},{client,today:'2026-12-21'});assert.deepEqual(d.bars.map(b=>b.d),['20261217','20261218']);assert.equal(d.name,'삼성전자');
+ const m=await readChart(env,{code:'005930',tf:'5m',end:'2026-12-16'},{client,today:'2026-12-21'});assert.deepEqual(m.bars.map(b=>b.t),['090500','091000']);
+ await assert.rejects(readChart(env,{code:'../x'},{client}),/CODE/);
+});
+
+test('개인 노트 소유 키가 아니면 나무 조회를 막는다',async()=>{
+ const env=ENV(),reply=(d,s=200)=>({d,s}),key='a'.repeat(40);
+ const req=(k,p='/api/namuh/status')=>new Request('https://x.test'+p,{headers:k?{authorization:'Bearer '+k}:{}});
+ assert.equal((await handleNamuh(req(null),env,reply)).s,401);
+ assert.equal((await handleNamuh(req(key),env,reply)).d.error,'OWNER_NOT_SET');
+ env.DB.m.set('pnote:owner',JSON.stringify({hash:await keyHash(key)}));
+ assert.equal((await handleNamuh(req('b'.repeat(40)),env,reply)).s,403);
+ assert.deepEqual((await handleNamuh(req(key),env,reply)).d,{configured:true});
+ assert.equal((await handleNamuh(req(key),{...env,NHPLUG_APP_KEY:''},reply)).d.configured,false);
+ assert.equal((await handleNamuh(req(key,'/api/namuh/fills?from=x&to=y'),{DB:env.DB},reply)).d.error,'NAMUH_NOT_CONFIGURED');
+});
+
+test('정해진 나무 호스트·경로로만 TLS 요청을 보낸다',async()=>{
+ const enc=new TextEncoder();let target,written='';
+ const body='{"Output_0":[]}';
+ const connector=(t,o)=>{target=[t,o];return {opened:Promise.resolve(),closed:Promise.resolve(),close:async()=>{},
+  readable:new ReadableStream({start(c){c.enqueue(enc.encode('HTTP/1.1 200 OK\r\nContent-Type: application/json\r\ncts: next1\r\ncts_flag: Y\r\nContent-Length: '+body.length+'\r\n\r\n'+body));c.close();}}),
+  writable:new WritableStream({write(v){written+=new TextDecoder().decode(v);}})};};
+ const r=await nhRequest('/krstock/inquiry/v1/dailyOrderExecution',{body:{Input_0:{}},headers:{Authorization:'Bearer t'},connector});
+ assert.deepEqual(target,[{hostname:'api.nhplug.com',port:8443},{secureTransport:'on',allowHalfOpen:true}]);
+ assert.equal(r.cts,'next1');assert.equal(r.ctsFlag,'Y');assert.match(written,/^POST \/krstock\/inquiry\/v1\/dailyOrderExecution HTTP\/1.1/);
+ await assert.rejects(nhRequest('/krstock/order/v1/cashBuy',{connector}),/PATH_REJECTED/);
+});
