@@ -116,6 +116,8 @@ export function parseLiveAI(raw,items){let j=raw;
 // 낚시성 제목·개인 의견 칼럼
 export const CLICK=/(^(could|what|how|here['’]?s|these|this is|history says|\d+ (things|ways|stocks?))\b|what moved|what is behind|history says|jim cramer|motley fool|is it time to)/i;
 const junk=t=>US_JUNK.test(t)||LIFE_JUNK.test(t)||CLICK.test(t);
+/* 실패 진단용: 응답 모양만 남기고 기사 본문은 남기지 않습니다. */
+export const aiShape=r=>{const c=r?.choices?.[0],t=textOf(r);return {keys:r&&typeof r==='object'?Object.keys(r).slice(0,8):typeof r,finish:c?.finish_reason||null,type:typeof t,len:typeof t==='string'?t.length:null,reasoning:!!(c?.message?.reasoning_content||c?.message?.reasoning),head:typeof t==='string'?t.slice(0,80).replace(/[^\w {}\[\]":,.-]/g,''):null};};
 const textOf=r=>r?.response??r?.choices?.[0]?.message?.content??r?.result?.response??r;
 /** 번역 대기 기사 최대 8건을 한 번의 AI 호출로 번역합니다. 무료량 예약이 거절되면 아무것도 하지 않습니다. */
 export async function translateBatch(env,now=new Date()){
@@ -129,15 +131,18 @@ export async function translateBatch(env,now=new Date()){
  const prompt=livePrompt(rows),inEst=Math.ceil((SYS.length+prompt.length)/2.5)+50,outMax=110*rows.length+60,max=Math.max(neurons(LIVE_MODEL,inEst,outMax),neurons(LIVE_FALLBACK,inEst,outMax));
  const res=await reserve(env,'us-live',max,rows.length,now,DAY_ITEMS).catch(()=>null);if(!res)return {status:'budget'};
  let r,used=max,model=LIVE_MODEL,errs=[];const inp={messages:[{role:'system',content:SYS},{role:'user',content:prompt}],max_tokens:outMax,temperature:0.1};
- for(const m of [LIVE_MODEL,LIVE_FALLBACK]){try{r=await env.AI.run(m,inp);model=m;const u=usageOf(r);used=u?neurons(m,u.in,u.out):neurons(m,inEst,outMax);break;}catch(e){errs.push(m.split('/').pop()+': '+String(e?.message||e).replace(/[^\w .:,()-]/g,'').slice(0,120));r=null;}}
+ // Gemma 4는 추론(thinking) 모델이라 생각하느라 출력 토큰을 다 쓰면 본문이 비어 옵니다: 추론을 끄고, 형식이 깨지면 6시간 동안 대체 모델을 씁니다.
+ const pb=await readJ(env,'us-live:primary-bad'),order=pb&&pb.until>+now?[LIVE_FALLBACK]:[LIVE_MODEL,LIVE_FALLBACK];
+ for(const m of order){try{r=await env.AI.run(m,m===LIVE_MODEL?{...inp,chat_template_kwargs:{enable_thinking:false}}:inp);model=m;const u=usageOf(r);used=u?neurons(m,u.in,u.out):neurons(m,inEst,outMax);break;}catch(e){errs.push(m.split('/').pop()+': '+String(e?.message||e).replace(/[^\w .:,()-]/g,'').slice(0,120));r=null;}}
  if(!r){await settle(env,res,0,0);for(const x of rows)await env.DB.prepare('UPDATE us_live_news SET tries=tries+1,error=? WHERE id=?').bind('AI_UNAVAILABLE',x.id).run();await writeJ(env,'us-live:last-translate',{at:null,failedAt:now.toISOString(),errors:errs});return {status:'ai-failed',errors:errs};}
- let parsed;try{parsed=parseLiveAI(textOf(r),rows);}catch(e){parsed=new Map();}
- let ok=0;const at=now.toISOString();
+ const at=now.toISOString();let parsed,shape=null;try{parsed=parseLiveAI(textOf(r),rows);}catch(e){parsed=new Map();shape=aiShape(r);}
+ if(shape&&model===LIVE_MODEL){await writeJ(env,'us-live:primary-bad',{until:+now+6*36e5,at:now.toISOString(),shape});await settle(env,res,used,0);await writeJ(env,'us-live:last-translate',{at,ok:0,tried:rows.length,neurons:Math.round(used*10)/10,model,errors:[...errs,'shape'],shape});return {status:'shape',shape};}
+ let ok=0;
  for(let i=0;i<rows.length;i++){const x=rows[i],p=parsed.get(i+1);
   if(p&&!p.error){ok++;await env.DB.prepare("UPDATE us_live_news SET status='done',title_ko=?,summary_ko=?,basis=?,model=?,translated_at=?,error=NULL WHERE id=?").bind(p.ko,p.sum,p.basis,model,at,x.id).run();
    await env.DB.prepare('INSERT OR REPLACE INTO us_live_tcache(content_hash,title_ko,summary_ko,basis,model,at) VALUES(?,?,?,?,?,?)').bind(x.content_hash,p.ko,p.sum,p.basis,model,at).run();}
   else await env.DB.prepare("UPDATE us_live_news SET tries=tries+1,status=CASE WHEN tries+1>=3 THEN 'failed' ELSE 'pending' END,error=? WHERE id=?").bind(p?.error||'LIVE_AI_SHAPE',x.id).run();}
- await settle(env,res,used,ok);await writeJ(env,'us-live:last-translate',{at,ok,tried:rows.length,neurons:Math.round(used*10)/10,model,errors:errs});
+ await settle(env,res,used,ok);await writeJ(env,'us-live:last-translate',{at,ok,tried:rows.length,neurons:Math.round(used*10)/10,model,errors:errs,...(ok?{}:{shape:aiShape(r),reasons:[...new Set(rows.map((x,i)=>parsed.get(i+1)?.error||'missing'))].slice(0,5)})});
  return {status:'ready',ok,tried:rows.length,neurons:used};}
 /** 크론 한 번: 기한이 된 피드 최대 2개 + 번역 1묶음. */
 export async function runUsLive(env,now=new Date(),fetch=globalThis.fetch){
