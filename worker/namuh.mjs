@@ -1,0 +1,168 @@
+import {HTTPReader} from './tls.mjs';
+import {keyHash} from './personal-notes.mjs';
+import {krxDayStatus} from '../shared/krx-calendar.mjs';
+
+// 나무증권(NH투자증권) PLUG Open API — 본인 매매일지 전용.
+// - 앱키·시크릿은 Worker Secret(NHPLUG_APP_KEY·NHPLUG_APP_SECRET)에만 있고 브라우저로 나가지 않습니다.
+// - 호출은 개인 노트 소유 키(Bearer)와 같은 키를 가진 요청만 받습니다. 소유 키가 없으면 아무것도 조회하지 않습니다.
+// - 주문 API는 쓰지 않습니다. 조회(일별주문체결·기간별시세·계좌목록)만 합니다.
+// - 토큰 재발급은 계좌주에게 보안 알림이 가므로 24시간 토큰을 암호화해 D1에 보관하고, 만료·401일 때만 다시 받습니다.
+const HOST='api.nhplug.com',PORT=8443,ORIGIN=`https://${HOST}:${PORT}`;
+const PATHS=new Set(['/oauth2/token','/n2/acctinfo','/krstock/inquiry/v1/dailyOrderExecution','/krstock/quote/v1/period']);
+const TOKEN_ID='namuh:token',ACCT_ID='namuh:accounts',FILLS='namuh:fills:',MAX_DAYS=31,GAP_MS=260;
+const enc=new TextEncoder(),dec=new TextDecoder();
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const ymd=d=>d.replace(/-/g,'');
+const addDays=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
+const kstDate=(now=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+export const namuhConfigured=env=>typeof env?.NHPLUG_APP_KEY==='string'&&!!env.NHPLUG_APP_KEY.trim()&&typeof env?.NHPLUG_APP_SECRET==='string'&&!!env.NHPLUG_APP_SECRET.trim();
+export class NamuhError extends Error{constructor(code,status=502,detail){super(code);this.code=code;this.status=status;this.detail=detail;}}
+
+/* ---------- 저장(암호화) ---------- */
+async function cryptoKey(env){const raw=await crypto.subtle.digest('SHA-256',enc.encode('markinview/namuh-cache/v1|'+env.NHPLUG_APP_SECRET.trim()));return crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);}
+const b64=u=>btoa(String.fromCharCode(...u)),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function putSecret(env,id,value){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await cryptoKey(env),enc.encode(JSON.stringify(value))));
+ await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify({v:1,iv:b64(iv),ct:b64(ct)})).run();}
+async function getSecret(env,id){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();if(!r)return null;
+ try{const p=JSON.parse(r.payload);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(p.iv)},await cryptoKey(env),unb64(p.ct));return JSON.parse(dec.decode(pt));}catch{return null;}}
+
+/* ---------- 전송: 검증된 TLS 소켓(8443) ---------- */
+// Workers fetch는 비표준 포트를 보장하지 않아 LS 연동과 같은 방식(cloudflare:sockets, 인증서 검증)으로 보냅니다.
+export async function nhRequest(path,{query,body,headers={},connector}={}){
+ if(!PATHS.has(path))throw new NamuhError('NAMUH_PATH_REJECTED',500);
+ const connect=connector||(await import('cloudflare:sockets')).connect;
+ const socket=connect({hostname:HOST,port:PORT},{secureTransport:'on',allowHalfOpen:true});socket.closed?.catch?.(()=>{});
+ let timer;
+ try{
+  await socket.opened;const writer=socket.writable.getWriter(),reader=new HTTPReader(socket.readable.getReader(),['cts','cts_flag']);
+  const data=enc.encode(body==null?'':typeof body==='string'?body:JSON.stringify(body));
+  const h=new Headers(headers);h.set('Host',HOST);h.set('Connection','close');h.set('Accept','application/json');h.set('Accept-Encoding','identity');h.set('User-Agent','MarkInView/1.0');h.set('Content-Length',String(data.length));
+  let head=`POST ${path}${query?'?'+new URLSearchParams(query):''} HTTP/1.1\r\n`;for(const [k,v] of h)head+=`${k}: ${v}\r\n`;head+='\r\n';
+  const req=new Uint8Array(enc.encode(head).length+data.length);req.set(enc.encode(head));req.set(data,enc.encode(head).length);
+  await writer.write(req);
+  const res=await Promise.race([reader.response(),new Promise((_,rej)=>{timer=setTimeout(()=>rej(new NamuhError('NAMUH_TIMEOUT',504)),15000);})]);
+  const text=await res.text();let json=null;try{json=JSON.parse(text);}catch{}
+  return {status:res.status,cts:res.headers.get('cts')||null,ctsFlag:res.headers.get('cts_flag')||null,json,text};
+ }finally{clearTimeout(timer);try{await socket.close();}catch{}}
+}
+
+/* ---------- 토큰 ---------- */
+async function issueToken(env,io){
+ const r=await io('/oauth2/token',{query:{appkey:env.NHPLUG_APP_KEY.trim(),appsecretkey:env.NHPLUG_APP_SECRET.trim(),grant_type:'client_credentials',scope:'oob'},headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+ const t=r.json?.access_token;if(r.status!==200||typeof t!=='string'||!t)throw new NamuhError('NAMUH_TOKEN_FAILED',502,safeMsg(r.json));
+ const tok={token:t,exp:Date.now()+Math.max(600,Number(r.json.expires_in)||86400)*1000-300000};await putSecret(env,TOKEN_ID,tok);return tok.token;
+}
+async function token(env,io,force=false){if(!force){const c=await getSecret(env,TOKEN_ID);if(c?.token&&c.exp>Date.now())return c.token;}return issueToken(env,io);}
+const safeMsg=j=>j&&typeof j==='object'?String(j.rsp_msg||j.error_description||j.error||'').replace(/[^\p{L}\p{N} .,:()_-]/gu,'').slice(0,120):'';
+
+/** 한 요청 안에서 쓰는 호출기: 토큰·401 재발급 1회·초당 4회 이하. */
+export function createClient(env,{io=nhRequest,now=()=>Date.now(),wait=sleep}={}){
+ let last=0,tok=null;
+ const call=async(path,input,{cts}={})=>{
+  for(let attempt=0;attempt<2;attempt++){
+   tok=tok&&attempt===0?tok:await token(env,io,attempt>0);
+   const gap=last+GAP_MS-now();if(gap>0)await wait(gap);last=now();
+   const r=await io(path,{body:{Input_0:input||{}},headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json; charset=UTF-8',...(cts?{cts}:{})}});
+   if(r.status===401||/IGW40043|유효하지\s*않은\s*token/i.test(r.text||'')){tok=null;if(attempt===0)continue;}
+   if(r.status===429)throw new NamuhError('NAMUH_RATE_LIMITED',429);
+   if(r.status!==200)throw new NamuhError('NAMUH_HTTP_'+r.status,502,safeMsg(r.json));
+   return r;
+  }
+  throw new NamuhError('NAMUH_AUTH_FAILED',502);
+ };
+ return {call};
+}
+
+/* ---------- 계좌 ---------- */
+const mask=a=>String(a).replace(/\d(?=\d{4})/g,'*');
+async function accounts(env,client){
+ const fixed=String(env.NHPLUG_ACCOUNT_NO||'').replace(/\D/g,'');if(fixed)return [fixed];
+ const c=await getSecret(env,ACCT_ID);if(c?.list?.length&&c.at>Date.now()-7*864e5)return c.list;
+ const r=await client.call('/n2/acctinfo',{});
+ const list=(Array.isArray(r.json?.Output_0)?r.json.Output_0:[]).filter(a=>['01','02'].includes(String(a.acct_type))).map(a=>String(a.acct_no||'').replace(/\D/g,'')).filter(Boolean);
+ if(!list.length)throw new NamuhError('NAMUH_NO_ACCOUNT',404,safeMsg(r.json));
+ await putSecret(env,ACCT_ID,{list,at:Date.now()});return list;
+}
+
+/* ---------- 체결 ---------- */
+const num=v=>{const n=Number(String(v??'').replace(/,/g,''));return Number.isFinite(n)?n:0;};
+export function normalizeFill(row,date,acct){
+ const qty=num(row.tot_cns_qty),side=/매도/.test(row.sby_dit_cd_nm||'')?'sell':/매수/.test(row.sby_dit_cd_nm||'')?'buy':null;
+ if(!qty||!side)return null;
+ const code=String(row.iem_cd||'').trim().replace(/^A/,'');
+ return {date,no:String(row.itg_orr_no||'').trim(),org:String(row.org_itg_orr_no||'').trim()||null,code,name:String(row.iem_nm||'').trim()||code,side,kind:String(row.sby_dit_cd_nm||'').trim(),
+  qty,price:num(row.cns_avg_uit_pr),amount:num(row.cns_amt)||Math.round(num(row.cns_avg_uit_pr)*qty),count:num(row.cns_cnt)||null,credit:String(row.cfd_lon_cd||'00')!=='00',market:String(row.rmt_mkt_cd||row.orr_mkt_cd_nm||'').trim()||null,acct:mask(acct)};
+}
+async function fillsOfDay(env,client,accts,date){
+ const out=[];
+ for(const acct of accts){
+  let cts=null;const seen=new Set();
+  for(let page=0;page<20;page++){
+   const r=await client.call('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,itg_orr_no:'',orr_mkt_cd:'00',ost_cns_dit:'1'},{cts});
+   const rows=Array.isArray(r.json?.Output_0)?r.json.Output_0:[];
+   rows.forEach(x=>{const f=normalizeFill(x,date,acct);if(f)out.push(f);});
+   const more=r.cts&&(String(r.ctsFlag||'').toUpperCase()==='Y'||(!r.ctsFlag&&['00165','00218'].includes(String(r.json?.rsp_cd))));
+   if(!more||seen.has(r.cts))break;seen.add(r.cts);cts=r.cts;
+  }
+ }
+ const uniq=new Map();out.forEach(f=>uniq.set(f.acct+'|'+f.no,f));
+ return [...uniq.values()].sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
+}
+export async function readFills(env,from,to,{client=createClient(env),today=kstDate()}={}){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)throw new NamuhError('DATE',400);
+ if(to>today)to=today;if(from<addDays(today,-365))throw new NamuhError('DATE_TOO_OLD',400);
+ const days=[];for(let d=from;d<=to;d=addDays(d,1))if(krxDayStatus(d)==='trading')days.push(d);
+ if(days.length>MAX_DAYS)throw new NamuhError('RANGE_TOO_LONG',400);
+ let accts=null;const fills=[];let fetched=0;
+ for(const d of days){
+  const cached=d<today?await getSecret(env,FILLS+d):null;
+  if(cached?.fills){fills.push(...cached.fills);continue;}
+  accts??=await accounts(env,client);
+  const f=await fillsOfDay(env,client,accts,d);fetched++;fills.push(...f);
+  if(d<today)await putSecret(env,FILLS+d,{fills:f,at:new Date().toISOString()});
+ }
+ return {from,to,days:days.length,fetched,fills,asOf:new Date().toISOString(),source:'NH투자증권 나무 PLUG · 주식일별주문체결조회'};
+}
+
+/* ---------- 차트 ---------- */
+export function normalizeBars(rows){
+ return (Array.isArray(rows)?rows:[]).map(r=>({d:String(r.bsop_date||''),t:String(r.bsop_time||'').padStart(6,'0'),o:num(r.stck_oprc),h:num(r.stck_hgpr),l:num(r.stck_lwpr),c:num(r.stck_prpr||r.stck_clpr),v:num(r.vol||r.acml_vol)}))
+  .filter(b=>/^\d{8}$/.test(b.d)&&b.c>0&&b.h>0&&b.l>0).map(b=>({...b,o:b.o||b.c})).sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t));
+}
+export async function readChart(env,{code,tf='D',end},{client=createClient(env),today=kstDate()}={}){
+ if(!/^\d{6}$/.test(code||''))throw new NamuhError('CODE',400);
+ if(end&&!/^\d{4}-\d{2}-\d{2}$/.test(end))throw new NamuhError('DATE',400);
+ const minute=/^(1|3|5|10|15|30|60)m$/.exec(tf);if(!minute&&!['D','W'].includes(tf))throw new NamuhError('TF',400);
+ const input={market_cd:'KRX',iem_cd:code,view_main_yn:'Y',gubun:minute?'5':tf==='W'?'2':'1',edate:ymd(end&&end<today?end:today),array_cnt:minute?'400':'250'};
+ if(minute){input.xtick=minute[1];input.today_cls_code='0';input.fake_tick='1';}
+ const r=await client.call('/krstock/quote/v1/period',input);
+ let bars=normalizeBars(r.json?.Output_1);
+ if(minute&&end)bars=bars.filter(b=>b.d===ymd(end));
+ const o=r.json?.Output_0&&!Array.isArray(r.json.Output_0)?r.json.Output_0:{};
+ return {code,name:String(o.iem_nm||'').trim()||null,tf,end:end||today,bars,asOf:new Date().toISOString(),source:'NH투자증권 나무 PLUG · 국내주식기간별시세(KRX 정규장)'};
+}
+
+/* ---------- 라우트 ---------- */
+const bearer=request=>{const m=/^Bearer\s+([A-Za-z0-9_-]{32,128})$/.exec(request.headers.get('authorization')||'');return m?m[1]:null;};
+const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
+export async function ownerOk(request,env){
+ const key=bearer(request);if(!key)return 'NOTE_KEY_REQUIRED';
+ const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('pnote:owner').first();
+ if(!r)return 'OWNER_NOT_SET';
+ const owner=JSON.parse(r.payload);return same(owner.hash,await keyHash(key))?true:'NOTE_KEY_MISMATCH';
+}
+export async function handleNamuh(request,env,reply,deps={}){
+ if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
+ const auth=await ownerOk(request,env);if(auth!==true)return reply({error:auth},auth==='NOTE_KEY_REQUIRED'?401:403);
+ const url=new URL(request.url),q=url.searchParams;
+ if(url.pathname==='/api/namuh/status')return reply({configured:namuhConfigured(env)});
+ if(!namuhConfigured(env))return reply({error:'NAMUH_NOT_CONFIGURED'},503);
+ try{
+  if(url.pathname==='/api/namuh/fills')return reply(await readFills(env,q.get('from')||'',q.get('to')||'',deps));
+  if(url.pathname==='/api/namuh/chart')return reply(await readChart(env,{code:q.get('code'),tf:q.get('tf')||'D',end:q.get('end')||undefined},deps));
+  return reply({error:'NOT_FOUND'},404);
+ }catch(e){
+  if(e instanceof NamuhError)return reply({error:e.code,...(e.detail?{detail:e.detail}:{})},e.status);
+  return reply({error:'NAMUH_UNAVAILABLE'},502);
+ }
+}

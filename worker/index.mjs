@@ -50,6 +50,7 @@ import {recoverPensionAfterClose,composeRecoveredPension} from './pension-evenin
 import {createCoordinatedSession as createSession} from './ls-session.mjs';
 import {accessToken,tr,normalizeStock,signed,number,kst,collectWindow,assertCollectionWindow,collectionFetch,verifySession,LSFailure,FUND_NAME} from './ls.mjs';
 import {handlePersonalNotes,runPersonalNotes,pnotesWindow,sendPnoteDigest} from './personal-notes.mjs';
+import {handleNamuh} from './namuh.mjs';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const READY=env=>!!(env.LS_APP_KEY&&env.LS_APP_SECRET);
 async function state(env,id,value){await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(value)).run();}
@@ -156,6 +157,7 @@ export default {
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(await overLimit(request,env))return reply({error:'RATE_LIMITED'},429);
   if(new URL(request.url).pathname==='/api/pnotes'){try{return await handlePersonalNotes(request,env,reply);}catch{return reply({error:'NOTES_STORAGE_UNAVAILABLE'},503);}}
+  if(new URL(request.url).pathname.startsWith('/api/namuh/')){try{return await handleNamuh(request,env,reply);}catch{return reply({error:'NAMUH_UNAVAILABLE'},503);}}
   if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
   const path=new URL(request.url).pathname;
   if(path==='/api/collection-status')return reply({paused:env.MARKET_COLLECTION_PAUSED==='1'});
