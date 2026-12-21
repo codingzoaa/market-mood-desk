@@ -67,3 +67,9 @@ test('thinking model that returns no body: thinking is turned off, items keep th
  const rows=(await env.DB.prepare("SELECT status,tries FROM us_live_news").all()).results;assert.ok(rows.every(x=>x.status==='pending'&&x.tries===0));
  env.AI={run:async(m,inp)=>{seen.push([m,inp.chat_template_kwargs]);return {response:'{"items":[]}',usage:{prompt_tokens:500,completion_tokens:50}}}};
  await translateBatch(env,new Date(+now+6e4));assert.notEqual(seen.at(-1)[0],LIVE_MODEL);assert.equal(seen.at(-1)[1],undefined);});
+test('one-line card: ticker comes only from the English company name, numbers must exist, emphasis must sit inside the line, rumor tag needs a report word',async()=>{const {cardOf,CLICK}=await import('../worker/us-live.mjs');
+ const a=cardOf('Micron shares jump 6% after hours on strong guidance','마이크론 주가 시간외 6% 급등',{kind:'company',co:'마이크론',tag:'가이던스',line:'호실적 가이던스에 시간외 6% 넘게 급등',em:'시간외 6% 넘게 급등'});
+ assert.deepEqual(a,{kind:'company',tk:'MU',co:'마이크론',tag:'가이던스',line:'호실적 가이던스에 시간외 6% 넘게 급등',em:'시간외 6% 넘게 급등'});
+ const b=cardOf('Stocks rise as metals rally','금속 랠리에 증시 상승',{kind:'company',co:'메타',tag:'보도',line:'금속 랠리에 증시 7% 상승',em:'없는 구절'});assert.equal(b.tk,null);assert.equal(b.kind,'macro');assert.equal(b.tag,null);assert.equal(b.line,null);assert.equal(b.em,null);
+ assert.equal(cardOf('Apple in talks to buy startup, sources say','애플, 스타트업 인수 협상',{tag:'보도',line:'스타트업 인수 협상 중',em:'인수 협상'}).tag,'보도');
+ for(const t of ['A Once-in-a-Decade Opportunity: 1 Dividend King Trading at Its Lowest','Nvidia Stock Is Down 48%. Is It a No-Brainer Buy at $125 or a Value Trap?'])assert.ok(CLICK.test(t),t);assert.equal(CLICK.test('Micron shares jump after earnings'),false);});
