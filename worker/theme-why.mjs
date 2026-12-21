@@ -1,0 +1,64 @@
+// 테마 강세 이유 AI 해석: 거래대금 상위 테마마다 관련 종목 뉴스 제목 여러 건을 모아 "왜 강한지"를 한 문장으로 풀어 씁니다.
+// 입력은 서버에 이미 쌓인 theme-flow(5분 기록)와 LS증권 종목뉴스뿐이고, 기사 본문은 보내지 않습니다.
+// 장중(평일 KST 08:30~16:00) 20분에 한 번, 뉴스가 바뀐 테마만 한 번의 호출로 묶어 보냅니다. 무료 한도(ai-budget)를 넘으면 멈춥니다.
+import {reserve,settle,usageOf,neurons} from './ai-budget.mjs';
+import {readThemeFlow} from './theme-flow.mjs';
+export const WHY_MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const KEY=d=>'theme-why:v1:'+d,EVERY=20*60000,MAX_THEMES=12,MAX_AI=8;
+const FUND=/^(KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|KOSEF|ARIRANG|PLUS|KIWOOM|1Q|TIME|WON|BNK|KoAct|TRUSTON|UNICORN|FOCUS|마이티|에셋플러스|히어로즈|파워|TREX|VITA|KTOP|SMART|N2|QV|TRUE)\s|ETN|ETF|레버리지|인버스|선물/;
+const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결|주식선물|괴리율|신용잔고/;
+export const CJK=/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
+const kstParts=now=>{const f=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));return {date:f.year+'-'+f.month+'-'+f.day,wd:f.weekday,t:+f.hour*60+ +f.minute};};
+export const whyWindow=now=>{const k=kstParts(now);return !['Sat','Sun'].includes(k.wd)&&k.t>=510&&k.t<960;};
+const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);};
+const read=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
+const write=(env,id,v)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(v)).run();
+const nums=s=>(String(s).match(/\d+(?:[.,]\d+)?/g)||[]).map(n=>n.replace(/,/g,''));
+const nameIn=(h,n)=>{if(!n||n.length<2)return false;let i=h.indexOf(n);while(i>=0){const a=h[i-1]||' ',c=h[i+n.length]||' ';if(!/[가-힣A-Za-z0-9]/.test(a)&&(!/[가-힣A-Za-z0-9]/.test(c)||/[은는이가의을를도와과에로만]/.test(c)))return true;i=h.indexOf(n,i+1);}return false;};
+/** 최신 5분 기록에서 오르는 테마(섹터) 상위 12개: 대금 순. */
+export function pickThemes(flow){const f=flow?.frames?.at(-1),S=flow?.stocks||{};if(!f)return [];const T=new Map();
+ for(const [s,px,ch100,amt] of f.r||[]){const m=S[s];if(!m||FUND.test(m[0]))continue;const th=m[2];if(!th||th==='기타')continue;
+  const t=T.get(th)||{n:th,amt:0,w:0,st:[]};t.amt+=amt;t.w+=ch100/100*amt;t.st.push({s,n:m[0],ch:ch100/100,amt});T.set(th,t);}
+ return [...T.values()].map(t=>({n:t.n,amt:t.amt,ch:t.amt?t.w/t.amt:0,st:t.st.sort((a,b)=>b.amt-a.amt).slice(0,6)})).filter(t=>t.ch>0).sort((a,b)=>b.amt-a.amt).slice(0,MAX_THEMES);}
+/** 테마 종목 이름이 제목에 따로 들어간 뉴스, 없으면 종목코드가 걸리고 테마 이름이 들어간 뉴스. 최신 6건. */
+export function themeNews(t,items){const sy=new Set(t.st.map(x=>x.s)),kw=String(t.n).split(/[·\/ ]/).filter(k=>k.length>=2),seen=new Set(),out=[];
+ const sc=x=>{const h=x?.headline;if(!h||PRICE_LIST.test(h)||NOISE.test(h))return 0;if(t.st.some(s=>nameIn(h,s.n)))return 2;return (x.symbols||[]).some(c=>sy.has(c))&&kw.some(k=>h.includes(k))?1:0;};
+ for(const [k,x] of (items||[]).map(x=>[sc(x),x]).filter(a=>a[0]).sort((a,b)=>b[0]-a[0]||String(b[1].published).localeCompare(String(a[1].published)))){
+  const key=x.headline.replace(/\s+/g,'').slice(0,18);if(seen.has(key))continue;seen.add(key);out.push({h:x.headline.slice(0,160),p:String(x.published||'')});if(out.length>=6)break;}
+ return out;}
+const SYSTEM='너는 한국 주식 시장 해설가다. 주어진 뉴스 제목만 근거로 테마가 왜 강한지 한국어로 설명한다. 제목에 없는 사실, 숫자, 회사를 지어내지 않는다. 투자 권유나 매수·매도 지시는 하지 않는다. 한자나 일본어를 쓰지 않는다. 지정한 JSON만 출력한다.';
+export function whyPrompt(list){return '오늘 국내 증시에서 오르는 테마와 관련 종목 뉴스 제목이다.\n\n'+list.map((t,i)=>`[${i+1}] ${t.n} (대표 종목: ${t.st.slice(0,3).map(x=>x.n).join(', ')})\n${t.news.map(x=>'- '+x.h).join('\n')}`).join('\n\n')+
+ '\n\n테마마다 why를 써라: 제목 여러 개를 종합해 이 테마가 오늘 강한 이유를 한 문장(25~60자)으로. 뉴스 제목을 그대로 옮기지 말고 원인과 흐름을 해석하라(예: "잇따른 해킹 사고로 보안주 동반 강세", "원전 연계 기계주 부각과 로봇 센싱 기술 공개에 로봇주 주목"). 제목끼리 관계가 없으면 가장 많이 반복되는 이슈를 고르라. 제목이 이유를 말해 주지 않으면 why를 빈 문자열로 둬라.\n출력 형식: {"themes":[{"i":1,"why":""}]}';}
+const SCHEMA={type:'object',properties:{themes:{type:'array',items:{type:'object',properties:{i:{type:'integer'},why:{type:'string'}},required:['i','why']}}},required:['themes']};
+/** 모델 답 검사: 한국어 문장, 한자·일본어 없음, 숫자는 제목에 있는 것만. */
+export function parseWhy(raw,list){let j=raw;if(typeof j==='string'){const s=j.indexOf('{'),e=j.lastIndexOf('}');if(s<0||e<s)throw Error('WHY_SHAPE');try{j=JSON.parse(j.slice(s,e+1));}catch{throw Error('WHY_SHAPE');}}
+ if(!j||!Array.isArray(j.themes))throw Error('WHY_SHAPE');const out=new Map();
+ for(const r of j.themes){const i=Number(r?.i);if(!Number.isInteger(i)||i<1||i>list.length||out.has(i))continue;const w=String(r.why||'').replace(/\s+/g,' ').replace(/^["“]|["”]$/g,'').trim();
+  if(!w){out.set(i,null);continue;}const src=new Set(nums(list[i-1].news.map(x=>x.h).join(' ')));
+  if(w.length<8||w.length>90||!/[가-힣]/.test(w)||CJK.test(w)||/[<>]/.test(w)||!nums(w).every(n=>src.has(n))||list[i-1].news.some(x=>x.h.includes(w)))continue;out.set(i,w);}
+ return out;}
+/** 장중 20분마다: 뉴스가 바뀐 테마만 다시 해석합니다. */
+export async function collectThemeWhy(env,now=new Date(),{force=false}={}){
+ if(!env.DB||!env.AI)return null;if(!force&&!whyWindow(now))return null;const day=kstParts(now).date,old=await read(env,KEY(day));
+ if(!force&&old&&+now-Date.parse(old.checkedAt)<EVERY-30000)return null;
+ const flow=await readThemeFlow(env,day),themes=pickThemes(flow);if(!themes.length)return null;
+ const today=(await read(env,'stock-news:'+day))?.items||[];let prev=null;
+ const prevItems=async()=>{if(prev)return prev;prev=[];const d0=Date.parse(day+'T00:00:00Z');for(let o=1,n=0;n<3&&o<8;o++){const d=new Date(d0-o*864e5),w=d.getUTCDay();if(!w||w===6)continue;n++;prev.push(...(((await read(env,'stock-news:'+d.toISOString().slice(0,10)))?.items)||[]));}return prev;};
+ const keep=old?.themes||{},next={},ask=[];
+ for(const t of themes){let news=themeNews(t,today),recent=false;if(!news.length){news=themeNews(t,await prevItems());recent=news.length>0;}
+  const sig=hash(news.map(x=>x.h).join('|')),o=keep[t.n];
+  if(o&&o.sig===sig){next[t.n]=o;continue;}
+  next[t.n]={why:null,sig,n:news.length,recent,at:null};if(news.length&&ask.length<MAX_AI)ask.push({...t,news});}
+ let model=null,error=null;
+ if(ask.length){const prompt=whyPrompt(ask),outMax=70*ask.length+80,max=neurons(WHY_MODEL,Math.ceil((SYSTEM.length+prompt.length)/2)+80,outMax),res=await reserve(env,'theme-why',max,ask.length,now).catch(()=>null);
+  if(!res){error='BUDGET';for(const t of ask)if(keep[t.n]?.why)next[t.n]={...keep[t.n],stale:true};}
+  else{try{const r=await env.AI.run(WHY_MODEL,{messages:[{role:'system',content:SYSTEM},{role:'user',content:prompt}],max_tokens:outMax,temperature:0.2,response_format:{type:'json_schema',json_schema:SCHEMA}});
+    const u=usageOf(r),got=parseWhy(r?.response??r?.choices?.[0]?.message?.content??r,ask);let ok=0;
+    ask.forEach((t,i)=>{const w=got.get(i+1);if(w){ok++;next[t.n]={...next[t.n],why:w,at:now.toISOString()};}else if(keep[t.n]?.why&&!got.has(i+1))next[t.n]={...keep[t.n],stale:true};});
+    await settle(env,res,u?neurons(WHY_MODEL,u.in,u.out):max,ok);model=WHY_MODEL;}
+   catch(e){error=/^WHY_/.test(e?.message||'')?e.message:'AI_UNAVAILABLE';if(error==='AI_UNAVAILABLE')await settle(env,res,0,0).catch(()=>{});for(const t of ask)if(keep[t.n]?.why)next[t.n]={...keep[t.n],stale:true};}}}
+ for(const [n,v] of Object.entries(keep))if(!next[n]&&v.why)next[n]=v;// 순위에서 잠시 빠진 테마의 해석은 그날 유지
+ const value={schemaVersion:1,date:day,model:model||old?.model||WHY_MODEL,asOf:ask.length&&!error?now.toISOString():old?.asOf||null,checkedAt:now.toISOString(),error,themes:next};
+ await write(env,KEY(day),value);return {status:error?'failed':'ready',asked:ask.length,error};}
+export async function readThemeWhy(env,date){const v=await read(env,KEY(date));
+ return {date,model:v?.model||WHY_MODEL,asOf:v?.asOf||null,checkedAt:v?.checkedAt||null,error:v?.error||null,themes:Object.fromEntries(Object.entries(v?.themes||{}).map(([n,t])=>[n,{why:t.why||null,news:t.n||0,recent:!!t.recent,at:t.at||null}]))};}

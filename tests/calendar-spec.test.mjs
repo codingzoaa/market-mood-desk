@@ -6,7 +6,7 @@ const [e]=parseWiseCalendar({jsonData:rows},'202611',new Map([['000001',1e10],['
 });
 test('IPO calendar includes upcoming listings only and never treats missing float as zero',()=>{
 const row=(name,date)=>`<tr onclick="fnDetailView('202612070001')"><td>${name}</td><td>2026-10-01</td><td>2026-11-01</td><td>2026-11-10</td><td>2026-11-15</td><td>16,500</td><td>-</td><td>${date}</td><td>증권사</td></tr>`;
-const events=parseListingIpos('<table><tbody>'+row('예정','2026-12-09')+row('과거','2026-12-01')+row('미정','-')+'</tbody></table>','2026-12-07');assert.equal(events.length,1);assert.equal(events[0].ipo.finalPrice,16500);assert.equal(events[0].ipo.floatRatio,null);
+const events=parseListingIpos('<table><tbody>'+row('예정','2026-12-09')+row('과거','2026-12-01')+row('오래전','2026-11-20')+row('미정','-')+'</tbody></table>','2026-12-07');assert.equal(events.length,2);assert.equal(events[1].title,'과거 · 신규 상장');assert.equal(events[1].ipo.listingDate,'2026-12-01');assert.equal(events[0].title,'예정 · 상장 예정');assert.equal(events[0].ipo.finalPrice,16500);assert.equal(events[0].ipo.floatRatio,null);
 const detail=parseIpoDetail('<table><tr><th>희망공모가격</th><td>13,000원 ~ 16,500원</td></tr><tr><th>유통가능비율</th><td>23.12%</td></tr></table>',events[0].ipo);assert.deepEqual([detail.priceLow,detail.priceHigh,detail.floatRatio],[13000,16500,23.12]);assert.equal(parseIpoDetail('빈 페이지',events[0].ipo).floatRatio,null);
 });
 test('KIND float ratio uses the share-count column and excludes lockups',()=>{
