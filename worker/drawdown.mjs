@@ -5,6 +5,7 @@ const pause=()=>new Promise(r=>setTimeout(r,1100));
 const get=async(env,key)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(key).first();return r?JSON.parse(r.payload):null;};
 const put=(env,key,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(key,JSON.stringify(value)).run();
 export const INDEX_TARGETS={KOSPI:{name:'코스피',shcode:'001'},KOSDAQ:{name:'코스닥',shcode:'301'}};
+export const DRAWDOWN_STARTS_PER_HOUR=60;
 export const validSymbol=s=>typeof s==='string'&&(Object.hasOwn(INDEX_TARGETS,s)||/^[0-9A-Z]{6}$/.test(s));
 export function priceRows(rows){
  if(!Array.isArray(rows))throw Error('PRICE_SHAPE');
@@ -35,6 +36,11 @@ export async function drawdownFeed(env,symbol){
  if(env.MARKET_COLLECTION_PAUSED==='1')return saved?{http:200,...saved}:{http:503,error:'MARKET_COLLECTION_PAUSED'};
  if(saved?.cacheDay===scope.cacheDay)return {http:200,...saved};
  if(progress?.status==='FAILED'&&Date.now()-Date.parse(progress.checkedAt)<60000)return {http:503,error:progress.error||'PRICE_FETCH_FAILED',message:'일봉 수집을 완료하지 못했습니다. 잠시 후 다시 시도하세요.'};
+ if(!INDEX_TARGETS[symbol]){const master=await get(env,'drawdown:master');if(master?.entries&&!master.entries.some(r=>r.symbol===symbol))return {http:404,error:'UNKNOWN_SYMBOL'};}
+ // 새 수집 시작은 한 시간에 DRAWDOWN_STARTS_PER_HOUR번까지(공개 API 남용으로 LS 호출량이 새지 않게).
+ if(progress?.status!=='RUNNING'){const d=kst(),key='drawdown:starts:'+d.date+':'+d.time.slice(0,2);
+  const row=await env.DB.prepare("INSERT INTO state(id,payload) VALUES(?,'1') ON CONFLICT(id) DO UPDATE SET payload=CAST(CAST(payload AS INTEGER)+1 AS TEXT) RETURNING payload").bind(key).first();
+  if(Number(row?.payload)>DRAWDOWN_STARTS_PER_HOUR)return saved?{http:200,...saved,stale:true}:{http:429,error:'DRAWDOWN_BUSY',message:'요청이 많아 잠시 후 다시 시도하세요.'};}
  if(env.COLLECTOR){const id=env.COLLECTOR.idFromName('drawdown-'+symbol);await env.COLLECTOR.get(id).fetch('https://collector.internal/drawdown?symbol='+symbol,{method:'POST'});}
  return {http:202,status:'FETCHING',symbol,progress:progress?.status==='RUNNING'?{pages:progress.pages,rows:progress.rows}:null};
 }

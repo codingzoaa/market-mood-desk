@@ -41,3 +41,19 @@ test('index history starts at 1980 with a separate cache and supports over 10000
  assert.equal(validatePrices({symbol:'KOSPI',kind:'INDEX',unit:'P',adjusted:false,points:history},'KOSPI').length,12000);
  assert.throws(()=>validatePrices({symbol:'005930',adjusted:true,points:history},'005930'));
 });
+
+test('drawdown: unknown symbols are refused and new collections are capped per hour so a public caller cannot burn LS calls',async()=>{
+ const {memD1}=await import('./helpers/d1.mjs');const {drawdownFeed,DRAWDOWN_STARTS_PER_HOUR}=await import('../worker/drawdown.mjs');
+ const DB=memD1();await DB.prepare('INSERT INTO state(id,payload) VALUES(?,?)').bind('drawdown:master',JSON.stringify({date:'x',entries:[{symbol:'005930',name:'삼성전자',market:'KOSPI'}]})).run();
+ let calls=0;const env={DB,COLLECTOR:{idFromName:n=>n,get:()=>({fetch:async()=>{calls++;return new Response(null,{status:202});}})}};
+ assert.equal((await drawdownFeed(env,'ZZZZZZ')).http,404);assert.equal(calls,0);
+ for(let i=0;i<DRAWDOWN_STARTS_PER_HOUR;i++)assert.equal((await drawdownFeed(env,'005930')).http,202);
+ assert.equal((await drawdownFeed(env,'005930')).http,429);assert.equal(calls,DRAWDOWN_STARTS_PER_HOUR);
+ assert.equal((await drawdownFeed(env,'KOSPI')).http,429);});
+
+test('public API limiter: over the per-IP budget returns true, missing binding or errors never block',async()=>{
+ const {overLimit}=await import('../worker/index.mjs');const req=new Request('https://x/api/status',{headers:{'cf-connecting-ip':'1.2.3.4'}});
+ assert.equal(await overLimit(req,{}),false);
+ assert.equal(await overLimit(req,{API_LIMIT:{limit:async({key})=>({success:key!=='ip:1.2.3.4'})}}),true);
+ assert.equal(await overLimit(req,{API_LIMIT:{limit:async()=>{throw Error('x')}}}),false);
+ assert.equal(await overLimit(new Request('https://x/api/status'),{API_LIMIT:{limit:async()=>({success:false})}}),false);});

@@ -134,6 +134,8 @@ export function closingPoints(rows,now=new Date()){
  };
  return rows.filter(p=>{if(!p||typeof p.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(p.date)||seen.has(p.date)||p.date>current.date||(p.date===current.date&&current.time<=marketSession(p.date).close)||!closing(p.indexAt,p)||!closing(p.flowAt,p)||typeof p.kospi!=='number'||!Number.isFinite(p.kospi)||p.kospi<=0||p.kospi>1e7||typeof p.changePct!=='number'||!Number.isFinite(p.changePct)||Math.abs(p.changePct)>100||typeof p.individual!=='number'||!Number.isFinite(p.individual)||Math.abs(p.individual)>1e10)return false;seen.add(p.date);return true;}).map(p=>({date:p.date,kospi:p.kospi,changePct:p.changePct,individual:p.individual,...(validOHLC(p.ohlc,p.kospi)?{ohlc:validOHLC(p.ohlc,p.kospi),ohlcSource:'LS증권 t1511 · KRX',ohlcAsOf:p.indexAt}:{}),...(recovered(p)?{recoveredAt:p.recoveryAt}:{})})).sort((a,b)=>a.date.localeCompare(b.date)).slice(-365);
 }
+// 공개 API 남용 방지: 같은 IP는 Cloudflare 위치별 1분에 API_LIMIT(wrangler.jsonc)번까지. 바인딩이 없거나 오류면 막지 않습니다.
+export async function overLimit(request,env){if(!env.API_LIMIT)return false;const ip=request.headers.get('cf-connecting-ip');if(!ip)return false;try{return !(await env.API_LIMIT.limit({key:'ip:'+ip})).success;}catch{return false;}}
 export default {
  async fetch(request,env,ctx){
   if(env.MARKET_COLLECTION_PAUSED==='1'&&new URL(request.url).pathname.startsWith('/internal/'))return Response.json({error:'MARKET_COLLECTION_PAUSED'},{status:503});
@@ -152,6 +154,7 @@ export default {
   const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
   if(origin&&origin!==allowed)return reply({error:'ORIGIN_NOT_ALLOWED'},403);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
+  if(await overLimit(request,env))return reply({error:'RATE_LIMITED'},429);
   if(new URL(request.url).pathname==='/api/pnotes'){try{return await handlePersonalNotes(request,env,reply);}catch{return reply({error:'NOTES_STORAGE_UNAVAILABLE'},503);}}
   if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
   const path=new URL(request.url).pathname;

@@ -7,6 +7,7 @@
   "workers_dev": true,
   "vars": { "MARKET_COLLECTION_PAUSED": "0", "TELEGRAM_DELIVERY_PAUSED": "1", "PNOTE_TELEGRAM": "1", "VWMA_HOURLY_TELEGRAM_ENABLED": "false", "ALLOWED_ORIGIN": "https://codingzoaa.github.io" },
   "ai": {"binding": "AI"},
+  "ratelimits": [{ "name": "API_LIMIT", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }],
   "d1_databases": [{ "binding": "DB", "database_name": "market-note-ls", "database_id": "1fed3957-6d66-4ee4-8e46-835153d7b8e6" }],
   "durable_objects": {"bindings": [{"name":"COLLECTOR","class_name":"CollectorAlarm"}]},
   "migrations": [{"tag":"collector-alarm-v1","new_sqlite_classes":["CollectorAlarm"]}],
