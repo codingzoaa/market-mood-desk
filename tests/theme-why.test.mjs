@@ -18,3 +18,6 @@ test('collects once per 20 minutes, reuses unchanged news without calling the mo
  const r=await readThemeWhy(env,day);assert.equal(r.themes['사이버보안'].why,'금융권 잇단 해킹에 보안주 동반 강세');assert.equal(r.themes['사이버보안'].news,3);assert.equal(r.themes['반도체'].why,null);
  assert.equal(await collectThemeWhy(env,new Date(+now+5*60000)),null);await collectThemeWhy(env,new Date(+now+21*60000));assert.equal(calls,1);
  assert.equal(whyWindow(new Date('2026-12-20T01:00:00Z')),false);assert.equal(whyWindow(new Date('2026-12-21T08:00:00Z')),false);});
+test('briefing feature sectors outside the turnover list are interpreted under the same name',async()=>{let prompt='';const env=await mk(async(m,inp)=>{prompt=inp.messages[1].content;return {response:{themes:[{i:1,why:'금융권 잇단 해킹에 보안주 동반 강세'},{i:2,why:'통신사 요금 정책 기대에 통신주 강세'}]}};});
+ await put(env,'market-briefing:v1:observation:'+day,{current:{sectors:[{name:'통신',change:4.4,turnover:5e10,leaders:[{name:'SK텔레콤',symbol:'017670',changePct:5.1}]}]}});await put(env,'stock-news:2026-12-18',{items:[{headline:'SK텔레콤, 요금 정책 개편 기대',published:'2026-12-18T10:00:00+09:00',symbols:['017670']}]});
+ await collectThemeWhy(env,now);assert.match(prompt,/\[2\] 통신/);const r=await readThemeWhy(env,day);assert.equal(r.themes['통신'].why,'통신사 요금 정책 기대에 통신주 강세');assert.equal(r.themes['통신'].recent,true);});

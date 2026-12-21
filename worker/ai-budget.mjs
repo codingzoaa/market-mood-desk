@@ -4,7 +4,7 @@
 export const DAILY_FREE=10000;
 // 이 Worker의 AI 작업 전체 상한: 무료량에서 2,000을 안전 여유로 남깁니다 (계정의 다른 사용분을 대비).
 export const ALL_CAP=8000;
-export const JOB_CAPS={'us-live':3000,'news-insight':4000,'theme-why':1500};
+export const JOB_CAPS={'us-live':3000,'news-insight':4000,'theme-why':2000};
 // Neurons per 1M tokens (Cloudflare Workers AI 요금표, 2026-12 확인)
 export const RATES={'@cf/google/gemma-4-26b-a4b-it':[9091,27273],'@cf/qwen/qwen3-30b-a3b-fp8':[4625,30475],'@cf/meta/llama-3.3-70b-instruct-fp8-fast':[26668,204805]};
 export const neurons=(model,inT,outT)=>{const r=RATES[model];if(!r)return Infinity;return (inT*r[0]+outT*r[1])/1e6;};
