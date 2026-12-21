@@ -1,3 +1,4 @@
+import {dedicatedSigningKey} from './signing-keys.mjs';
 import {recordRadar,getRadar} from './radar.mjs';
 import {recordThemeFlow,readThemeFlow} from './theme-flow.mjs';
 import {readCatalysts} from './catalysts.mjs';
@@ -207,7 +208,7 @@ export default {
      const state=row?.payload?JSON.parse(row.payload):null;
      reports[kind]=state?{status:state.status,attempts:state.attempts||0,at:state.at||null,error:state.error||null}:{status:'not_attempted',attempts:0,at:null,error:null};
     }
-    return reply({date,reports,sectorNews:{provider:'NAVER_NEWS_SEARCH_XML',mode:'GITHUB_RELAY',configured:Boolean(env.NAVER_CLIENT_ID&&env.NAVER_CLIENT_SECRET),relay:await relayNewsStatus(env,date)},source:'Cloudflare D1 / Telegram API'});
+    return reply({date,reports,sectorNews:{provider:'NAVER_NEWS_SEARCH_XML',mode:'GITHUB_RELAY',configured:Boolean(env.NAVER_CLIENT_ID&&env.NAVER_CLIENT_SECRET),relay:await relayNewsStatus(env,date)},internalSigning:{dedicatedKey:dedicatedSigningKey(env)},source:'Cloudflare D1 / Telegram API'});
    }
    if(path==='/api/breadth-close')return reply(await breadthCloseFeed(env));
    if(path==='/api/stock-stats')return reply(await stockStatsFeed(env));

@@ -164,10 +164,11 @@ jobs:
       - name: Verify thirty-minute automatic classification without Telegram delivery
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
         run: |
           node --input-type=module <<'JS'
           import {createHmac} from 'node:crypto';
-          const time=String(Date.now()),signature=createHmac('sha256',process.env.TELEGRAM_BOT_TOKEN).update('market-note/auto-classification/v1|POST|'+time).digest('hex');
+          const time=String(Date.now()),signature=createHmac('sha256',process.env.INTERNAL_SIGNING_KEY||process.env.TELEGRAM_BOT_TOKEN).update('market-note/auto-classification/v1|POST|'+time).digest('hex');
           const r=await fetch('https://market-note-ls-api.kby0991.workers.dev/internal/auto-classification',{method:'POST',headers:{'X-Classification-Time':time,'X-Classification-Signature':signature},signal:AbortSignal.timeout(30000)});
           const d=await r.json();console.log('AUTO_CLASSIFICATION_VERIFY '+JSON.stringify(d));if(!r.ok||!['ready','idle','already_checked'].includes(d.status))throw Error('AUTO_CLASSIFICATION_NOT_READY');
           JS
@@ -201,10 +202,12 @@ jobs:
         timeout-minutes: 3
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
         run: node scripts/verify-integrated-investor.mjs
 
       - name: Initialize and verify VWMA scanner from last closed session
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
         run: node scripts/verify-vwma-scanner.mjs
 
