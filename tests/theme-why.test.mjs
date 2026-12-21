@@ -1,0 +1,20 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {pickThemes,themeNews,parseWhy,collectThemeWhy,readThemeWhy,whyWindow} from '../worker/theme-why.mjs';
+import {memD1} from './helpers/d1.mjs';
+const now=new Date('2026-12-21T01:00:00Z'),day='2026-12-21';
+const flow={date:day,stocks:{'053800':['안랩','Q','사이버보안'],'203650':['드림시큐리티','Q','사이버보안'],'005930':['삼성전자','K','반도체'],'069500':['KODEX 200','K','기타'],'012330':['현대모비스','K','자동차']},
+ frames:[{t:'09:55',r:[['005930',178700,34,10000],['053800',363000,1169,3500],['203650',4450,2396,1000],['069500',1,100,9000],['012330',444000,-120,1500]]}]};
+const news=[{headline:"[특징주] 금융권 잇단 해킹에 보안株 '드림시큐리티' 강세",published:'2026-12-21T09:10:00+09:00',symbols:['203650']},{headline:'드림시큐리티, 상한가 진입.. +29.94% ↑',published:'2026-12-21T09:19:00+09:00',symbols:['203650']},{headline:'안랩 2026년 3분기 실적 발표',published:'2026-12-21T08:00:00+09:00',symbols:[]}];
+const put=async(env,id,v)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?)').bind(id,JSON.stringify(v)).run();
+async function mk(run){const DB=memD1();await DB.prepare('CREATE TABLE IF NOT EXISTS state(id TEXT PRIMARY KEY,payload TEXT)').run();const env={DB,AI:{run}};await put(env,'theme-flow:v1:'+day,flow).catch(()=>{});await put(env,'stock-news:'+day,{items:news});return env;}
+test('only rising sector themes, no funds or unclassified, news matched by stock name',()=>{const T=pickThemes(flow);assert.deepEqual(T.map(t=>t.n),['반도체','사이버보안']);assert.equal(themeNews(T[1],news).length,3);assert.equal(themeNews(T[0],news).length,0);});
+test('interpretation must be Korean, not a copied headline, without Chinese or Japanese, and with no invented numbers',()=>{const list=[{n:'a',news:[{h:'드림시큐리티, 상한가 진입.. +29.94% ↑'}]},{n:'b',news:[{h:'x'}]},{n:'c',news:[{h:'x'}]},{n:'d',news:[{h:'x'}]}];
+ const out=parseWhy({themes:[{i:1,why:'금융권 해킹 잇따르며 보안주 29.94% 급등'},{i:2,why:'해킹 우려로 보안株 강세가 이어짐'},{i:3,why:'실적 30% 개선 기대에 강세'},{i:4,why:''}]},list);
+ assert.equal(out.get(1),'금융권 해킹 잇따르며 보안주 29.94% 급등');assert.equal(out.has(2),false);assert.equal(out.has(3),false);assert.equal(out.get(4),null);});
+test('collects once per 20 minutes, reuses unchanged news without calling the model, and stays inside market hours',async()=>{let calls=0;
+ const env=await mk(async(m,inp)=>{calls++;assert.match(inp.messages[1].content,/사이버보안/);assert.doesNotMatch(inp.messages[1].content,/반도체 \(/);return {response:{themes:[{i:1,why:'금융권 잇단 해킹에 보안주 동반 강세'}]},usage:{prompt_tokens:600,completion_tokens:40}};});
+ const {readThemeFlow}=await import('../worker/theme-flow.mjs');assert.equal((await readThemeFlow(env,day)).frames.length,1);
+ assert.equal((await collectThemeWhy(env,now)).status,'ready');assert.equal(calls,1);
+ const r=await readThemeWhy(env,day);assert.equal(r.themes['사이버보안'].why,'금융권 잇단 해킹에 보안주 동반 강세');assert.equal(r.themes['사이버보안'].news,3);assert.equal(r.themes['반도체'].why,null);
+ assert.equal(await collectThemeWhy(env,new Date(+now+5*60000)),null);await collectThemeWhy(env,new Date(+now+21*60000));assert.equal(calls,1);
+ assert.equal(whyWindow(new Date('2026-12-20T01:00:00Z')),false);assert.equal(whyWindow(new Date('2026-12-21T08:00:00Z')),false);});
