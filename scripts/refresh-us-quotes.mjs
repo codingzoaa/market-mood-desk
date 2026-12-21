@@ -1,6 +1,6 @@
 import {fetchUSQuotes,usQuotesSignature,usQuoteSources} from '../worker/us-quotes.mjs';
 // Pulse US view: big tech, S&P sector ETFs, VIX and daily USD/KRW + VIX history. No notifications.
-const secret=process.env.TELEGRAM_BOT_TOKEN?.trim();if(!secret)throw Error('MARKET_FEED_SECRET_REQUIRED');
+const secret=(process.env.INTERNAL_SIGNING_KEY||process.env.TELEGRAM_BOT_TOKEN)?.trim();if(!secret)throw Error('MARKET_FEED_SECRET_REQUIRED');
 const API='https://market-note-ls-api.kby0991.workers.dev';
 const old=await fetch(API+'/api/us-quotes',{redirect:'error',signal:AbortSignal.timeout(15000)}).then(r=>r.ok?r.json():null).catch(()=>null);
 const data=await fetchUSQuotes(globalThis.fetch,new Date(),old);

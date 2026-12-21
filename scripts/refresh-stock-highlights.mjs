@@ -1,7 +1,7 @@
 import {collectStockHighlights} from './stock-highlights.mjs';
 import {briefingDay} from '../shared/market-briefing.mjs';
 import {briefingSignature} from '../worker/market-briefing.mjs';
-const now=new Date(),date=briefingDay(now),token=String(process.env.TELEGRAM_BOT_TOKEN||'').trim();
+const now=new Date(),date=briefingDay(now),token=String((process.env.INTERNAL_SIGNING_KEY||process.env.TELEGRAM_BOT_TOKEN)||'').trim();
 if(!token)throw Error('HIGHLIGHT_SIGNING_KEY_MISSING');
 let ready=false;
 for(let attempt=0;attempt<24;attempt++){

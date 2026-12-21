@@ -1,3 +1,4 @@
+import {verifyAny,signingKeys} from './signing-keys.mjs';
 import {publicDayObservation,NARRATIVE_RULES} from '../shared/day-narrative.mjs';
 import {recordDataHealth} from './data-health.mjs';
 import {briefingObservation,halfHourlyBriefingChanges,briefingDay,safeLink} from '../shared/market-briefing.mjs';
@@ -27,8 +28,8 @@ export async function handleMarketBriefing(request,env,now=new Date()){
  if(request.method!=='POST'||request.headers.has('Origin'))return reply({error:'METHOD_NOT_ALLOWED'},403);
  const time=request.headers.get('X-Market-Time'),nonce=request.headers.get('X-Market-Nonce'),signature=request.headers.get('X-Market-Signature'),body=await request.text();
  if(body.length>1500000)return reply({error:'BODY_TOO_LARGE'},413);
- if(!env.TELEGRAM_BOT_TOKEN||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[-a-f0-9]{36}$/.test(nonce||'')||!/^[a-f0-9]{64}$/.test(signature||''))return reply({error:'AUTH_REQUIRED'},401);
- if(!await crypto.subtle.verify('HMAC',await key(String(env.TELEGRAM_BOT_TOKEN).trim()),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),bytes(time,nonce,body)))return reply({error:'AUTH_REQUIRED'},401);
+ if(!signingKeys(env).length||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[-a-f0-9]{36}$/.test(nonce||'')||!/^[a-f0-9]{64}$/.test(signature||''))return reply({error:'AUTH_REQUIRED'},401);
+ if(!await verifyAny(env,k=>key(String(k).trim()),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),bytes(time,nonce,body)))return reply({error:'AUTH_REQUIRED'},401);
  let data;try{data=JSON.parse(body);}catch{return reply({error:'INPUT'},400);}
  const today=briefingDay(now),at=Date.parse(data.retrievedAt);
  if(data.schemaVersion!==1||data.date!==today||!Number.isFinite(at)||at>+now+120000||+now-at>1800000||!Array.isArray(data.news)||data.news.length>80||!Array.isArray(data.events)||data.events.length>300)return reply({error:'INPUT'},400);

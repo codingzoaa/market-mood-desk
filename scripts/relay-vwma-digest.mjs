@@ -5,7 +5,7 @@ const secret=process.env.TELEGRAM_BOT_TOKEN?.trim(),chat=process.env.TELEGRAM_CH
 if(!secret||!chat)throw Error('VWMA_RELAY_NOT_CONFIGURED');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function call(input){
- const body=JSON.stringify(input),time=String(Date.now()),nonce=crypto.randomUUID(),signature=await vwmaRelaySignature(secret,time,nonce,body);
+ const body=JSON.stringify(input),time=String(Date.now()),nonce=crypto.randomUUID(),signature=await vwmaRelaySignature(((process.env.INTERNAL_SIGNING_KEY||process.env.TELEGRAM_BOT_TOKEN)).trim(),time,nonce,body);
  const response=await fetch(origin+'/internal/vwma-delivery',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','X-Relay-Time':time,'X-Relay-Nonce':nonce,'X-Relay-Signature':signature},body});
  const d=await response.json().catch(()=>({}));if(!response.ok)throw Error('VWMA_RELAY_'+response.status+'_'+(d.error||'UNAVAILABLE'));return d;
 }

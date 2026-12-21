@@ -1,3 +1,4 @@
+import {verifyAny,signingKeys} from './signing-keys.mjs';
 import {storeSectorNews} from './sector-news-cache.mjs';
 import {parseNaverNews} from '../shared/naver-news.mjs';
 import {recoverSectorDelivery} from './telegram-delivery.mjs';
@@ -11,11 +12,11 @@ export async function handleSectorRecovery(request,env,now=new Date(),dependenci
  const reply=(body,status)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
  if(request.method!=='POST'||request.headers.has('origin'))return reply({error:'RECOVERY_NOT_ALLOWED'},403);
  const date=request.headers.get('X-Sector-Date'),time=request.headers.get('X-Sector-Time'),signature=request.headers.get('X-Sector-Signature');
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[a-f0-9]{64}$/.test(signature||'')||!env.TELEGRAM_BOT_TOKEN)return reply({error:'RECOVERY_AUTH_REQUIRED'},401);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[a-f0-9]{64}$/.test(signature||'')||!signingKeys(env).length)return reply({error:'RECOVERY_AUTH_REQUIRED'},401);
  const bodyHash=request.headers.get('X-Sector-Body-SHA256')||'';
  if(bodyHash&&!/^[a-f0-9]{64}$/.test(bodyHash))return reply({error:'RECOVERY_AUTH_REQUIRED'},401);
  const bytes=Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16)));
- if(!await crypto.subtle.verify('HMAC',await key(env.TELEGRAM_BOT_TOKEN),bytes,input(date,time,bodyHash)))return reply({error:'RECOVERY_AUTH_REQUIRED'},401);
+ if(!await verifyAny(env,k=>key(k),bytes,input(date,time,bodyHash)))return reply({error:'RECOVERY_AUTH_REQUIRED'},401);
  try{
   let sectorNews,operation='recover';
   if(bodyHash){

@@ -27,6 +27,7 @@ jobs:
       - name: Recover verified originals without sending Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
         run: node scripts/recover-delayed-session.mjs
       - name: Refresh dependent daily signals and calendar
         env:

@@ -28,4 +28,5 @@ jobs:
       - name: Collect verified high labels without sending Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
         run: node scripts/refresh-stock-highlights.mjs

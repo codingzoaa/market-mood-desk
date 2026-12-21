@@ -28,6 +28,7 @@ jobs:
       - name: Fetch global quotes and Pulse US quotes every 5 (US session) or 15 minutes (signed snapshots, no notifications)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
           ROUNDS: ${{ github.event_name == 'push' && '1' || '70' }}
         run: |
           # 5 minutes during the US regular session (ET 09:25~16:20 on weekdays), 15 minutes otherwise; stops after ~5.4 hours.

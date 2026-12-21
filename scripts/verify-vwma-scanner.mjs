@@ -1,5 +1,5 @@
 import {vwmaBootstrapSignature} from '../worker/vwma-bootstrap.mjs';
-const base='https://market-note-ls-api.kby0991.workers.dev',secret=process.env.TELEGRAM_BOT_TOKEN;
+const base='https://market-note-ls-api.kby0991.workers.dev',secret=(process.env.INTERNAL_SIGNING_KEY||process.env.TELEGRAM_BOT_TOKEN);
 if(!secret)throw Error('VWMA_VERIFICATION_SECRET_MISSING');
 const get=async path=>{const r=await fetch(base+path,{redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('VWMA_HTTP_'+r.status);return r.json();};
 const k=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());

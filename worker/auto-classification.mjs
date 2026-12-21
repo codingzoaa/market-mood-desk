@@ -1,3 +1,4 @@
+import {verifyAny,signingKeys} from './signing-keys.mjs';
 import {classifyLsThemes,loadLsThemes,canUseLsThemes} from './ls-theme-classification.mjs';
 import catalog from '../src/data/stock-map.json' with {type:'json'};
 import {readStockRegistry} from './stock-registry.mjs';
@@ -45,9 +46,8 @@ export async function handleAutoClassification(request,env,now=new Date()){
  const reply=(body,status)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
  if(request.method!=='POST'||request.headers.has('origin'))return reply({error:'NOT_ALLOWED'},403);
  const time=request.headers.get('X-Classification-Time'),signature=request.headers.get('X-Classification-Signature');
- if(!env.TELEGRAM_BOT_TOKEN||!/^\d{13}$/.test(time||'')||Math.abs(now.getTime()-Number(time))>300000||!/^[a-f0-9]{64}$/.test(signature||''))return reply({error:'AUTH_REQUIRED'},401);
- const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.TELEGRAM_BOT_TOKEN),{name:'HMAC',hash:'SHA-256'},false,['verify']);
- if(!await crypto.subtle.verify('HMAC',key,Uint8Array.from(signature.match(/../g).map(pair=>parseInt(pair,16))),authInput(time)))return reply({error:'AUTH_REQUIRED'},401);
+ if(!signingKeys(env).length||!/^\d{13}$/.test(time||'')||Math.abs(now.getTime()-Number(time))>300000||!/^[a-f0-9]{64}$/.test(signature||''))return reply({error:'AUTH_REQUIRED'},401);
+  if(!await verifyAny(env,k=>crypto.subtle.importKey('raw',new TextEncoder().encode(k),{name:'HMAC',hash:'SHA-256'},false,['verify']),Uint8Array.from(signature.match(/../g).map(pair=>parseInt(pair,16))),authInput(time)))return reply({error:'AUTH_REQUIRED'},401);
  const result=await autoClassifyPending(env,{now,force:true});return reply({...result,state:await readAutoClassificationStatus(env)},result.status==='delayed'?503:200);
 }
 

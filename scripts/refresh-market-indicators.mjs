@@ -1,7 +1,7 @@
 import {collectGlobalQuotes} from '../shared/global-fetch.mjs';
 import {globalQuoteSources} from '../shared/market-indicator-quotes.mjs';
 import {marketIndicatorSignature} from '../worker/market-indicators.mjs';
-const secret=process.env.TELEGRAM_BOT_TOKEN?.trim();if(!secret)throw Error('MARKET_FEED_SECRET_REQUIRED');
+const secret=(process.env.INTERNAL_SIGNING_KEY||process.env.TELEGRAM_BOT_TOKEN)?.trim();if(!secret)throw Error('MARKET_FEED_SECRET_REQUIRED');
 const {rows,errors}=await collectGlobalQuotes();
 const retrievedAt=new Date().toISOString(),observationDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date(retrievedAt));
 console.log('MARKET_INDICATOR_FETCH '+JSON.stringify({observationDate,fetched:rows.length,total:globalQuoteSources.length,errors}));

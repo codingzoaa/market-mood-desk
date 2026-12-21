@@ -1,3 +1,4 @@
+import {verifyAny,signingKeys} from './signing-keys.mjs';
 import {kst} from './ls.mjs';
 import {vwmaCollectionWindow} from './vwma-scanner.mjs';
 const encoder=new TextEncoder(),hex=bytes=>[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -9,8 +10,8 @@ export async function handleVwmaBootstrap(request,env,now=new Date()){
  const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
  if(request.method!=='POST'||request.headers.has('Origin'))return reply({error:'BOOTSTRAP_NOT_ALLOWED'},403);
  const date=request.headers.get('X-Vwma-Date'),time=request.headers.get('X-Vwma-Time'),offset=request.headers.get('X-Vwma-Offset'),signature=request.headers.get('X-Vwma-Signature');
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!Array.from({length:10},(_,i)=>String(i*5)).includes(offset)||!/^[a-f0-9]{64}$/.test(signature||'')||!env.TELEGRAM_BOT_TOKEN)return reply({error:'BOOTSTRAP_AUTH_REQUIRED'},401);
- if(!await crypto.subtle.verify('HMAC',await key(env.TELEGRAM_BOT_TOKEN),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),message(date,time,offset)))return reply({error:'BOOTSTRAP_AUTH_REQUIRED'},401);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!Array.from({length:10},(_,i)=>String(i*5)).includes(offset)||!/^[a-f0-9]{64}$/.test(signature||'')||!signingKeys(env).length)return reply({error:'BOOTSTRAP_AUTH_REQUIRED'},401);
+ if(!await verifyAny(env,k=>key(k),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),message(date,time,offset)))return reply({error:'BOOTSTRAP_AUTH_REQUIRED'},401);
  const k=kst(now);if(vwmaCollectionWindow(now))return reply({error:'BOOTSTRAP_OUTSIDE_SESSION_ONLY'},409);
  const latest=await env.DB.prepare('SELECT date FROM snapshots WHERE date<=? ORDER BY date DESC LIMIT 1').bind(k.date).first();
  if(latest?.date!==date||date>k.date||Date.parse(k.date)-Date.parse(date)>7*86400000)return reply({error:'BOOTSTRAP_LATEST_CLOSE_REQUIRED'},409);

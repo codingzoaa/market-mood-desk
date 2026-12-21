@@ -1,3 +1,4 @@
+import {verifyAny,signingKeys} from './signing-keys.mjs';
 import {automaticVwmaAllowed,hourlyVwmaEnabled} from './vwma-notification-policy.mjs';
 import {probeVwmaIntegrated} from './vwma-market-probe.mjs';
 import {telegramSocket} from './telegram-socket.mjs';
@@ -35,8 +36,8 @@ export async function handleVwmaRelay(request,env,now=new Date()){
  if(request.method!=='POST'||request.headers.has('Origin'))return reply({error:'RELAY_NOT_ALLOWED'},403);
  const time=request.headers.get('X-Relay-Time'),nonce=request.headers.get('X-Relay-Nonce'),signature=request.headers.get('X-Relay-Signature');
  const body=await request.text();if(body.length>4000)return reply({error:'RELAY_BODY_TOO_LARGE'},413);
- if(!env.TELEGRAM_BOT_TOKEN||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[-a-zA-Z0-9]{20,80}$/.test(nonce||'')||!/^[a-f0-9]{64}$/.test(signature||''))return reply({error:'RELAY_AUTH_REQUIRED'},401);
- if(!await crypto.subtle.verify('HMAC',await key(String(env.TELEGRAM_BOT_TOKEN).trim()),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),bytes(time,nonce,body)))return reply({error:'RELAY_AUTH_REQUIRED'},401);
+ if(!signingKeys(env).length||!/^\d{13}$/.test(time||'')||Math.abs(+now-Number(time))>300000||!/^[-a-zA-Z0-9]{20,80}$/.test(nonce||'')||!/^[a-f0-9]{64}$/.test(signature||''))return reply({error:'RELAY_AUTH_REQUIRED'},401);
+ if(!await verifyAny(env,k=>key(String(k).trim()),Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),bytes(time,nonce,body)))return reply({error:'RELAY_AUTH_REQUIRED'},401);
  let input;try{input=JSON.parse(body);}catch{return reply({error:'RELAY_INPUT'},400);}
  if(!['market-probe','probe','diagnose','sync','claim','ack','recover','flush'].includes(input.action))return reply({error:'RELAY_INPUT'},400);
  const used=await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(PREFIX+'nonce:'+nonce,JSON.stringify({at:now.toISOString()})).run();if(!used.meta?.changes)return reply({error:'RELAY_REPLAY'},409);
