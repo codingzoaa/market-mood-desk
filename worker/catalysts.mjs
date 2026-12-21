@@ -57,7 +57,7 @@ export async function readCatalysts(env,date,now=Date.now()){
  const prev=new Set(),days=prevDays(date,3);
  for(const d of days){const p=await read(env,'stock-news:'+d);for(const x of p?.items||[]){const h=String(x.headline||'');if(NOISE.test(h)||!typeOf(h))continue;for(const s of x.symbols||[])if(s!=='000000')prev.add(s)}}
  const list=buildCatalysts(items,{prev,names,sectors});
- const out={date,computedAt:new Date(now).toISOString(),source:'LS증권 종목뉴스 실시간 수신분',compareDays:days,status:day?.status||'not_collected',count:list.length,items:list.slice(0,400),final:Date.parse(date+'T17:10:00+09:00')<now};
+ const out={date,computedAt:new Date(now).toISOString(),source:'LS증권 종목뉴스 실시간 수신분',compareDays:days,status:day?.status||'not_collected',count:list.length,items:list.slice(0,400),final:Date.parse(date+'T20:10:00+09:00')<now};
  const old='catalysts:v1:'+new Date(Date.parse(date+'T00:00:00Z')-15*86400000).toISOString().slice(0,10);
  await env.DB.batch([env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(key,JSON.stringify(out)),env.DB.prepare('DELETE FROM state WHERE id LIKE ? AND id < ?').bind('catalysts:v1:%',old)]);
  return out;

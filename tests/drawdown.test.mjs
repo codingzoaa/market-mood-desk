@@ -69,3 +69,8 @@ test('internal signing: the dedicated key is accepted, once it exists the Telegr
  assert.equal(await verifyAny(env,imp,await sign('other','m'),enc.encode('m')),false);
  assert.equal(await verifyAny({TELEGRAM_BOT_TOKEN:'old-token'},imp,await sign('new-key','m'),enc.encode('m')),false);
  assert.deepEqual(signingKeys({}),[]);});
+
+test('stock news is collected on weekdays from 07:00 to 20:00 KST',async()=>{const {stockNewsWindow}=await import('../worker/stock-news.mjs');
+ const k=t=>new Date('2026-12-22T'+t+':00+09:00');
+ assert.equal(stockNewsWindow(k('06:59')),false);assert.equal(stockNewsWindow(k('07:00')),true);assert.equal(stockNewsWindow(k('20:00')),true);assert.equal(stockNewsWindow(k('20:01')),false);
+ assert.equal(stockNewsWindow(new Date('2026-12-26T10:00:00+09:00')),false);});

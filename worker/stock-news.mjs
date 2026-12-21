@@ -3,7 +3,7 @@ import {createCoordinatedSession} from './ls-session.mjs';
 import {accessToken} from './ls.mjs';
 const ENDPOINT='wss://openapi.ls-sec.co.kr:9443/websocket',API='https://market-note-ls-api.kby0991.workers.dev/api/sector-stock-news';
 const parts=now=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));
-export function stockNewsWindow(now=new Date()){const p=parts(now),t=p.hour+p.minute;return ![0,6].includes(new Date(p.year+'-'+p.month+'-'+p.day).getUTCDay())&&t>='0850'&&t<='1700';}
+export function stockNewsWindow(now=new Date()){const p=parts(now),t=p.hour+p.minute;return ![0,6].includes(new Date(p.year+'-'+p.month+'-'+p.day).getUTCDay())&&t>='0700'&&t<='2000';}// 평일 07:00~20:00 KST (토큰만 세션 잠금을 잠깐 쓰고, 뉴스 수신 웹소켓은 잠금을 잡지 않습니다)
 export function parseLSHeadline(message,date,receivedAt=new Date().toISOString()){
  let v;try{v=typeof message==='string'?JSON.parse(message):message;}catch{return null;}
  if(v?.header?.tr_cd!=='NWS'||!v.body)return null;const b=v.body,id=String(b.realkey||''),headline=String(b.title||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(),rawDate=String(b.date||date.replaceAll('-',''));
