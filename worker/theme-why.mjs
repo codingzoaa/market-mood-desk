@@ -28,7 +28,7 @@ export function themeNews(t,items){const sy=new Set(t.st.map(x=>x.s)),kw=String(
  return out;}
 const SYSTEM='너는 한국 주식 시장 해설가다. 주어진 뉴스 제목만 근거로 테마가 왜 강한지 한국어로 설명한다. 제목에 없는 사실, 숫자, 회사를 지어내지 않는다. 투자 권유나 매수·매도 지시는 하지 않는다. 한자나 일본어를 쓰지 않는다. 지정한 JSON만 출력한다.';
 export function whyPrompt(list){return '오늘 국내 증시에서 오르는 테마와 관련 종목 뉴스 제목이다.\n\n'+list.map((t,i)=>`[${i+1}] ${t.n} (대표 종목: ${t.st.slice(0,3).map(x=>x.n).join(', ')})\n${t.news.map(x=>'- '+x.h).join('\n')}`).join('\n\n')+
- '\n\n테마마다 why를 써라: 제목 여러 개를 종합해 이 테마가 오늘 강한 이유를 한 문장(25~60자)으로. 뉴스 제목을 그대로 옮기지 말고 원인과 흐름을 해석하라(예: "잇따른 해킹 사고로 보안주 동반 강세", "원전 연계 기계주 부각과 로봇 센싱 기술 공개에 로봇주 주목"). 제목끼리 관계가 없으면 가장 많이 반복되는 이슈를 고르라. 제목이 이유를 말해 주지 않으면 why를 빈 문자열로 둬라.\n출력 형식: {"themes":[{"i":1,"why":""}]}';}
+ '\n\n테마마다 why를 써라: 제목 여러 개를 종합해 이 테마가 오늘 강한 이유를 한 문장(25~60자)으로. 뉴스 제목을 그대로 옮기지 말고, 제목들에 나온 원인과 흐름을 "무엇 때문에 어떤 종목군이 오르는지" 형태로 해석하라. 제목에 나오지 않은 사건은 쓰지 마라. 제목끼리 관계가 없으면 가장 많이 반복되는 이슈를 고르라. 제목이 이유를 말해 주지 않으면 why를 빈 문자열로 둬라.\n출력 형식: {"themes":[{"i":1,"why":""}]}';}
 const SCHEMA={type:'object',properties:{themes:{type:'array',items:{type:'object',properties:{i:{type:'integer'},why:{type:'string'}},required:['i','why']}}},required:['themes']};
 /** 모델 답 검사: 한국어 문장, 한자·일본어 없음, 숫자는 제목에 있는 것만. */
 export function parseWhy(raw,list){let j=raw;if(typeof j==='string'){const s=j.indexOf('{'),e=j.lastIndexOf('}');if(s<0||e<s)throw Error('WHY_SHAPE');try{j=JSON.parse(j.slice(s,e+1));}catch{throw Error('WHY_SHAPE');}}
