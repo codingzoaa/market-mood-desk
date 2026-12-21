@@ -4,7 +4,7 @@
 import {reserve,settle,usageOf,neurons} from './ai-budget.mjs';
 import {readThemeFlow} from './theme-flow.mjs';
 export const WHY_MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-const KEY=d=>'theme-why:v1:'+d,EVERY=20*60000,MAX_THEMES=12,MAX_AI=8;
+const KEY=d=>'theme-why:v1:'+d,EVERY=20*60000,MAX_THEMES=12,MAX_AI=12;
 const FUND=/^(KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|KOSEF|ARIRANG|PLUS|KIWOOM|1Q|TIME|WON|BNK|KoAct|TRUSTON|UNICORN|FOCUS|마이티|에셋플러스|히어로즈|파워|TREX|VITA|KTOP|SMART|N2|QV|TRUE)\s|ETN|ETF|레버리지|인버스|선물/;
 const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결|주식선물|괴리율|신용잔고/;
 export const CJK=/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
@@ -41,7 +41,10 @@ export function parseWhy(raw,list){let j=raw;if(typeof j==='string'){const s=j.i
 export async function collectThemeWhy(env,now=new Date(),{force=false}={}){
  if(!env.DB||!env.AI)return null;if(!force&&!whyWindow(now))return null;const day=kstParts(now).date,old=await read(env,KEY(day));
  if(!force&&old&&+now-Date.parse(old.checkedAt)<EVERY-30000)return null;
- const flow=await readThemeFlow(env,day),themes=pickThemes(flow);if(!themes.length)return null;
+ const flow=await readThemeFlow(env,day),themes=pickThemes(flow);
+ // 오늘의 시장 '특징 테마'(브리핑 관측 섹터)도 같은 이름으로 해석해 둡니다
+ const ob=(await read(env,'market-briefing:v1:observation:'+day))?.current;for(const q of (ob?.sectors||[]).slice(0,6)){if(!q?.name||themes.some(t=>t.n===q.name)||!(q.change>0))continue;const st=(q.leaders||[]).filter(l=>l?.name).slice(0,6).map(l=>({s:String(l.symbol||''),n:l.name,ch:+l.changePct||0,amt:0}));if(st.length)themes.push({n:q.name,amt:+q.turnover||0,ch:+q.change,st});}
+ if(!themes.length)return null;
  const today=(await read(env,'stock-news:'+day))?.items||[];let prev=null;
  const prevItems=async()=>{if(prev)return prev;prev=[];const d0=Date.parse(day+'T00:00:00Z');for(let o=1,n=0;n<3&&o<8;o++){const d=new Date(d0-o*864e5),w=d.getUTCDay();if(!w||w===6)continue;n++;prev.push(...(((await read(env,'stock-news:'+d.toISOString().slice(0,10)))?.items)||[]));}return prev;};
  const keep=old?.themes||{},next={},ask=[];
