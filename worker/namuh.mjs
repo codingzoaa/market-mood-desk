@@ -14,16 +14,16 @@ const enc=new TextEncoder(),dec=new TextDecoder();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ymd=d=>d.replace(/-/g,'');
 const addDays=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
-const kstDate=(now=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+export const kstDate=(now=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 export const namuhConfigured=env=>typeof env?.NHPLUG_APP_KEY==='string'&&!!env.NHPLUG_APP_KEY.trim()&&typeof env?.NHPLUG_APP_SECRET==='string'&&!!env.NHPLUG_APP_SECRET.trim();
 export class NamuhError extends Error{constructor(code,status=502,detail){super(code);this.code=code;this.status=status;this.detail=detail;}}
 
 /* ---------- 저장(암호화) ---------- */
 async function cryptoKey(env){const raw=await crypto.subtle.digest('SHA-256',enc.encode('markinview/namuh-cache/v1|'+env.NHPLUG_APP_SECRET.trim()));return crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);}
 const b64=u=>btoa(String.fromCharCode(...u)),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-async function putSecret(env,id,value){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await cryptoKey(env),enc.encode(JSON.stringify(value))));
+export async function putSecret(env,id,value){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await cryptoKey(env),enc.encode(JSON.stringify(value))));
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify({v:1,iv:b64(iv),ct:b64(ct)})).run();}
-async function getSecret(env,id){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();if(!r)return null;
+export async function getSecret(env,id){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();if(!r)return null;
  try{const p=JSON.parse(r.payload);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(p.iv)},await cryptoKey(env),unb64(p.ct));return JSON.parse(dec.decode(pt));}catch{return null;}}
 
 /* ---------- 전송: 검증된 TLS 소켓(8443) ---------- */
@@ -52,7 +52,7 @@ async function issueToken(env,io){
  const t=r.json?.access_token;if(r.status!==200||typeof t!=='string'||!t)throw new NamuhError('NAMUH_TOKEN_FAILED',502,safeMsg(r.json));
  const tok={token:t,exp:Date.now()+Math.max(600,Number(r.json.expires_in)||86400)*1000-300000};await putSecret(env,TOKEN_ID,tok);return tok.token;
 }
-async function token(env,io,force=false){if(!force){const c=await getSecret(env,TOKEN_ID);if(c?.token&&c.exp>Date.now())return c.token;}return issueToken(env,io);}
+export async function token(env,io=nhRequest,force=false){if(!force){const c=await getSecret(env,TOKEN_ID);if(c?.token&&c.exp>Date.now())return c.token;}return issueToken(env,io);}
 const safeMsg=j=>j&&typeof j==='object'?String(j.rsp_msg||j.error_description||j.error||'').replace(/[^\p{L}\p{N} .,:()_-]/gu,'').slice(0,120):'';
 
 /** 한 요청 안에서 쓰는 호출기: 토큰·401 재발급 1회·초당 4회 이하. */
@@ -74,7 +74,7 @@ export function createClient(env,{io=nhRequest,now=()=>Date.now(),wait=sleep}={}
 }
 
 /* ---------- 계좌 ---------- */
-const mask=a=>String(a).replace(/\d(?=\d{4})/g,'*');
+export const mask=a=>String(a).replace(/\d(?=\d{4})/g,'*');
 async function accounts(env,client){
  const fixed=String(env.NHPLUG_ACCOUNT_NO||'').replace(/\D/g,'');if(fixed)return [fixed];
  const c=await getSecret(env,ACCT_ID);if(c?.list?.length&&c.at>Date.now()-7*864e5)return c.list;
@@ -115,13 +115,25 @@ export async function readFills(env,from,to,{client=createClient(env),today=kstD
  if(days.length>MAX_DAYS)throw new NamuhError('RANGE_TOO_LONG',400);
  let accts=null;const fills=[];let fetched=0;
  for(const d of days){
+  const notes=(await getSecret(env,'namuh:notice:'+d))?.list;
   const cached=d<today?await getSecret(env,FILLS+d):null;
-  if(cached?.fills){fills.push(...cached.fills);continue;}
+  if(cached?.fills){fills.push(...attachTimes(cached.fills,notes));continue;}
   accts??=await accounts(env,client);
-  const f=await fillsOfDay(env,client,accts,d);fetched++;fills.push(...f);
+  const f=await fillsOfDay(env,client,accts,d);fetched++;fills.push(...attachTimes(f,notes));
   if(d<today)await putSecret(env,FILLS+d,{fills:f,at:new Date().toISOString()});
  }
  return {from,to,days:days.length,fetched,fills,asOf:new Date().toISOString(),source:'NH투자증권 나무 PLUG · 주식일별주문체결조회'};
+}
+
+/* 실시간 체결통보(namuh-notice.mjs)로 남긴 시각을 붙입니다. 주문번호가 같으면 그 주문, 아니면 그날 같은 종목·같은 방향 체결 하나뿐일 때만 붙입니다. */
+const sideOf=s=>/매도|^1$|^S/i.test(s)?'sell':/매수|^2$|^B/i.test(s)?'buy':null;
+export function attachTimes(fills,notices){
+ if(!notices?.length)return fills;
+ return fills.map(f=>{const no=String(f.no).replace(/^0+/,'');let hit=notices.filter(n=>n.no&&n.no===no);
+  if(!hit.length){const same=fills.filter(x=>x.code===f.code&&x.side===f.side);const ns=notices.filter(n=>n.code===f.code&&(!sideOf(n.side)||sideOf(n.side)===f.side));if(same.length===1)hit=ns;}
+  if(!hit.length)return f;
+  const times=hit.map(n=>({t:n.time,q:n.qty,p:n.price,src:n.timeSource})).sort((a,b)=>a.t.localeCompare(b.t));
+  return {...f,times};});
 }
 
 /* ---------- 차트 ---------- */
@@ -155,7 +167,7 @@ export async function handleNamuh(request,env,reply,deps={}){
  if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
  const auth=await ownerOk(request,env);if(auth!==true)return reply({error:auth},auth==='NOTE_KEY_REQUIRED'?401:403);
  const url=new URL(request.url),q=url.searchParams;
- if(url.pathname==='/api/namuh/status')return reply({configured:namuhConfigured(env)});
+ if(url.pathname==='/api/namuh/status'){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:notice-status').first();return reply({configured:namuhConfigured(env),notice:r?JSON.parse(r.payload):null});}
  if(!namuhConfigured(env))return reply({error:'NAMUH_NOT_CONFIGURED'},503);
  try{
   if(url.pathname==='/api/namuh/fills')return reply(await readFills(env,q.get('from')||'',q.get('to')||'',deps));
