@@ -53,6 +53,7 @@ test('차트는 일봉·분봉을 오래된 순으로 정리한다',async()=>{
  const d=await readChart(env,{code:'005930',tf:'D'},{client,today:'2026-12-21'});assert.deepEqual(d.bars.map(b=>b.d),['20261217','20261218']);assert.equal(d.name,'삼성전자');
  const m=await readChart(env,{code:'005930',tf:'5m',end:'2026-12-16'},{client,today:'2026-12-21'});assert.deepEqual(m.bars.map(b=>b.t),['090500','091000']);
  await assert.rejects(readChart(env,{code:'../x'},{client}),/CODE/);
+ const n=await readChart(env,{code:'0088m0',tf:'D'},{client,today:'2026-12-21'});assert.equal(n.bars.length,2);/* 신규 상장주는 영문이 섞인 단축코드 */
 });
 
 test('분봉 통합(UNT) 조회: 전체장으로 묻고, 비면 KRX 정규장으로 되돌린다',async()=>{
