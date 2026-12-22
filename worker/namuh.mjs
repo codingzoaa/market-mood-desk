@@ -9,7 +9,7 @@ import {krxDayStatus} from '../shared/krx-calendar.mjs';
 // - 토큰 재발급은 계좌주에게 보안 알림이 가므로 24시간 토큰을 암호화해 D1에 보관하고, 만료·401일 때만 다시 받습니다.
 const HOST='api.nhplug.com',PORT=8443,ORIGIN=`https://${HOST}:${PORT}`;
 const PATHS=new Set(['/oauth2/token','/n2/acctinfo','/krstock/inquiry/v1/dailyOrderExecution','/krstock/quote/v1/period']);
-const TOKEN_ID='namuh:token',ACCT_ID='namuh:accounts',FILLS='namuh:fills:',MAX_DAYS=31,GAP_MS=260;
+const TOKEN_ID='namuh:token',ACCT_ID='namuh:accounts',FILLS='namuh:fills2:',MAX_DAYS=31,GAP_MS=260;
 const enc=new TextEncoder(),dec=new TextDecoder();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ymd=d=>d.replace(/-/g,'');
@@ -98,15 +98,23 @@ async function fillsOfDay(env,client,accts,date){
  for(const acct of accts){
   let cts=null;const seen=new Set();
   for(let page=0;page<20;page++){
-   const r=await client.call('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,orr_mkt_cd:'00',ost_cns_dit:'1'},{cts});
+   /* '1'(체결)만 고르면 일부만 체결되고 남은 주문이 빠질 수 있어 전체(0)를 받고 체결 수량이 있는 행만 씁니다. */
+   const r=await client.call('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,orr_mkt_cd:'00',ost_cns_dit:'0'},{cts});
    const rows=Array.isArray(r.json?.Output_0)?r.json.Output_0:[];
    rows.forEach(x=>{const f=normalizeFill(x,date,acct);if(f)out.push(f);});
    const more=r.cts&&(String(r.ctsFlag||'').toUpperCase()==='Y'||(!r.ctsFlag&&['00165','00218'].includes(String(r.json?.rsp_cd))));
    if(!more||seen.has(r.cts))break;seen.add(r.cts);cts=r.cts;
   }
  }
- const uniq=new Map();out.forEach(f=>uniq.set(f.acct+'|'+f.no,f));
- return [...uniq.values()].sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
+ /* 같은 행이 연속조회로 두 번 오면 하나만 남기고, 같은 주문번호가 시장별(SOR로 KRX·NXT에 나뉜 체결 등)로 따로 오면 한 주문으로 합칩니다.
+    예전에는 주문번호만으로 중복을 지워 나뉜 체결의 한쪽이 빠질 수 있었습니다. */
+ const rows=new Map();out.forEach(f=>rows.set([f.acct,f.no,f.market,f.side,f.qty,f.price,f.amount].join('|'),f));
+ const byNo=new Map();
+ for(const f of rows.values()){const k=f.acct+'|'+f.no,x=byNo.get(k);
+  if(!x){byNo.set(k,{...f});continue;}
+  const qty=x.qty+f.qty,amount=(x.amount||x.price*x.qty)+(f.amount||f.price*f.qty);
+  Object.assign(x,{qty,amount,price:Math.round(amount/qty*100)/100,count:(x.count||1)+(f.count||1),market:[...new Set([x.market,f.market].filter(Boolean))].join('+')||null,parts:(x.parts||1)+1});}
+ return [...byNo.values()].sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
 }
 export async function readFills(env,from,to,{client=createClient(env),today=kstDate()}={}){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)throw new NamuhError('DATE',400);
@@ -126,7 +134,7 @@ export async function readFills(env,from,to,{client=createClient(env),today=kstD
 }
 
 /* 체결 자동 저장: 거래일 08:00~20:00(KST) 30분마다 그날 체결을 받아 암호화해 둡니다(5분 크론 중 :00·:30 칸에서만).
-   장중 저장본은 하루가 끝나기 전 값이라 지난날 캐시(namuh:fills:)로 쓰지 않고 따로(namuh:fills-live:) 둡니다. */
+   장중 저장본은 하루가 끝나기 전 값이라 지난날 캐시(namuh:fills2:)로 쓰지 않고 따로(namuh:fills-live:) 둡니다. */
 export function fillSyncSlot(now=new Date()){
  const k=new Date(now.getTime()+9*3600e3),date=k.toISOString().slice(0,10),hm=k.getUTCHours()*60+k.getUTCMinutes();
  if(krxDayStatus(date)!=='trading'||hm<8*60||hm>20*60+4||hm%30>4)return null;
