@@ -29,3 +29,10 @@ test('kr one-line card: drops guesses, foreign characters and invented numbers; 
 test('pickHeadlines drops ETF promos and columns before the AI sees them',async()=>{const {NEWS_JUNK}=await import('../worker/news-insight.mjs');
  for(const t of ['KODEX ETF 분배금 하루 당겨 받는다','수익률 마이너스 사태 속 살아남은 ETF','[칼럼] 금리의 시간','[포토] 개장 시황'])assert.ok(NEWS_JUNK.test(t),t);
  for(const t of ['삼성전자 4분기 영업이익 10조','뉴욕증시, 기술주 강세에 나흘 연속 상승'])assert.equal(NEWS_JUNK.test(t),false,t);});
+test('kr cards: two groups about the same event are merged into one',()=>{
+ const it=[{headline:'뉴욕증시, 기술주 강세에 나흘 연속 상승',source:'연합뉴스'},{headline:'뉴욕증시 기술주 강세 나흘째 상승 마감',source:'한국경제'},{headline:'산타랠리 기대 키우나…기술주 반등에 나흘째 상승',source:'뉴스핌'},{headline:'데스틴파워 상장 첫날 183% 급등',source:'매일경제'}];
+ const g=parseInsight({groups:[
+  {issue:'뉴욕증시 상승',sector:'시장 전체',tone:'강세',line:'뉴욕증시가 기술주 강세로 나흘 연속 올랐음',em:'나흘 연속',tags:['뉴욕증시','기술주'],ids:[1,2]},
+  {issue:'산타랠리',sector:'시장 전체',tone:'강세',line:'기술주 반등에 산타랠리 기대가 커짐',em:'산타랠리',tags:['산타랠리','기술주'],ids:[3]},
+  {issue:'데스틴파워 상장',sector:'코스닥',tone:'강세',line:'데스틴파워가 상장 첫날 183% 급등함',em:'183% 급등',tags:['데스틴파워'],ids:[4]}]},it);
+ assert.deepEqual(g.map(x=>x.issue),['뉴욕증시 상승','데스틴파워 상장']);assert.equal(g[0].items.length,3);assert.equal(g[0].sources,3);assert.deepEqual(g[0].tags,['뉴욕증시','기술주','산타랠리']);});

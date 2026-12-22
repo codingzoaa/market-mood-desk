@@ -26,9 +26,9 @@ const SYSTEM='너는 한국 주식 투자자를 돕는 시장 뉴스 편집자�
 export function insightPrompt(m,items){
  const list=items.map((x,i)=>`${i+1}. ${x.headline} (${x.source})`).join('\n');
  return `${m==='us'?'미국 시장 관련 외신':'한국 시장 관련 국내'} 뉴스 제목 ${items.length}건이다.\n${list}\n\n`+
- '같은 섹터나 같은 이슈끼리 묶어 시장에 중요한 순서로 최대 6개 묶음을 만들어라. 시장 조사 보고서 광고, 보도자료, 개별 종목 투자 칼럼, 개인 재테크 상담처럼 시장에 의미가 작은 기사는 빼라. "시장 동향"처럼 막연한 묶음은 만들지 말고, 특정 사건이나 지표·기업·정책을 중심으로 묶어라. 묶을 만한 기사가 적으면 묶음 수를 줄여라.\n'+
+ '같은 사건을 다룬 기사는 표현이 달라도 반드시 한 묶음으로 묶어라(예: 같은 날 뉴욕증시 상승과 산타랠리 기대는 한 사건). 시장에 중요한 순서로 최대 6개 묶음을 만들어라. 시장 조사 보고서 광고, 보도자료, 개별 종목 투자 칼럼, 개인 재테크 상담처럼 시장에 의미가 작은 기사는 빼라. "시장 동향"처럼 막연한 묶음은 만들지 말고, 특정 사건이나 지표·기업·정책을 중심으로 묶어라. 묶을 만한 기사가 적으면 묶음 수를 줄여라.\n'+
  '각 묶음: issue=무슨 일인지 드러나는 구체적인 이슈 이름(한국어 14자 이내), sector=관련 섹터(한국어 10자 이내, 없으면 "시장 전체"), tone=강세|약세|혼조|중립 중 하나, '+
- 'line=제목들이 말하는 핵심 사실 한 줄(한국어 20~45자, 주어와 결과가 드러나게, 숫자는 제목에 있는 것만, 전망·영향·"~할 수 있다" 같은 추측은 쓰지 마라), '+
+ 'line=묶음의 여러 제목을 종합해 새로 쓴 핵심 사실 한 줄(어느 한 제목을 그대로 베끼지 말고, 한국어 20~45자, 주어와 결과가 드러나게, 숫자는 제목에 있는 것만, 전망·영향·"~할 수 있다" 같은 추측은 쓰지 마라), '+
  'em=line 안에서 가장 중요한 구절을 line에서 그대로 복사(16자 이내), tags=제목에 나온 기업·섹터 이름 최대 3개(제목에 있는 글자 그대로), ids=묶음에 속한 기사 번호 배열.\n'+
  '출력 형식: {"groups":[{"issue":"","sector":"","tone":"","line":"","em":"","tags":[],"ids":[1,2]}]}';}
 const SCHEMA={type:'object',properties:{groups:{type:'array',items:{type:'object',properties:{issue:{type:'string'},sector:{type:'string'},tone:{type:'string',enum:TONES},line:{type:'string'},em:{type:'string'},tags:{type:'array',items:{type:'string'}},ids:{type:'array',items:{type:'integer'}}},required:['issue','sector','tone','line','em','tags','ids']}}},required:['groups']};
@@ -48,6 +48,11 @@ export function parseInsight(raw,items){let j=raw;
   const srcs=new Set(its.map(x=>x.source).filter(Boolean)).size;
   const score=srcs*2+its.length+(/(정책|금리|실적|수주|계약|공시|인수|합병|허가|승인|규제|관세|수출)/.test(text)?2:0);
   out.push({issue,sector:clean(g.sector)&&!/[\u4e00-\u9fff]/.test(g.sector)?clean(g.sector).slice(0,20):'시장 전체',tone:TONES.includes(g.tone)?g.tone:'중립',line,em:em&&em.length<=20&&line.includes(em)?em:null,tags,take:line,sources:srcs,score,items:its});}
+ // 같은 사건이 둘로 나뉘면 합칩니다: 섹터가 같고 제목에 나온 태그가 겹칠 때.
+ const GEN=new Set(['코스피','코스닥','증시','국내 증시','주식','시장','한국','미국']);
+ const same=(a,b)=>a.sector===b.sector&&a.tags.some(t=>!GEN.has(t)&&b.tags.includes(t));
+ for(let i=0;i<out.length;i++)for(let j=out.length-1;j>i;j--){if(!same(out[i],out[j]))continue;const [k,o]=out[i].score>=out[j].score?[out[i],out[j]]:[out[j],out[i]];
+  const its=[...k.items,...o.items.filter(x=>!k.items.includes(x))];out[i]={...k,tags:[...new Set([...k.tags,...o.tags])].slice(0,3),items:its,sources:new Set(its.map(x=>x.source).filter(Boolean)).size,score:k.score+o.score};out.splice(j,1);}
  out.sort((a,b)=>b.score-a.score);out.splice(6);
  if(!out.length)throw Error('INSIGHT_SHAPE');return out;}
 async function sourceRows(env,m,now){
