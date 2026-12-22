@@ -36,3 +36,7 @@ test('kr cards: two groups about the same event are merged into one',()=>{
   {issue:'산타랠리',sector:'시장 전체',tone:'강세',line:'기술주 반등에 산타랠리 기대가 커짐',em:'산타랠리',tags:['산타랠리','기술주'],ids:[3]},
   {issue:'데스틴파워 상장',sector:'코스닥',tone:'강세',line:'데스틴파워가 상장 첫날 183% 급등함',em:'183% 급등',tags:['데스틴파워'],ids:[4]}]},it);
  assert.deepEqual(g.map(x=>x.issue),['뉴욕증시 상승','데스틴파워 상장']);assert.equal(g[0].items.length,3);assert.equal(g[0].sources,3);assert.deepEqual(g[0].tags,['뉴욕증시','기술주','산타랠리']);});
+test('kr cards: a headline that has nothing to do with the issue is dropped from the group',()=>{
+ const it=[{headline:'[특징주] 데스틴파워, 코스닥 상장 첫날 공모가 대비 170% 급등',source:'A'},{headline:'동화약품, 실적 개선 발판 삼아 기업가치 제고 나선다',source:'B'},{headline:'데스틴파워 코스닥 입성 첫날 160%대 급등',source:'C'}];
+ const g=parseInsight({groups:[{issue:'데스틴파워 상장',sector:'코스닥',tone:'강세',line:'데스틴파워가 코스닥 상장 첫날 170% 급등',em:'170% 급등',tags:['데스틴파워'],ids:[1,2,3]}]},it);
+ assert.deepEqual(g[0].items.map(x=>x.source),['A','C']);});

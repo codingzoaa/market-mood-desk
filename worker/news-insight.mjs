@@ -38,12 +38,16 @@ export function parseInsight(raw,items){let j=raw;
  if(!j||!Array.isArray(j.groups))throw Error('INSIGHT_SHAPE');const used=new Set(),out=[];
  for(const g of j.groups.slice(0,8)){if(!g||typeof g.issue!=='string'||typeof (g.line??g.take)!=='string'||!Array.isArray(g.ids))continue;
   const ids=[...new Set(g.ids.map(Number))].filter(n=>Number.isInteger(n)&&n>=1&&n<=items.length&&!used.has(n));if(!ids.length)continue;
-  const its=ids.map(n=>items[n-1]),text=its.map(x=>x.headline).join(' '),clean=v=>String(v||'').replace(/\s+/g,' ').trim();
+  const clean=v=>String(v||'').replace(/\s+/g,' ').trim(),wd=t=>String(t).replace(/[^가-힣A-Za-z0-9]/g,' ').split(/\s+/).filter(w=>w.length>=2);
+  // AI가 묶음에 엉뚱한 기사 번호를 넣는 일이 있어, 한국어 제목 중 이슈·한 줄과 낱말이 하나도 겹치지 않는 기사는 뺍니다(영문 제목은 그대로).
+  const key=new Set([...wd(g.issue),...wd(g.line??g.take),...(Array.isArray(g.tags)?g.tags.flatMap(wd):[])].map(w=>w.slice(0,2)));
+  const its=ids.map(n=>items[n-1]).filter(x=>!/[가-힣]/.test(x.headline)||wd(x.headline).some(w=>key.has(w.slice(0,2))));if(!its.length)continue;
+  const text=its.map(x=>x.headline).join(' ');
   const line=clean(g.line??g.take).slice(0,80),issue=clean(g.issue).slice(0,24);
   // 한 줄 검사: 한글이어야 하고, 한자·일본어(株 등)가 없고, 숫자는 제목에 있는 것만, 추측 표현 금지.
   const nums=line.match(/\d+(?:[.,]\d+)?/g)||[];
   if(!issue||line.length<8||!/[가-힣]/.test(line)||/[\u3040-\u30ff\u4e00-\u9fff]/.test(line+issue)||nums.some(n=>!text.includes(n))||/(수 있|전망이다|보인다|예상된다|압력이 형성)/.test(line))continue;
-  ids.forEach(n=>used.add(n));
+  ids.filter(n=>its.includes(items[n-1])).forEach(n=>used.add(n));
   const em=clean(g.em);const tags=[...new Set((Array.isArray(g.tags)?g.tags:[]).map(clean).filter(t=>t&&t.length<=14&&text.includes(t)))].slice(0,3);
   const srcs=new Set(its.map(x=>x.source).filter(Boolean)).size;
   const score=srcs*2+its.length+(/(정책|금리|실적|수주|계약|공시|인수|합병|허가|승인|규제|관세|수출)/.test(text)?2:0);
