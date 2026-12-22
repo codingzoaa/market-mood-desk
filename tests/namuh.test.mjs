@@ -25,7 +25,7 @@ test('일별 체결을 계좌별로 모으고, 지난 날짜는 캐시해 다시
  const io=async(path,o)=>{
   if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});
   if(path==='/n2/acctinfo')return ok({Output_0:[{acct_no:'12345678901',acct_type:'01'},{acct_no:'99999999999',acct_type:'03'}]});
-  exec++;const inp=o.body.Input_0;assert.equal(inp.act_no,'12345678901');assert.equal(inp.ost_cns_dit,'1');assert.ok(!('itg_orr_no' in inp),'빈 통합주문번호는 보내지 않습니다');
+  exec++;const inp=o.body.Input_0;assert.equal(inp.act_no,'12345678901');assert.equal(inp.ost_cns_dit,'0');assert.ok(!('itg_orr_no' in inp),'빈 통합주문번호는 보내지 않습니다');
   if(inp.orr_dt==='20261216'&&!o.headers.cts)return {...ok({Output_0:[{itg_orr_no:'2',iem_cd:'005930',iem_nm:'삼성전자',sby_dit_cd_nm:'현금매도',tot_cns_qty:'10',cns_avg_uit_pr:'172000',cns_amt:'1720000',cfd_lon_cd:'00'}]}),cts:'k1',ctsFlag:'Y'};
   if(inp.orr_dt==='20261216')return ok({Output_0:[{itg_orr_no:'1',iem_cd:'005930',iem_nm:'삼성전자',sby_dit_cd_nm:'현금매수',tot_cns_qty:'10',cns_avg_uit_pr:'170000',cns_amt:'1700000',cfd_lon_cd:'00'}]});
   return ok({Output_0:[],rsp_cd:'00001',rsp_msg:'조회할 내역이 없습니다'});
@@ -115,4 +115,16 @@ test('체결 자동 저장은 거래일 08:00~20:00 KST 30분마다 한 번씩�
  assert.ok(!env.DB.m.get('namuh:fills-live:2026-12-22').includes('두산'),'평문으로 저장하지 않습니다');
  assert.equal(JSON.parse(env.DB.m.get('namuh:fills-sync')).count,1);
  assert.equal(await syncFills(env,{now:at('2026-12-22T10:10:00+09:00'),client}),null);
+});
+
+test('같은 주문번호가 시장별로 나뉘어 오면 합치고, 같은 행이 두 번 오면 하나만 남긴다',async()=>{
+ const env=ENV();
+ const row=(no,mkt,q,p)=>({itg_orr_no:no,iem_cd:'092870',iem_nm:'엑스게이트',sby_dit_cd_nm:'현금매수',tot_cns_qty:String(q),cns_avg_uit_pr:String(p),cns_amt:String(q*p),cns_cnt:'2',cfd_lon_cd:'00',rmt_mkt_cd:mkt});
+ const io=async(path,o)=>{if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});
+  if(path==='/n2/acctinfo')return ok({Output_0:[{acct_no:'12345678901',acct_type:'01'}]});
+  if(!o.headers.cts)return {...ok({Output_0:[row('5','KRX',60,30000),row('5','NXT',40,30100),row('6','KRX',10,30200)]}),cts:'k',ctsFlag:'Y'};
+  return ok({Output_0:[row('6','KRX',10,30200),row('7','NXT',5,30300)]});};
+ const r=await readFills(env,'2026-12-22','2026-12-22',{client:createClient(env,{io,...noWait}),today:'2026-12-22'});
+ assert.deepEqual(r.fills.map(f=>[f.no,f.qty,f.market,f.count]),[['5',100,'KRX+NXT',4],['6',10,'KRX',2],['7',5,'NXT',2]]);
+ assert.equal(r.fills[0].amount,60*30000+40*30100);assert.equal(r.fills[0].price,30040);
 });
