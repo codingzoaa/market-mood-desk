@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": "2026-12-22T15:59:51.182Z",
+  "observedAt": "2026-12-22T16:07:16.303Z",
   "repository": "codingzoaa/market-mood-desk",
   "runs": [
     {
@@ -438,6 +438,42 @@
     },
     {
       "publicationStatus": null,
+      "id": 51104662721,
+      "name": "Refresh verified KOSPI breadth",
+      "event": "schedule",
+      "branch": "main",
+      "sha": "89bb8ff5afa7301e7ed999820a2f96cf9fcbb6d9",
+      "status": "completed",
+      "conclusion": "failure",
+      "createdAt": "2026-12-22T16:06:23Z",
+      "startedAt": "2026-12-22T16:06:23Z",
+      "completedAt": "2026-12-22T16:06:57Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51104662721",
+      "jobs": [
+        {
+          "name": "refresh",
+          "status": "completed",
+          "conclusion": "failure",
+          "startedAt": "2026-12-22T16:06:30Z",
+          "completedAt": "2026-12-22T16:06:56Z",
+          "stages": [],
+          "steps": [
+            "Wait for complete post-close source and validate the original calculation"
+          ]
+        },
+        {
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "skipped",
+          "startedAt": "2026-12-22T16:06:57Z",
+          "completedAt": "2026-12-22T16:06:57Z",
+          "stages": [],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 51088406762,
       "name": "Verify missing stock classifications",
       "event": "schedule",
@@ -576,64 +612,31 @@
     },
     {
       "publicationStatus": null,
-      "id": 51103063395,
+      "id": 51103149329,
       "name": "Build and deploy dashboard",
       "event": "workflow_dispatch",
       "branch": "main",
-      "sha": "93d40cde9d0948a305df08123d7d6931010a6213",
-      "status": "in_progress",
-      "conclusion": null,
-      "createdAt": "2026-12-22T15:59:30Z",
-      "startedAt": "2026-12-22T15:59:30Z",
-      "completedAt": null,
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51103063395",
-      "jobs": [
-        {
-          "name": "build",
-          "status": "in_progress",
-          "conclusion": null,
-          "startedAt": "2026-12-22T15:59:38Z",
-          "completedAt": null,
-          "stages": [
-            {
-              "name": "Check TypeScript",
-              "status": "pending",
-              "conclusion": null,
-              "startedAt": null,
-              "completedAt": null
-            }
-          ],
-          "steps": []
-        }
-      ]
-    },
-    {
-      "publicationStatus": null,
-      "id": 51102401433,
-      "name": "Build and deploy dashboard",
-      "event": "workflow_dispatch",
-      "branch": "main",
-      "sha": "a005c44912e7de59e4f92f3afef7ba41be1e3f51",
+      "sha": "89bb8ff5afa7301e7ed999820a2f96cf9fcbb6d9",
       "status": "completed",
       "conclusion": "success",
-      "createdAt": "2026-12-22T15:56:27Z",
-      "startedAt": "2026-12-22T15:56:27Z",
-      "completedAt": "2026-12-22T15:58:59Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51102401433",
+      "createdAt": "2026-12-22T15:59:54Z",
+      "startedAt": "2026-12-22T15:59:54Z",
+      "completedAt": "2026-12-22T16:04:33Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51103149329",
       "jobs": [
         {
           "name": "build",
           "status": "completed",
           "conclusion": "success",
-          "startedAt": "2026-12-22T15:56:36Z",
-          "completedAt": "2026-12-22T15:58:32Z",
+          "startedAt": "2026-12-22T16:02:01Z",
+          "completedAt": "2026-12-22T16:03:56Z",
           "stages": [
             {
               "name": "Check TypeScript",
               "status": "completed",
               "conclusion": "success",
-              "startedAt": "2026-12-22T15:57:09Z",
-              "completedAt": "2026-12-22T15:57:15Z"
+              "startedAt": "2026-12-22T16:02:34Z",
+              "completedAt": "2026-12-22T16:02:40Z"
             }
           ],
           "steps": []
@@ -642,15 +645,65 @@
           "name": "deploy",
           "status": "completed",
           "conclusion": "success",
-          "startedAt": "2026-12-22T15:58:41Z",
-          "completedAt": "2026-12-22T15:58:58Z",
+          "startedAt": "2026-12-22T16:04:20Z",
+          "completedAt": "2026-12-22T16:04:32Z",
           "stages": [
             {
               "name": "Deploy dashboard",
               "status": "completed",
               "conclusion": "success",
-              "startedAt": "2026-12-22T15:58:44Z",
-              "completedAt": "2026-12-22T15:58:56Z"
+              "startedAt": "2026-12-22T16:04:24Z",
+              "completedAt": "2026-12-22T16:04:30Z"
+            }
+          ],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
+      "id": 51103063395,
+      "name": "Build and deploy dashboard",
+      "event": "workflow_dispatch",
+      "branch": "main",
+      "sha": "93d40cde9d0948a305df08123d7d6931010a6213",
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-12-22T15:59:30Z",
+      "startedAt": "2026-12-22T15:59:30Z",
+      "completedAt": "2026-12-22T16:01:54Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51103063395",
+      "jobs": [
+        {
+          "name": "build",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-12-22T15:59:38Z",
+          "completedAt": "2026-12-22T16:01:35Z",
+          "stages": [
+            {
+              "name": "Check TypeScript",
+              "status": "completed",
+              "conclusion": "success",
+              "startedAt": "2026-12-22T16:00:07Z",
+              "completedAt": "2026-12-22T16:00:11Z"
+            }
+          ],
+          "steps": []
+        },
+        {
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-12-22T16:01:42Z",
+          "completedAt": "2026-12-22T16:01:53Z",
+          "stages": [
+            {
+              "name": "Deploy dashboard",
+              "status": "completed",
+              "conclusion": "success",
+              "startedAt": "2026-12-22T16:01:45Z",
+              "completedAt": "2026-12-22T16:01:52Z"
             }
           ],
           "steps": []
