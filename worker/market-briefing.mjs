@@ -8,7 +8,11 @@ const save=(env,key,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES
 const key=s=>crypto.subtle.importKey('raw',encoder.encode(s),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
 const bytes=(time,nonce,body)=>encoder.encode('market-note/market-briefing/v1|'+time+'|'+nonce+'|'+body);
 export async function briefingSignature(secret,time,nonce,body){return [...new Uint8Array(await crypto.subtle.sign('HMAC',await key(secret),bytes(time,nonce,body)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
+/** 거래소 공모 일정(KIND)에서 상장일이 date 기준 14일 안(당일 포함)인 종목 이름. */
+export function listedWithin(events,date,days=14){const from=dayBefore(date,days),out=new Set();for(const e of events||[]){const d=e?.category==='공모'&&e.ipo?.listingDate;if(typeof d==='string'&&d>=from&&d<=date){const n=String(e.ipo.name||String(e.title||'').split(' · ')[0]).trim();if(n)out.add(n);}}return out;}
+export async function recentListings(env,date){const row=await read(env,PREFIX+'news:'+date);const ev=row?.events?.length?row.events:(await carriedEvents(env,date))?.events;return listedWithin(ev,date);}
 export async function persistBriefingObservation(env,snapshot){
+ const fresh=await recentListings(env,snapshot?.date).catch(()=>new Set());if(fresh.size)snapshot={...snapshot,newListed:[...fresh]};
  const observation=briefingObservation(snapshot);if(!observation||briefingDay(observation.asOf)!==snapshot.date)return;
  const id=PREFIX+'observation:'+snapshot.date,old=await read(env,id);if(old&&Date.parse(old.current.asOf)>=Date.parse(observation.asOf))return;
  const current=observation,previous=old?.current||null;

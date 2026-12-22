@@ -10,7 +10,7 @@ async function mk(run){const DB=memD1();await DB.prepare('CREATE TABLE IF NOT EX
 test('only rising sector themes, no funds or unclassified, news matched by stock name',()=>{const T=pickThemes(flow);assert.deepEqual(T.map(t=>t.n),['반도체','사이버보안']);assert.equal(themeNews(T[1],news).length,3);assert.equal(themeNews(T[0],news).length,0);});
 test('interpretation must be Korean, not a copied headline, without Chinese or Japanese, and with no invented numbers',()=>{const list=[{n:'a',news:[{h:'드림시큐리티, 상한가 진입.. +29.94% ↑'}]},{n:'b',news:[{h:'x'}]},{n:'c',news:[{h:'x'}]},{n:'d',news:[{h:'x'}]}];
  const out=parseWhy({themes:[{i:1,why:'금융권 해킹 잇따르며 보안주 29.94% 급등'},{i:2,why:'해킹 우려로 보안株 강세가 이어짐'},{i:3,why:'실적 30% 개선 기대에 강세'},{i:4,why:''}]},list);
- assert.equal(out.get(1),'금융권 해킹 잇따르며 보안주 29.94% 급등');assert.equal(out.has(2),false);assert.equal(out.has(3),false);assert.equal(out.get(4),null);});
+ assert.equal(out.get(1).why,'금융권 해킹 잇따르며 보안주 29.94% 급등');assert.deepEqual(out.get(1).ids,[1]);assert.equal(out.has(2),false);assert.equal(out.has(3),false);assert.equal(out.get(4),null);});
 test('collects once per 20 minutes, reuses unchanged news without calling the model, and stays inside market hours',async()=>{let calls=0;
  const env=await mk(async(m,inp)=>{calls++;assert.match(inp.messages[1].content,/사이버보안/);assert.doesNotMatch(inp.messages[1].content,/반도체 \(/);return {response:{themes:[{i:1,why:'금융권 잇단 해킹에 보안주 동반 강세'}]},usage:{prompt_tokens:600,completion_tokens:40}};});
  const {readThemeFlow}=await import('../worker/theme-flow.mjs');assert.equal((await readThemeFlow(env,day)).frames.length,1);
@@ -21,3 +21,16 @@ test('collects once per 20 minutes, reuses unchanged news without calling the mo
 test('briefing feature sectors outside the turnover list are interpreted under the same name',async()=>{let prompt='';const env=await mk(async(m,inp)=>{prompt=inp.messages[1].content;return {response:{themes:[{i:1,why:'금융권 잇단 해킹에 보안주 동반 강세'},{i:2,why:'통신사 요금 정책 기대에 통신주 강세'}]}};});
  await put(env,'market-briefing:v1:observation:'+day,{current:{sectors:[{name:'통신',change:4.4,turnover:5e10,leaders:[{name:'SK텔레콤',symbol:'017670',changePct:5.1}]}]}});await put(env,'stock-news:2026-12-18',{items:[{headline:'SK텔레콤, 요금 정책 개편 기대',published:'2026-12-18T10:00:00+09:00',symbols:['017670']}]});
  await collectThemeWhy(env,now);assert.match(prompt,/\[2\] 통신/);const r=await readThemeWhy(env,day);assert.equal(r.themes['통신'].why,'통신사 요금 정책 기대에 통신주 강세');assert.equal(r.themes['통신'].recent,true);});
+test('flow-only reasons are dropped, reasons need a supporting headline, and the cited headlines are returned as sources',async()=>{
+ const list=[{n:'a',news:[{h:'코나아이, 외국인·기관 동반 매수'}]},{n:'b',news:[{h:'AP위성, 위성 통신 단말 공급 계약 체결'},{h:'AP위성 주가 강세'}]},{n:'c',news:[{h:'효성중공업 국제표준 인증 획득'}]}];
+ const out=parseWhy({themes:[{i:1,why:'외국인과 기관 순매수에 강세'},{i:2,why:'위성 통신 단말 공급 계약 체결로 우주항공주 강세',ids:[1,9]},{i:3,why:'방산 수출 기대에 관련주가 오름',ids:[1]}]},list);
+ assert.equal(out.has(1),false);assert.deepEqual(out.get(2).ids,[1]);assert.equal(out.has(3),false);
+ let prompt='';const env=await mk(async(m,inp)=>{prompt=inp.messages[1].content;return {response:{themes:[{i:1,why:'금융권 잇단 해킹에 보안주 동반 강세',ids:[2]}]}};});
+ await collectThemeWhy(env,now);assert.match(prompt,/\(2\) \[특징주\]/);const r=await readThemeWhy(env,day);
+ assert.equal(r.themes['사이버보안'].sources.length,1);assert.match(r.themes['사이버보안'].sources[0].headline,/금융권 잇단 해킹/);});
+test('stocks listed within two weeks are left out of theme stocks and news matching',async()=>{
+ const fresh=new Set(['드림시큐리티']);const T=pickThemes(flow,fresh);assert.deepEqual(T.find(t=>t.n==='사이버보안').st.map(x=>x.n),['안랩']);
+ const {listedWithin}=await import('../worker/market-briefing.mjs');
+ const ev=[{category:'공모',title:'데스틴파워 · 상장 예정',ipo:{name:'데스틴파워',listingDate:'2026-12-22'}},{category:'공모',title:'옛종목 · 신규 상장',ipo:{name:'옛종목',listingDate:'2026-12-01'}},{category:'공모',title:'미래 · 상장 예정',ipo:{name:'미래',listingDate:'2026-12-29'}},{category:'실적',title:'x'}];
+ assert.deepEqual([...listedWithin(ev,'2026-12-22')],['데스틴파워']);assert.deepEqual([...listedWithin(ev,'2026-12-15')],['옛종목']);
+ const {briefingSectors}=await import('../shared/market-briefing.mjs');assert.ok(briefingSectors);});
