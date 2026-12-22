@@ -145,6 +145,9 @@ export async function translateBatch(env,now=new Date()){
  const rows=all.filter(x=>{if(junk(x.title))return false;if(!x.event_key)return true;if(doneKeys.has(x.event_key))return false;doneKeys.add(x.event_key);return true;}).slice(0,BATCH).map(({event_key,...x})=>x);
  if(!rows.length)return {status:'idle'};
  const prompt=livePrompt(rows),inEst=Math.ceil((SYS.length+prompt.length)/2.5)+50,outMax=170*rows.length+60,max=Math.max(neurons(LIVE_MODEL,inEst,outMax),neurons(LIVE_FALLBACK,inEst,outMax));
+ // 하루(UTC) 한도를 시간에 따라 나눠 씁니다: 아침에 밀린 기사로 다 써 버려 미국 개장 전·장중 기사를 못 옮기는 일을 막습니다.
+ const bs=await budgetStatus(env,now).catch(()=>null),mins=now.getUTCHours()*60+now.getUTCMinutes(),capJ=bs?.jobCaps?.['us-live'];
+ if(capJ&&(bs.used?.['us-live']?.neurons||0)+max>capJ*Math.min(1,(mins+90)/1440))return {status:'paced'};
  const res=await reserve(env,'us-live',max,rows.length,now,DAY_ITEMS).catch(()=>null);if(!res)return {status:'budget'};
  let r,used=max,model=LIVE_MODEL,errs=[];const inp={messages:[{role:'system',content:SYS},{role:'user',content:prompt}],max_tokens:outMax,temperature:0.1};
  // Gemma 4는 추론(thinking) 모델이라 생각하느라 출력 토큰을 다 쓰면 본문이 비어 옵니다: 추론을 끄고, 형식이 깨지면 6시간 동안 대체 모델을 씁니다.
