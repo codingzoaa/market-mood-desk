@@ -1,0 +1,18 @@
+name: Probe premarket sources (temporary)
+on:
+  push:
+    branches: ['claude/probe-premarket-*']
+permissions: {contents: read}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          UA='Mozilla/5.0 (X11; Linux x86_64) MarketNote quotes'
+          for u in \
+            'https://api.nasdaq.com/api/marketmovers?assetclass=stocks&exchangestatus=premarket&limit=10' \
+            'https://api.nasdaq.com/api/marketmovers?assetclass=stocks&limit=10' \
+            'https://api.nasdaq.com/api/quote/NVDA/extended-trading?markettype=pre&assetclass=stocks&time=0' \
+            'https://api.nasdaq.com/api/quote/watchlist?symbol=nvda%7cstocks&symbol=tsla%7cstocks' ; do
+            echo "=== $u"; curl -s -m 20 -A "$UA" -H 'Accept: application/json' "$u" | head -c 2500; echo; done
