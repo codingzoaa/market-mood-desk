@@ -128,3 +128,12 @@ test('같은 주문번호가 시장별로 나뉘어 오면 합치고, 같은 행
  assert.deepEqual(r.fills.map(f=>[f.no,f.qty,f.market,f.count]),[['5',100,'KRX+NXT',4],['6',10,'KRX',2],['7',5,'NXT',2]]);
  assert.equal(r.fills[0].amount,60*30000+40*30100);assert.equal(r.fills[0].price,30040);
 });
+
+test('호출 한도(429)에 걸리면 기다렸다가 세 번까지 다시 부르고, 그래도 안 되면 알린다',async()=>{
+ const env=ENV();let n=0,waits=[];
+ const mk=fail=>async(path)=>{if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});n++;return n<=fail?{status:429,json:{},text:'',cts:null}:ok({Output_0:[]});};
+ const c=createClient(env,{io:mk(2),now:()=>0,wait:async ms=>{waits.push(ms)}});
+ await c.call('/n2/acctinfo',{});assert.equal(n,3);assert.equal(waits.filter(w=>w>=700).length,2);
+ n=0;const d=createClient(env,{io:mk(9),now:()=>0,wait:async()=>{}});
+ await assert.rejects(d.call('/n2/acctinfo',{}),/NAMUH_RATE_LIMITED/);assert.equal(n,4);
+});
