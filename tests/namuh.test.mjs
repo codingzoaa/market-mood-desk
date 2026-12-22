@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createClient,readFills,readChart,handleNamuh,normalizeFill,nhRequest,fillSyncSlot,syncFills,getSecret} from '../worker/namuh.mjs';
+import {fromNotices,createClient,readFills,readChart,handleNamuh,normalizeFill,nhRequest,fillSyncSlot,syncFills,getSecret} from '../worker/namuh.mjs';
 import {keyHash} from '../worker/personal-notes.mjs';
 
 function fakeDB(){const m=new Map();return {m,prepare(sql){return {bind(...a){return {
@@ -25,7 +25,7 @@ test('일별 체결을 계좌별로 모으고, 지난 날짜는 캐시해 다시
  const io=async(path,o)=>{
   if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});
   if(path==='/n2/acctinfo')return ok({Output_0:[{acct_no:'12345678901',acct_type:'01'},{acct_no:'99999999999',acct_type:'03'}]});
-  exec++;const inp=o.body.Input_0;assert.equal(inp.act_no,'12345678901');assert.equal(inp.ost_cns_dit,'0');assert.ok(!('itg_orr_no' in inp),'빈 통합주문번호는 보내지 않습니다');
+  exec++;const inp=o.body.Input_0;assert.equal(inp.act_no,'12345678901');assert.equal(inp.ost_cns_dit,'1');assert.ok(!('itg_orr_no' in inp),'빈 통합주문번호는 보내지 않습니다');
   if(inp.orr_dt==='20261216'&&!o.headers.cts)return {...ok({Output_0:[{itg_orr_no:'2',iem_cd:'005930',iem_nm:'삼성전자',sby_dit_cd_nm:'현금매도',tot_cns_qty:'10',cns_avg_uit_pr:'172000',cns_amt:'1720000',cfd_lon_cd:'00'}]}),cts:'k1',ctsFlag:'Y'};
   if(inp.orr_dt==='20261216')return ok({Output_0:[{itg_orr_no:'1',iem_cd:'005930',iem_nm:'삼성전자',sby_dit_cd_nm:'현금매수',tot_cns_qty:'10',cns_avg_uit_pr:'170000',cns_amt:'1700000',cfd_lon_cd:'00'}]});
   return ok({Output_0:[],rsp_cd:'00001',rsp_msg:'조회할 내역이 없습니다'});
@@ -33,8 +33,8 @@ test('일별 체결을 계좌별로 모으고, 지난 날짜는 캐시해 다시
  const client=createClient(env,{io,...noWait});
  const r=await readFills(env,'2026-12-16','2026-12-18',{client,today:'2026-12-21'});
  assert.equal(r.days,3);assert.equal(r.fetched,3);assert.deepEqual(r.fills.map(f=>[f.date,f.no,f.side,f.qty,f.price]),[['2026-12-16','1','buy',10,170000],['2026-12-16','2','sell',10,172000]]);
- assert.equal(r.fills[0].acct,'*******8901');assert.equal(exec,4);
- const again=await readFills(env,'2026-12-16','2026-12-18',{client,today:'2026-12-21'});assert.equal(again.fetched,0);assert.equal(exec,4);assert.equal(again.fills.length,2);
+ assert.equal(r.fills[0].acct,'*******8901');assert.equal(exec,12);
+ const again=await readFills(env,'2026-12-16','2026-12-18',{client,today:'2026-12-21'});assert.equal(again.fetched,0);assert.equal(exec,12);assert.equal(again.fills.length,2);
  await assert.rejects(readFills(env,'2026-10-01','2026-12-18',{client,today:'2026-12-21'}),/RANGE_TOO_LONG/);
 });
 
@@ -78,7 +78,7 @@ test('개인 노트 소유 키가 아니면 나무 조회를 막는다',async()=
  assert.equal((await handleNamuh(req(key),env,reply)).d.error,'OWNER_NOT_SET');
  env.DB.m.set('pnote:owner',JSON.stringify({hash:await keyHash(key)}));
  assert.equal((await handleNamuh(req('b'.repeat(40)),env,reply)).s,403);
- assert.deepEqual((await handleNamuh(req(key),env,reply)).d,{configured:true,notice:null,fillSync:null});
+ assert.deepEqual((await handleNamuh(req(key),env,reply)).d,{configured:true,notice:null,fillSync:null,fillsDiag:null});
  assert.equal((await handleNamuh(req(key),{...env,NHPLUG_APP_KEY:''},reply)).d.configured,false);
  assert.equal((await handleNamuh(req(key,'/api/namuh/fills?from=x&to=y'),{DB:env.DB},reply)).d.error,'NAMUH_NOT_CONFIGURED');
 });
@@ -109,8 +109,8 @@ test('체결 자동 저장은 거래일 08:00~20:00 KST 30분마다 한 번씩�
   if(path==='/n2/acctinfo')return ok({Output_0:[{acct_no:'12345678901',acct_type:'01'}]});
   exec++;assert.equal(o.body.Input_0.orr_dt,'20261222');return ok({Output_0:[{itg_orr_no:'7',iem_cd:'000150',iem_nm:'두산',sby_dit_cd_nm:'현금매수',tot_cns_qty:'2',cns_avg_uit_pr:'500000',cns_amt:'1000000',cfd_lon_cd:'00'}]});};
  const client=createClient(env,{io,...noWait}),now=at('2026-12-22T10:01:00+09:00');
- const v=await syncFills(env,{now,client});assert.equal(v.fills.length,1);assert.equal(exec,1);
- await syncFills(env,{now,client});assert.equal(exec,1,'같은 칸은 다시 받지 않습니다');
+ const v=await syncFills(env,{now,client});assert.equal(v.fills.length,1);assert.equal(exec,3);
+ await syncFills(env,{now,client});assert.equal(exec,3,'같은 칸은 다시 받지 않습니다');
  assert.equal((await getSecret(env,'namuh:fills-live:2026-12-22')).slot,'1000');
  assert.ok(!env.DB.m.get('namuh:fills-live:2026-12-22').includes('두산'),'평문으로 저장하지 않습니다');
  assert.equal(JSON.parse(env.DB.m.get('namuh:fills-sync')).count,1);
@@ -136,4 +136,27 @@ test('호출 한도(429)에 걸리면 기다렸다가 세 번까지 다시 부�
  await c.call('/n2/acctinfo',{});assert.equal(n,3);assert.equal(waits.filter(w=>w>=700).length,2);
  n=0;const d=createClient(env,{io:mk(9),now:()=>0,wait:async()=>{}});
  await assert.rejects(d.call('/n2/acctinfo',{}),/NAMUH_RATE_LIMITED/);assert.equal(n,4);
+});
+
+test('시장 전체(00)에 일부 시장만 와도 거래소(01)·코스닥(02)을 따로 물어 합친다',async()=>{
+ const env=ENV();
+ const row=(no,code,side,q)=>({itg_orr_no:no,iem_cd:code,iem_nm:code,sby_dit_cd_nm:side,tot_cns_qty:String(q),cns_avg_uit_pr:'1000',cns_amt:String(q*1000),cfd_lon_cd:'00'});
+ const io=async(path,o)=>{if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});
+  if(path==='/n2/acctinfo')return ok({Output_0:[{acct_no:'12345678901',acct_type:'01'}]});
+  const m=o.body.Input_0.orr_mkt_cd;
+  if(m==='00'||m==='02')return ok({Output_0:[row('3','092870','현금매도',10)]});
+  return ok({Output_0:[row('1','005935','현금매수',5),row('2','122630','현금매수',7)]});};
+ const r=await readFills(env,'2026-12-22','2026-12-22',{client:createClient(env,{io,...noWait}),today:'2026-12-22'});
+ assert.deepEqual(r.fills.map(f=>f.no),['1','2','3']);
+ const d=JSON.parse(env.DB.m.get('namuh:fills-diag'));assert.equal(d.orders,3);assert.deepEqual(d.pages.map(p=>p.mkt),['00','01','02']);assert.ok(!JSON.stringify(d).includes('092870'),'진단에 종목코드를 남기지 않습니다');
+});
+
+test('체결통보가 조회보다 많으면 모자란 만큼만 통보로 채운다',()=>{
+ const fills=[{date:'2026-12-22',no:'5',code:'005935',side:'buy',qty:10,acct:'*1'}];
+ const n=(no,q,t,side='2')=>({no,code:'005935',name:'삼성전자우',side,qty:q,price:60000,time:t,timeSource:'conctime'});
+ const add=fromNotices(fills,[n('5',10,'09:01:00'),n('9',4,'10:00:00'),n('9',3,'10:00:05'),n('11',2,'11:00:00','1')],'2026-12-22');
+ assert.equal(add.length,2);
+ const b=add.find(x=>x.side==='buy');assert.equal(b.no,'9');assert.equal(b.qty,7);assert.equal(b.count,2);assert.equal(b.src,'notice');
+ assert.equal(add.find(x=>x.side==='sell').qty,2);
+ assert.equal(fromNotices(fills,[n('77',10,'09:01:00')],'2026-12-22').length,0,'수량이 같으면 번호가 달라도 더하지 않습니다');
 });
