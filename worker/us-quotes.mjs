@@ -53,7 +53,7 @@ const MON={Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,D
 export function parsePremarket(body,now=new Date(),max=10){const t=body?.data?.STOCKS?.MostActiveByShareVolume,rows=t?.table?.rows;if(!Array.isArray(rows))throw Error('PRE_SHAPE');
  // 두 시각(lastTradeTimestamp, dataAsOf) 중 오늘 프리장 시간에 드는 쪽을 씁니다. 둘 다 아니면(전날 장후 목록 등) 쓰지 않습니다.
  const e=etParts(now),cand=[t.lastTradeTimestamp,t.dataAsOf].map(x=>String(x||'').match(/([A-Z][a-z]{2}) (\d{1,2}), (\d{4}) (\d{1,2}):(\d{2}) ([AP]M) ET/)).filter(Boolean);if(!cand.length)throw Error('PRE_TIME');
- const at=cand.map(m=>({m,date:m[3]+'-'+String(MON[m[1]]).padStart(2,'0')+'-'+m[2].padStart(2,'0'),mins:(+m[4]%12+(m[6]==='PM'?12:0))*60+ +m[5]})).find(x=>x.date===e.date&&x.mins>=240&&x.mins<=575);if(!at)throw Error('PRE_STALE');
+ const at=cand.map(m=>({m,date:m[3]+'-'+String(MON[m[1]]).padStart(2,'0')+'-'+m[2].padStart(2,'0'),mins:(+m[4]%12+(m[6]==='PM'?12:0))*60+ +m[5]})).find(x=>x.date===e.date&&x.mins>=240&&x.mins<=575);if(!at){const c=cand[0];throw Error('PRE_STALE_'+String(MON[c[1]]).padStart(2,'0')+c[2].padStart(2,'0')+'_'+String(+c[4]%12+(c[6]==='PM'?12:0)).padStart(2,'0')+c[5]);}
  const {m,date,mins}=at;// 오늘 프리장 자료가 아니면 쓰지 않습니다(전날 장후 목록 등)
  // 목록은 10개뿐이라 거르지 않고 모두 보여 주되, 레버리지·인버스 ETF와 워런트, $1 미만 종목에는 표시를 붙입니다.
  const L=rows.map(r=>{const price=num(r.lastSalePrice),ch=num(r.lastSaleChange),vol=num(r.change),prev=price-ch,raw=String(r.name||'');return {symbol:String(r.symbol||'').trim().toUpperCase(),name:shortName(raw),price,changePct:prev>0?Math.round((price/prev-1)*1e5)/1e3:NaN,volume:Math.round(vol),value:Math.round(price*vol),tag:/warrant|rights?\b|\bunits?\b/i.test(raw)?'warrant':PRE_SKIP.test(raw)?'etf':price<1?'penny':null};})
