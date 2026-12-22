@@ -12,6 +12,8 @@ export const LIVE_FEEDS=[
  {id:'cnbc',name:'CNBC',url:'https://www.cnbc.com/id/20910258/device/rss/rss.html'},
  {id:'marketwatch',name:'MarketWatch',url:'https://feeds.content.dowjones.io/public/rss/mw_topstories'},
  {id:'yahoo',name:'Yahoo Finance',url:'https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5EGSPC,%5EIXIC,%5EDJI,NVDA,AAPL,MSFT,TSLA&region=US&lang=en-US'},
+ // Nasdaq 공개 RSS(robots.txt가 /feed/를 막지 않음, Crawl-delay 30초 → 10분 간격이라 충족). CNN 머니 RSS는 갱신이 끊겼고 Investopedia는 자동 접근을 막아 넣지 않습니다.
+ {id:'nasdaq',name:'Nasdaq',url:'https://www.nasdaq.com/feed/rssoutbound?category=Markets'},
  {id:'google',name:'Google News',fallback:true,url:'https://news.google.com/rss/search?q='+encodeURIComponent('(stocks OR "stock market" OR "Wall Street" OR Nasdaq OR "S&P 500" OR "Federal Reserve") when:1d')+'&hl=en-US&gl=US&ceid=US:en'}];
 export const HELD_FEEDS=[['Bloomberg Markets','https://feeds.bloomberg.com/markets/news.rss'],['FT US equities','https://www.ft.com/us-equities?format=rss'],['Benzinga','https://www.benzinga.com/feed']];
 const OUTLETS=['Reuters','Bloomberg','CNBC','The Wall Street Journal','Financial Times','MarketWatch',"Barron's",'Yahoo Finance','Associated Press','AP News','The New York Times','Fox Business','CNN','Business Insider','Axios','Forbes','Fortune','Investopedia','Morningstar','Nasdaq'];
