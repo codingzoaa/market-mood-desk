@@ -51,7 +51,7 @@ import {recoverPensionAfterClose,composeRecoveredPension} from './pension-evenin
 import {createCoordinatedSession as createSession} from './ls-session.mjs';
 import {accessToken,tr,normalizeStock,signed,number,kst,collectWindow,assertCollectionWindow,collectionFetch,verifySession,LSFailure,FUND_NAME} from './ls.mjs';
 import {handlePersonalNotes,runPersonalNotes,pnotesWindow,sendPnoteDigest} from './personal-notes.mjs';
-import {handleNamuh} from './namuh.mjs';
+import {handleNamuh,syncFills,fillSyncSlot} from './namuh.mjs';
 import {NamuhNotice,noticeWindow} from './namuh-notice.mjs';
 export {NamuhNotice};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -281,6 +281,7 @@ export default {
  },
  scheduled(event,env,ctx){
   if(env.NAMUH_NOTICE&&event.cron==='*/5 * * * *'&&noticeWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(env.NAMUH_NOTICE.get(env.NAMUH_NOTICE.idFromName('namuh-notice-v1')).fetch('https://namuh.internal/wake',{method:'POST'}).catch(()=>null));
+  if(event.cron==='*/5 * * * *'&&fillSyncSlot(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(syncFills(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null));
   if(env.MARKET_COLLECTION_PAUSED==='1')return;
   ctx.waitUntil(autoClassifyPending(env));
   if(event.cron!=='*/5 * * * *'&&pnotesWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(runPersonalNotes(env).catch(()=>null).then(()=>sendPnoteDigest(env)).catch(()=>null));
