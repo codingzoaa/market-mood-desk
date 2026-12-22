@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createClient,readFills,readChart,handleNamuh,normalizeFill,nhRequest} from '../worker/namuh.mjs';
+import {createClient,readFills,readChart,handleNamuh,normalizeFill,nhRequest,fillSyncSlot,syncFills,getSecret} from '../worker/namuh.mjs';
 import {keyHash} from '../worker/personal-notes.mjs';
 
 function fakeDB(){const m=new Map();return {m,prepare(sql){return {bind(...a){return {
@@ -55,6 +55,22 @@ test('차트는 일봉·분봉을 오래된 순으로 정리한다',async()=>{
  await assert.rejects(readChart(env,{code:'../x'},{client}),/CODE/);
 });
 
+test('분봉 통합(UNT) 조회: 전체장으로 묻고, 비면 KRX 정규장으로 되돌린다',async()=>{
+ const env=ENV(),seen=[];let unt=true;
+ const bar=(d,t)=>({bsop_date:d,bsop_time:t,stck_oprc:'2',stck_hgpr:'3',stck_lwpr:'1',stck_prpr:'2',vol:'5'});
+ const io=async(path,o)=>{if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});const i=o.body.Input_0;seen.push(i.market_cd+'/'+i.view_main_yn);
+  if(i.market_cd==='UNT')return ok({Output_0:{iem_nm:'두산'},Output_1:unt?[bar('20261222','080100'),bar('20261222','195900')]:[]});
+  return ok({Output_0:{iem_nm:'두산'},Output_1:[bar('20261222','090100')]});};
+ const client=createClient(env,{io,...noWait});
+ const a=await readChart(env,{code:'000150',tf:'1m',end:'2026-12-22',mkt:'UNT'},{client,today:'2026-12-22'});
+ assert.equal(a.basis,'UNT');assert.deepEqual(a.bars.map(b=>b.t),['080100','195900']);assert.deepEqual(seen,['UNT/N']);assert.match(a.source,/통합/);
+ unt=false;seen.length=0;
+ const b=await readChart(env,{code:'000150',tf:'1m',end:'2026-12-22',mkt:'UNT'},{client,today:'2026-12-22'});
+ assert.equal(b.basis,'KRX');assert.deepEqual(b.bars.map(x=>x.t),['090100']);assert.deepEqual(seen,['UNT/N','KRX/Y']);
+ const d=await readChart(env,{code:'000150',tf:'D',mkt:'UNT'},{client,today:'2026-12-22'});assert.equal(d.basis,'KRX');
+ await assert.rejects(readChart(env,{code:'000150',tf:'1m',mkt:'NXT'},{client}),/MARKET/);
+});
+
 test('개인 노트 소유 키가 아니면 나무 조회를 막는다',async()=>{
  const env=ENV(),reply=(d,s=200)=>({d,s}),key='a'.repeat(40);
  const req=(k,p='/api/namuh/status')=>new Request('https://x.test'+p,{headers:k?{authorization:'Bearer '+k}:{}});
@@ -62,7 +78,7 @@ test('개인 노트 소유 키가 아니면 나무 조회를 막는다',async()=
  assert.equal((await handleNamuh(req(key),env,reply)).d.error,'OWNER_NOT_SET');
  env.DB.m.set('pnote:owner',JSON.stringify({hash:await keyHash(key)}));
  assert.equal((await handleNamuh(req('b'.repeat(40)),env,reply)).s,403);
- assert.deepEqual((await handleNamuh(req(key),env,reply)).d,{configured:true,notice:null});
+ assert.deepEqual((await handleNamuh(req(key),env,reply)).d,{configured:true,notice:null,fillSync:null});
  assert.equal((await handleNamuh(req(key),{...env,NHPLUG_APP_KEY:''},reply)).d.configured,false);
  assert.equal((await handleNamuh(req(key,'/api/namuh/fills?from=x&to=y'),{DB:env.DB},reply)).d.error,'NAMUH_NOT_CONFIGURED');
 });
@@ -77,4 +93,26 @@ test('정해진 나무 호스트·경로로만 TLS 요청을 보낸다',async()=
  assert.deepEqual(target,[{hostname:'api.nhplug.com',port:8443},{secureTransport:'on',allowHalfOpen:true}]);
  assert.equal(r.cts,'next1');assert.equal(r.ctsFlag,'Y');assert.match(written,/^POST \/krstock\/inquiry\/v1\/dailyOrderExecution HTTP\/1.1/);
  await assert.rejects(nhRequest('/krstock/order/v1/cashBuy',{connector}),/PATH_REJECTED/);
+});
+
+test('체결 자동 저장은 거래일 08:00~20:00 KST 30분마다 한 번씩만 돈다',async()=>{
+ const at=s=>new Date(s);
+ assert.deepEqual(fillSyncSlot(at('2026-12-22T08:00:00+09:00')),{date:'2026-12-22',slot:'0800'});
+ assert.deepEqual(fillSyncSlot(at('2026-12-22T13:34:00+09:00')),{date:'2026-12-22',slot:'1330'});
+ assert.deepEqual(fillSyncSlot(at('2026-12-22T20:00:00+09:00')),{date:'2026-12-22',slot:'2000'});
+ assert.equal(fillSyncSlot(at('2026-12-22T13:35:00+09:00')),null);
+ assert.equal(fillSyncSlot(at('2026-12-22T07:30:00+09:00')),null);
+ assert.equal(fillSyncSlot(at('2026-12-22T20:30:00+09:00')),null);
+ assert.equal(fillSyncSlot(at('2026-12-26T10:00:00+09:00')),null,'토요일');
+ const env=ENV();let exec=0;
+ const io=async(path,o)=>{if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});
+  if(path==='/n2/acctinfo')return ok({Output_0:[{acct_no:'12345678901',acct_type:'01'}]});
+  exec++;assert.equal(o.body.Input_0.orr_dt,'20261222');return ok({Output_0:[{itg_orr_no:'7',iem_cd:'000150',iem_nm:'두산',sby_dit_cd_nm:'현금매수',tot_cns_qty:'2',cns_avg_uit_pr:'500000',cns_amt:'1000000',cfd_lon_cd:'00'}]});};
+ const client=createClient(env,{io,...noWait}),now=at('2026-12-22T10:01:00+09:00');
+ const v=await syncFills(env,{now,client});assert.equal(v.fills.length,1);assert.equal(exec,1);
+ await syncFills(env,{now,client});assert.equal(exec,1,'같은 칸은 다시 받지 않습니다');
+ assert.equal((await getSecret(env,'namuh:fills-live:2026-12-22')).slot,'1000');
+ assert.ok(!env.DB.m.get('namuh:fills-live:2026-12-22').includes('두산'),'평문으로 저장하지 않습니다');
+ assert.equal(JSON.parse(env.DB.m.get('namuh:fills-sync')).count,1);
+ assert.equal(await syncFills(env,{now:at('2026-12-22T10:10:00+09:00'),client}),null);
 });

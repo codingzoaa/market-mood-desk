@@ -125,6 +125,22 @@ export async function readFills(env,from,to,{client=createClient(env),today=kstD
  return {from,to,days:days.length,fetched,fills,asOf:new Date().toISOString(),source:'NH투자증권 나무 PLUG · 주식일별주문체결조회'};
 }
 
+/* 체결 자동 저장: 거래일 08:00~20:00(KST) 30분마다 그날 체결을 받아 암호화해 둡니다(5분 크론 중 :00·:30 칸에서만).
+   장중 저장본은 하루가 끝나기 전 값이라 지난날 캐시(namuh:fills:)로 쓰지 않고 따로(namuh:fills-live:) 둡니다. */
+export function fillSyncSlot(now=new Date()){
+ const k=new Date(now.getTime()+9*3600e3),date=k.toISOString().slice(0,10),hm=k.getUTCHours()*60+k.getUTCMinutes();
+ if(krxDayStatus(date)!=='trading'||hm<8*60||hm>20*60+4||hm%30>4)return null;
+ return {date,slot:String(k.getUTCHours()).padStart(2,'0')+(hm%60<30?'00':'30')};
+}
+export async function syncFills(env,{now=new Date(),client=createClient(env)}={}){
+ const s=fillSyncSlot(now);if(!s||!namuhConfigured(env))return null;
+ const key='namuh:fills-live:'+s.date,prev=await getSecret(env,key);if(prev?.slot===s.slot)return prev;
+ const accts=await accounts(env,client),fills=await fillsOfDay(env,client,accts,s.date);
+ const v={fills,slot:s.slot,at:new Date().toISOString()};await putSecret(env,key,v);
+ await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('namuh:fills-sync',JSON.stringify({date:s.date,slot:s.slot,count:fills.length,at:v.at})).run();
+ return v;
+}
+
 /* 실시간 체결통보(namuh-notice.mjs)로 남긴 시각을 붙입니다. 주문번호가 같으면 그 주문, 아니면 그날 같은 종목·같은 방향 체결 하나뿐일 때만 붙입니다. */
 const sideOf=s=>/매도|^1$|^S/i.test(s)?'sell':/매수|^2$|^B/i.test(s)?'buy':null;
 export function attachTimes(fills,notices){
@@ -141,17 +157,33 @@ export function normalizeBars(rows){
  return (Array.isArray(rows)?rows:[]).map(r=>({d:String(r.bsop_date||''),t:String(r.bsop_time||'').padStart(6,'0'),o:num(r.stck_oprc),h:num(r.stck_hgpr),l:num(r.stck_lwpr),c:num(r.stck_prpr||r.stck_clpr),v:num(r.vol||r.acml_vol)}))
   .filter(b=>/^\d{8}$/.test(b.d)&&b.c>0&&b.h>0&&b.l>0).map(b=>({...b,o:b.o||b.c})).sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t));
 }
-export async function readChart(env,{code,tf='D',end},{client=createClient(env),today=kstDate()}={}){
+/* 시세 기준: KRX 정규장(기본) 또는 UNT 통합(KRX+NXT) 전체장(08:00~20:00). UNT 정규장 자료는 2026-09-14 이후만 있다고 안내돼 있어,
+   분봉 UNT 조회가 비면 KRX 정규장으로 되돌리고 그 사실을 basis로 알린다. 분봉 시각은 봉이 끝나는 시각이다. */
+const BASIS={KRX:'KRX 정규장',UNT:'KRX+NXT 통합 · 08:00~20:00'};
+async function periodBars(client,input,{day,pages=1}){
+ let cts=null,bars=[],o={};const seen=new Set();
+ for(let p=0;p<pages;p++){
+  const r=await client.call('/krstock/quote/v1/period',input,{cts});
+  if(r.json?.Output_0&&!Array.isArray(r.json.Output_0))o=r.json.Output_0;
+  const got=normalizeBars(r.json?.Output_1);bars=[...got,...bars];
+  if(!day||!got.length||got[0].d<day)break;/* 그날 첫 봉까지 받았으면 멈춘다 */
+  const more=r.cts&&String(r.ctsFlag||'Y').toUpperCase()!=='N';if(!more||seen.has(r.cts))break;seen.add(r.cts);cts=r.cts;
+ }
+ const m=new Map(bars.map(b=>[b.d+b.t,b]));return {o,bars:[...m.values()].sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t))};
+}
+export async function readChart(env,{code,tf='D',end,mkt='KRX'},{client=createClient(env),today=kstDate()}={}){
  if(!/^\d{6}$/.test(code||''))throw new NamuhError('CODE',400);
  if(end&&!/^\d{4}-\d{2}-\d{2}$/.test(end))throw new NamuhError('DATE',400);
+ if(!['KRX','UNT'].includes(mkt))throw new NamuhError('MARKET',400);
  const minute=/^(1|3|5|10|15|30|60)m$/.exec(tf);if(!minute&&!['D','W'].includes(tf))throw new NamuhError('TF',400);
- const input={market_cd:'KRX',iem_cd:code,view_main_yn:'Y',gubun:minute?'5':tf==='W'?'2':'1',edate:ymd(end&&end<today?end:today),array_cnt:minute?'400':'250'};
- if(minute){input.xtick=minute[1];input.today_cls_code='0';input.fake_tick='1';}
- const r=await client.call('/krstock/quote/v1/period',input);
- let bars=normalizeBars(r.json?.Output_1);
- if(minute&&end)bars=bars.filter(b=>b.d===ymd(end));
- const o=r.json?.Output_0&&!Array.isArray(r.json.Output_0)?r.json.Output_0:{};
- return {code,name:String(o.iem_nm||'').trim()||null,tf,end:end||today,bars,asOf:new Date().toISOString(),source:'NH투자증권 나무 PLUG · 국내주식기간별시세(KRX 정규장)'};
+ const day=minute&&end?ymd(end):null;
+ const ask=async m=>{const input={market_cd:m,iem_cd:code,view_main_yn:m==='UNT'?'N':'Y',gubun:minute?'5':tf==='W'?'2':'1',edate:ymd(end&&end<today?end:today),array_cnt:minute?'400':'250'};
+  if(minute){input.xtick=minute[1];input.today_cls_code='0';input.fake_tick='1';}
+  const r=await periodBars(client,input,{day,pages:minute?3:1});return {...r,bars:day?r.bars.filter(b=>b.d===day):r.bars};};
+ let basis=minute?mkt:'KRX',r;
+ if(basis==='UNT'){try{r=await ask('UNT');}catch(e){if(e instanceof NamuhError&&['NAMUH_RATE_LIMITED','NAMUH_TIMEOUT','NAMUH_TOKEN_FAILED'].includes(e.code))throw e;r=null;}if(!r||!r.bars.length){basis='KRX';r=null;}}
+ r??=await ask(basis);
+ return {code,name:String(r.o.iem_nm||'').trim()||null,tf,end:end||today,basis,bars:r.bars,asOf:new Date().toISOString(),source:`NH투자증권 나무 PLUG · 국내주식기간별시세(${BASIS[basis]})`};
 }
 
 /* ---------- 라우트 ---------- */
@@ -167,11 +199,11 @@ export async function handleNamuh(request,env,reply,deps={}){
  if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
  const auth=await ownerOk(request,env);if(auth!==true)return reply({error:auth},auth==='NOTE_KEY_REQUIRED'?401:403);
  const url=new URL(request.url),q=url.searchParams;
- if(url.pathname==='/api/namuh/status'){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:notice-status').first();return reply({configured:namuhConfigured(env),notice:r?JSON.parse(r.payload):null});}
+ if(url.pathname==='/api/namuh/status'){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:notice-status').first(),y=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:fills-sync').first();return reply({configured:namuhConfigured(env),notice:r?JSON.parse(r.payload):null,fillSync:y?JSON.parse(y.payload):null});}
  if(!namuhConfigured(env))return reply({error:'NAMUH_NOT_CONFIGURED'},503);
  try{
   if(url.pathname==='/api/namuh/fills')return reply(await readFills(env,q.get('from')||'',q.get('to')||'',deps));
-  if(url.pathname==='/api/namuh/chart')return reply(await readChart(env,{code:q.get('code'),tf:q.get('tf')||'D',end:q.get('end')||undefined},deps));
+  if(url.pathname==='/api/namuh/chart')return reply(await readChart(env,{code:q.get('code'),tf:q.get('tf')||'D',end:q.get('end')||undefined,mkt:q.get('mkt')||'KRX'},deps));
   return reply({error:'NOT_FOUND'},404);
  }catch(e){
   if(e instanceof NamuhError)return reply({error:e.code,...(e.detail?{detail:e.detail}:{})},e.status);
