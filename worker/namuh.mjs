@@ -58,13 +58,16 @@ const safeMsg=j=>j&&typeof j==='object'?String(j.rsp_msg||j.error_description||j
 /** 한 요청 안에서 쓰는 호출기: 토큰·401 재발급 1회·초당 4회 이하. */
 export function createClient(env,{io=nhRequest,now=()=>Date.now(),wait=sleep}={}){
  let last=0,tok=null;
+ /* 나무 호출 한도(실측 초당 5회 안팎, 429 IGW42902)는 계정 단위라 화면·차트·서버 저장이 함께 씁니다.
+    한도에 걸리면 조금씩 더 기다렸다가 세 번까지 다시 부릅니다(응답의 retry_after가 있으면 그만큼). */
  const call=async(path,input,{cts}={})=>{
+  let busy=0;
   for(let attempt=0;attempt<2;attempt++){
    tok=tok&&attempt===0?tok:await token(env,io,attempt>0);
    const gap=last+GAP_MS-now();if(gap>0)await wait(gap);last=now();
    const r=await io(path,{body:{Input_0:input||{}},headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json; charset=UTF-8',...(cts?{cts}:{})}});
    if(r.status===401||/IGW40043|유효하지\s*않은\s*token/i.test(r.text||'')){tok=null;if(attempt===0)continue;}
-   if(r.status===429)throw new NamuhError('NAMUH_RATE_LIMITED',429);
+   if(r.status===429){if(busy<3){const ra=Number(r.json?.retry_after_ms||r.json?.retryAfterMs)||0;await wait(Math.max(ra,[700,1500,2500][busy])+Math.floor(Math.random()*300));busy++;attempt--;continue;}throw new NamuhError('NAMUH_RATE_LIMITED',429);}
    if(r.status!==200)throw new NamuhError('NAMUH_HTTP_'+r.status,502,safeMsg(r.json));
    return r;
   }
