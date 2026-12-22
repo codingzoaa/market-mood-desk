@@ -138,9 +138,11 @@ export async function translateBatch(env,now=new Date()){
  if(!(await readJ(env,'us-live:migr:card'))){await env.DB.prepare("UPDATE us_live_news SET status='pending',tries=0 WHERE published>? AND (status='failed' OR (status='done' AND card IS NULL))").bind(new Date(+now-24*36e5).toISOString()).run();await writeJ(env,'us-live:migr:card',{at:now.toISOString()});}// 한 번만: 오전 장애로 실패한 기사와 카드 없는 기사를 다시 번역
  const bad=(await env.DB.prepare("SELECT id,content_hash,title_ko FROM us_live_news WHERE status='done' AND published>? LIMIT 200").bind(new Date(+now-24*36e5).toISOString()).all()).results||[];
  for(const b of bad.filter(b=>CJK.test(b.title_ko||''))){await env.DB.prepare("UPDATE us_live_news SET status='pending',tries=0,title_ko=NULL,summary_ko=NULL WHERE id=?").bind(b.id).run();await env.DB.prepare('DELETE FROM us_live_tcache WHERE content_hash=?').bind(b.content_hash).run();}
- const all=(await env.DB.prepare("SELECT id,title,excerpt,content_hash FROM us_live_news WHERE status='pending' AND tries<3 AND published>? ORDER BY published DESC LIMIT ?").bind(new Date(+now-24*36e5).toISOString(),BATCH*3).all()).results||[];
+ // 화면에는 사건(event_key)마다 번역된 기사 하나가 대표로 나옵니다. 이미 번역된 기사가 있는 사건과 같은 사건의 두 번째 기사는 건너뛰어 한도를 아낍니다.
+ const since=new Date(+now-24*36e5).toISOString(),doneKeys=new Set(((await env.DB.prepare("SELECT DISTINCT event_key FROM us_live_news WHERE status='done' AND published>?").bind(since).all()).results||[]).map(r=>r.event_key));
+ const all=(await env.DB.prepare("SELECT id,title,excerpt,content_hash,event_key FROM us_live_news WHERE status='pending' AND tries<3 AND published>? ORDER BY published DESC LIMIT ?").bind(since,BATCH*12).all()).results||[];
  for(const x of all.filter(x=>junk(x.title)))await env.DB.prepare("UPDATE us_live_news SET status='skipped' WHERE id=?").bind(x.id).run();
- const rows=all.filter(x=>!junk(x.title)).slice(0,BATCH);
+ const rows=all.filter(x=>{if(junk(x.title))return false;if(!x.event_key)return true;if(doneKeys.has(x.event_key))return false;doneKeys.add(x.event_key);return true;}).slice(0,BATCH).map(({event_key,...x})=>x);
  if(!rows.length)return {status:'idle'};
  const prompt=livePrompt(rows),inEst=Math.ceil((SYS.length+prompt.length)/2.5)+50,outMax=170*rows.length+60,max=Math.max(neurons(LIVE_MODEL,inEst,outMax),neurons(LIVE_FALLBACK,inEst,outMax));
  const res=await reserve(env,'us-live',max,rows.length,now,DAY_ITEMS).catch(()=>null);if(!res)return {status:'budget'};
@@ -178,7 +180,7 @@ export async function readUsLive(env,now=new Date()){await ensureLiveTables(env)
  const groups=[...g.entries()].map(([key,it])=>{const rep=it.find(x=>x.status==='done')||it[0];return {key,sector:rep.sector,count:it.length,
   items:[rep,...it.filter(x=>x!==rep)].slice(0,6).map(x=>({headline:x.title,source:x.source,link:x.link,published:x.published,headlineKo:x.title_ko&&!CJK.test(x.title_ko)?x.title_ko:null,summaryKo:x.summary_ko&&!CJK.test(x.summary_ko)?x.summary_ko:null,basis:x.basis||null,card:cardRead(x),status:x.status,lastTranslatedAt:x.translated_at||null}))}})
   .sort((a,b)=>Date.parse(b.items[0].published)-Date.parse(a.items[0].published));
- const lt=await readJ(env,'us-live:last-translate');const pend=rows.filter(r=>r.status==='pending'&&!junk(r.title)).length;
+ const lt=await readJ(env,'us-live:last-translate');const pend=groups.filter(x=>x.items[0].status==='pending').length;
  const revision=hash(JSON.stringify(groups.map(x=>[x.key,x.items.map(i=>i.headlineKo||i.status)]))+checkedAt);
  const budget=await budgetStatus(env,now).catch(()=>null);
  return {schemaVersion:1,budget,checkedAt,lastTranslatedAt:lt?.at||null,translate:lt?{ok:lt.ok??0,tried:lt.tried??0,neurons:lt.neurons??0,model:lt.model||null,errors:lt.errors||[],failedAt:lt.failedAt||null}:null,model:LIVE_MODEL,pending:pend,revision,sources,held:HELD_FEEDS.map(([n])=>n),groups};}
