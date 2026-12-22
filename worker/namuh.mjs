@@ -9,7 +9,7 @@ import {krxDayStatus} from '../shared/krx-calendar.mjs';
 // - 토큰 재발급은 계좌주에게 보안 알림이 가므로 24시간 토큰을 암호화해 D1에 보관하고, 만료·401일 때만 다시 받습니다.
 const HOST='api.nhplug.com',PORT=8443,ORIGIN=`https://${HOST}:${PORT}`;
 const PATHS=new Set(['/oauth2/token','/n2/acctinfo','/krstock/inquiry/v1/dailyOrderExecution','/krstock/quote/v1/period']);
-const TOKEN_ID='namuh:token',ACCT_ID='namuh:accounts',FILLS='namuh:fills2:',MAX_DAYS=31,GAP_MS=260;
+const TOKEN_ID='namuh:token',ACCT_ID='namuh:accounts',FILLS='namuh:fills3:',MAX_DAYS=31,GAP_MS=260;
 const enc=new TextEncoder(),dec=new TextDecoder();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ymd=d=>d.replace(/-/g,'');
@@ -96,16 +96,21 @@ export function normalizeFill(row,date,acct){
  return {date,no:String(row.itg_orr_no||'').trim(),org:String(row.org_itg_orr_no||'').trim()||null,code,name:String(row.iem_nm||'').trim()||code,side,kind:String(row.sby_dit_cd_nm||'').trim(),
   qty,price:num(row.cns_avg_uit_pr),amount:num(row.cns_amt)||Math.round(num(row.cns_avg_uit_pr)*qty),count:num(row.cns_cnt)||null,credit:String(row.cfd_lon_cd||'00')!=='00',market:String(row.rmt_mkt_cd||row.orr_mkt_cd_nm||'').trim()||null,acct:mask(acct)};
 }
+/* 진단: 종목명·수량·가격 없이 응답 코드·쪽수·행 수·버린 이유만 남깁니다(소유 키로만 조회). */
+export let lastFillsDiag=null;
 async function fillsOfDay(env,client,accts,date){
- const out=[];
- for(const acct of accts){
+ const out=[],diag={date,at:new Date().toISOString(),accts:accts.length,pages:[],dropped:{}};lastFillsDiag=diag;
+ /* 시장 '전체(00)'만 물으면 일부 시장 주문이 빠지는 것으로 보여(코스닥만 온 사례), 전체·거래소(01)·코스닥(02)을 각각 묻고 합칩니다.
+    체결 구분은 '체결(1)'. 다음 쪽은 cts가 오고 행이 있으면 flag가 N이 아닌 한 계속 묻습니다(같은 cts면 멈춤, 최대 20쪽). */
+ for(const acct of accts)for(const mkt of ['00','01','02']){
   let cts=null;const seen=new Set();
   for(let page=0;page<20;page++){
-   /* '1'(체결)만 고르면 일부만 체결되고 남은 주문이 빠질 수 있어 전체(0)를 받고 체결 수량이 있는 행만 씁니다. */
-   const r=await client.call('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,orr_mkt_cd:'00',ost_cns_dit:'0'},{cts});
-   const rows=Array.isArray(r.json?.Output_0)?r.json.Output_0:[];
-   rows.forEach(x=>{const f=normalizeFill(x,date,acct);if(f)out.push(f);});
-   const more=r.cts&&(String(r.ctsFlag||'').toUpperCase()==='Y'||(!r.ctsFlag&&['00165','00218'].includes(String(r.json?.rsp_cd))));
+   const r=await client.call('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,orr_mkt_cd:mkt,ost_cns_dit:'1'},{cts});
+   const rows=Array.isArray(r.json?.Output_0)?r.json.Output_0:[];let kept=0;
+   rows.forEach(x=>{const f=normalizeFill(x,date,acct);if(f){out.push(f);kept++;}else{const why=!num(x.tot_cns_qty)?'미체결':'구분:'+String(x.sby_dit_cd_nm||'없음').trim().slice(0,12);diag.dropped[why]=(diag.dropped[why]||0)+1;}});
+   const sides={};rows.forEach(x=>{const k=String(x.sby_dit_cd_nm||'?').trim().slice(0,12);sides[k]=(sides[k]||0)+1;});
+   diag.pages.push({mkt,rsp:String(r.json?.rsp_cd||''),msg:safeMsg(r.json)||null,rows:rows.length,kept,sides,cts:!!r.cts,flag:r.ctsFlag||null});
+   const more=r.cts&&rows.length&&String(r.ctsFlag||'').toUpperCase()!=='N';
    if(!more||seen.has(r.cts))break;seen.add(r.cts);cts=r.cts;
   }
  }
@@ -117,6 +122,7 @@ async function fillsOfDay(env,client,accts,date){
   if(!x){byNo.set(k,{...f});continue;}
   const qty=x.qty+f.qty,amount=(x.amount||x.price*x.qty)+(f.amount||f.price*f.qty);
   Object.assign(x,{qty,amount,price:Math.round(amount/qty*100)/100,count:(x.count||1)+(f.count||1),market:[...new Set([x.market,f.market].filter(Boolean))].join('+')||null,parts:(x.parts||1)+1});}
+ diag.orders=byNo.size;diag.markets=[...new Set([...byNo.values()].map(f=>f.market||'?'))];
  return [...byNo.values()].sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
 }
 export async function readFills(env,from,to,{client=createClient(env),today=kstDate()}={}){
@@ -130,14 +136,15 @@ export async function readFills(env,from,to,{client=createClient(env),today=kstD
   const cached=d<today?await getSecret(env,FILLS+d):null;
   if(cached?.fills){fills.push(...attachTimes(cached.fills,notes));continue;}
   accts??=await accounts(env,client);
-  const f=await fillsOfDay(env,client,accts,d);fetched++;fills.push(...attachTimes(f,notes));
+  const f=await fillsOfDay(env,client,accts,d);fetched++;const sup=fromNotices(f,notes,d);fills.push(...attachTimes(f,notes),...sup);
+  if(d===today&&lastFillsDiag){lastFillsDiag.notices=(notes||[]).length;lastFillsDiag.supplemented=sup.length;await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('namuh:fills-diag',JSON.stringify(lastFillsDiag)).run().catch(()=>{});}
   if(d<today)await putSecret(env,FILLS+d,{fills:f,at:new Date().toISOString()});
  }
  return {from,to,days:days.length,fetched,fills,asOf:new Date().toISOString(),source:'NH투자증권 나무 PLUG · 주식일별주문체결조회'};
 }
 
 /* 체결 자동 저장: 거래일 08:00~20:00(KST) 30분마다 그날 체결을 받아 암호화해 둡니다(5분 크론 중 :00·:30 칸에서만).
-   장중 저장본은 하루가 끝나기 전 값이라 지난날 캐시(namuh:fills2:)로 쓰지 않고 따로(namuh:fills-live:) 둡니다. */
+   장중 저장본은 하루가 끝나기 전 값이라 지난날 캐시(namuh:fills3:)로 쓰지 않고 따로(namuh:fills-live:) 둡니다. */
 export function fillSyncSlot(now=new Date()){
  const k=new Date(now.getTime()+9*3600e3),date=k.toISOString().slice(0,10),hm=k.getUTCHours()*60+k.getUTCMinutes();
  if(krxDayStatus(date)!=='trading'||hm<8*60||hm>20*60+4||hm%30>4)return null;
@@ -148,8 +155,27 @@ export async function syncFills(env,{now=new Date(),client=createClient(env)}={}
  const key='namuh:fills-live:'+s.date,prev=await getSecret(env,key);if(prev?.slot===s.slot)return prev;
  const accts=await accounts(env,client),fills=await fillsOfDay(env,client,accts,s.date);
  const v={fills,slot:s.slot,at:new Date().toISOString()};await putSecret(env,key,v);
+ if(lastFillsDiag)await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('namuh:fills-diag',JSON.stringify({...lastFillsDiag,via:'sync'})).run().catch(()=>{});
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('namuh:fills-sync',JSON.stringify({date:s.date,slot:s.slot,count:fills.length,at:v.at})).run();
  return v;
+}
+
+/* 체결내역 조회에 없는 체결을 실시간 체결통보로 채웁니다. 주문번호 체계가 달라 겹칠 수 있으므로,
+   같은 종목·같은 방향의 통보 수량이 조회 수량보다 많을 때 그 모자란 만큼만 최근 통보부터 주문 단위로 더합니다. */
+export function fromNotices(fills,notices,date){
+ if(!notices?.length)return [];
+ const nos=new Set(fills.map(f=>String(f.no).replace(/^0+/,''))),acct=[...new Set(fills.map(f=>f.acct))].length===1?fills[0].acct:null,out=[];
+ const keyOf=(c,s)=>c+'|'+s,fq={},nq={};
+ fills.forEach(f=>{const k=keyOf(f.code,f.side);fq[k]=(fq[k]||0)+f.qty;});
+ notices.forEach(n=>{const s=sideOf(n.side);if(s){const k=keyOf(n.code,s);nq[k]=(nq[k]||0)+n.qty;}});
+ for(const k of Object.keys(nq)){let short=nq[k]-(fq[k]||0);if(short<=0)continue;const [code,side]=k.split('|');
+  const groups=new Map();notices.filter(n=>n.code===code&&sideOf(n.side)===side&&!nos.has(n.no)).forEach(n=>{const g=groups.get(n.no)||[];g.push(n);groups.set(n.no,g);});
+  const order=[...groups.entries()].sort((a,b)=>b[1].at(-1).time.localeCompare(a[1].at(-1).time));
+  for(const [no,ns] of order){if(short<=0)break;const qty=ns.reduce((a,n)=>a+n.qty,0),amount=ns.reduce((a,n)=>a+n.qty*n.price,0);
+   out.push({date,no:no||('n'+ns[0].time.replace(/:/g,'')),org:null,code,name:ns[0].name||code,side,kind:side==='buy'?'매수(체결통보)':'매도(체결통보)',qty,price:Math.round(amount/qty*100)/100,amount,count:ns.length,credit:false,market:ns[0].market||null,acct:acct||ns[0].acct,src:'notice',
+    times:ns.map(n=>({t:n.time,q:n.qty,p:n.price,src:n.timeSource})).sort((a,b)=>a.t.localeCompare(b.t))});short-=qty;}
+ }
+ return out;
 }
 
 /* 실시간 체결통보(namuh-notice.mjs)로 남긴 시각을 붙입니다. 주문번호가 같으면 그 주문, 아니면 그날 같은 종목·같은 방향 체결 하나뿐일 때만 붙입니다. */
@@ -210,7 +236,7 @@ export async function handleNamuh(request,env,reply,deps={}){
  if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
  const auth=await ownerOk(request,env);if(auth!==true)return reply({error:auth},auth==='NOTE_KEY_REQUIRED'?401:403);
  const url=new URL(request.url),q=url.searchParams;
- if(url.pathname==='/api/namuh/status'){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:notice-status').first(),y=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:fills-sync').first();return reply({configured:namuhConfigured(env),notice:r?JSON.parse(r.payload):null,fillSync:y?JSON.parse(y.payload):null});}
+ if(url.pathname==='/api/namuh/status'){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:notice-status').first(),y=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:fills-sync').first(),g=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:fills-diag').first();return reply({configured:namuhConfigured(env),notice:r?JSON.parse(r.payload):null,fillSync:y?JSON.parse(y.payload):null,fillsDiag:g?JSON.parse(g.payload):null});}
  if(!namuhConfigured(env))return reply({error:'NAMUH_NOT_CONFIGURED'},503);
  try{
   if(url.pathname==='/api/namuh/fills')return reply(await readFills(env,q.get('from')||'',q.get('to')||'',deps));
