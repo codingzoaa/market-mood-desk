@@ -209,7 +209,7 @@ async function periodBars(client,input,{day,pages=1}){
  const m=new Map(bars.map(b=>[b.d+b.t,b]));return {o,bars:[...m.values()].sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t))};
 }
 export async function readChart(env,{code,tf='D',end,mkt='KRX'},{client=createClient(env),today=kstDate()}={}){
- if(!/^\d{6}$/.test(code||''))throw new NamuhError('CODE',400);
+ if(!/^[0-9A-Z]{6}$/.test(code=String(code||'').trim().toUpperCase()))throw new NamuhError('CODE',400);
  if(end&&!/^\d{4}-\d{2}-\d{2}$/.test(end))throw new NamuhError('DATE',400);
  if(!['KRX','UNT'].includes(mkt))throw new NamuhError('MARKET',400);
  const minute=/^(1|3|5|10|15|30|60)m$/.exec(tf);if(!minute&&!['D','W'].includes(tf))throw new NamuhError('TF',400);
