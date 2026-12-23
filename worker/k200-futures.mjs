@@ -67,12 +67,14 @@ export async function collectK200Futures(env,{now=new Date()}={}){
  const day=kst(now),bucket=day.time.slice(0,2)+String(Math.floor(Number(day.time.slice(2))/5)*5).padStart(2,'0'),id='k200f:'+day.date;
  const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();let meta;try{meta=JSON.parse(row?.payload||'null');}catch{}
  if(meta?.bucket===bucket&&!meta?.errors?.chart)return {status:'fresh'};
- await env.DB.prepare("INSERT OR IGNORE INTO state(id,payload) VALUES('k200f-lease','0')").run();const t0=Date.now(),lease=String(t0+90000);
+ await env.DB.prepare("INSERT OR IGNORE INTO state(id,payload) VALUES('k200f-lease','0')").run();const t0=Date.now(),lease=String(t0+180000);
  if(!await env.DB.prepare("UPDATE state SET payload=? WHERE id='k200f-lease' AND CAST(payload AS INTEGER) < ? RETURNING id").bind(lease,t0).first())return {status:'locked'};
  const next={date:day.date,session:'day',source:'LS증권 t8432 / t8415 (5분)',...(meta||{}),bucket,checkedAt:new Date().toISOString(),errors:{}};
  let session,bars=null;
  try{
-  session=await createSession(env);const fetcher=collectionFetch(session.fetch,()=>new Date(),'1615'),token=await accessToken(env,fetcher,Date.now(),false),request=(c,b,cont)=>tr(token,c,b,cont,fetcher);
+  // 다른 LS 수집이 세션을 쓰는 중이면 잠시 기다렸다 다시 시도한다(최대 약 70초).
+  for(let i=0;;i++){try{session=await createSession(env);break;}catch(e){if(e?.code!=='LS_SESSION_BUSY'||i>=6)throw e;await new Promise(r=>setTimeout(r,10000));}}
+  const fetcher=collectionFetch(session.fetch,()=>new Date(),'1615'),token=await accessToken(env,fetcher,Date.now(),false),request=(c,b,cont)=>tr(token,c,b,cont,fetcher);
   // 월물은 하루 동안 고정한다(장중 접합 금지).
   if(!next.code){
    const m=(await request('t8432',{gubun:''})).data,rows=m.t8432OutBlock;
