@@ -90,14 +90,23 @@ export async function collectK200Futures(env,{now=new Date()}={}){
    Object.assign(next,pickNearMonth(rows),{expiry:null,pickedAt:new Date().toISOString()});
    await pause();
   }
-  const receivedAt=new Date().toISOString(),ymd=day.date.replaceAll('-','');
-  const c=(await request('t8415',{shcode:next.code,ncnt:5,qrycnt:100,nday:'0',sdate:ymd,stime:'',edate:ymd,etime:'',cts_date:'',cts_time:'',comp_yn:'N'})).data;
-  const rows=c.t8415OutBlock1||[];
-  next.chartFields=rows[0]?Object.keys(rows[0]).slice(0,30):[];next.chartHeadFields=c.t8415OutBlock?Object.keys(c.t8415OutBlock).slice(0,40):[];
-  next.lastRaw=rows.slice(-2).map(r=>({date:r.date,time:r.time,close:r.close}));
+  // 같은 월물의 전일 종가·최종거래일: t2101(하루 1회).
+  if(next.previous==null&&!next.quoteTried){next.quoteTried=true;try{await pause();const q=(await request('t2101',{focode:next.code})).data.t2101OutBlock||{};const pc=num(q.jnilclose);
+   if(String(q.focode||next.code)===next.code&&pc>0){next.previous=pc;next.previousType='close';}const lm=String(q.lastmonth||'');if(/^\d{8}$/.test(lm))next.expiry=lm.slice(0,4)+'-'+lm.slice(4,6)+'-'+lm.slice(6);next.quoteFields={jnilclose:q.jnilclose,recprice:q.recprice,lastmonth:q.lastmonth,jandatecnt:q.jandatecnt};}
+   catch(e){next.quoteError=e instanceof LSFailure?e.code+(e.safeDetail?' '+String(e.safeDetail).slice(0,80):''):String(e.message).slice(0,60);}}
+  const ymd=day.date.replaceAll('-','');let rows=null,receivedAt;next.chartTried=[];
+  // 분봉: t8415(N분) 우선, 이 앱키에서 쓸 수 없으면 t2209(틱분별 체결, 당일분) 5분.
+  for(const [code,body] of [['t8415',{shcode:next.code,ncnt:5,qrycnt:100,nday:'0',sdate:ymd,stime:'',edate:ymd,etime:'',cts_date:'',cts_time:'',comp_yn:'N'}],['t2209',{focode:next.code,cgubun:'B',bgubun:'5',cnt:'100'}]]){
+   if(next.chartTr&&next.chartTr!==code)continue;
+   try{await pause();receivedAt=new Date().toISOString();const d=(await request(code,body)).data,r=d[code+'OutBlock1'];next.chartTried.push(code+':'+(Array.isArray(r)?r.length:'none'));
+    if(Array.isArray(r)){rows=code==='t2209'?r.map(x=>({date:ymd,time:String(x.chetime||''),open:x.open,high:x.high,low:x.low,close:x.price,jdiff_vol:x.cvolume})):r;next.chartTr=code;next.chartFields=r[0]?Object.keys(r[0]).slice(0,30):[];next.lastRaw=r.slice(0,2).concat(r.slice(-2)).map(x=>({date:x.date,time:x.time||x.chetime,close:x.close||x.price}));break;}}
+   catch(e){next.chartTried.push(code+':'+(e instanceof LSFailure?e.code+(e.safeDetail?' '+String(e.safeDetail).slice(0,80):''):String(e.message).slice(0,40)));}
+  }
+  if(!rows)throw Error('K200F_CHART_UNAVAILABLE');
   const k=new Date(Date.parse(receivedAt)+9*3600000),recvSec=k.getUTCHours()*3600+k.getUTCMinutes()*60+k.getUTCSeconds();
-  const label=env.K200F_BAR_LABEL==='start'||env.K200F_BAR_LABEL==='end'?env.K200F_BAR_LABEL:detectLabel(rows.filter(r=>String(r.date)===ymd),recvSec);
-  next.labelObserved=detectLabel(rows.filter(r=>String(r.date)===ymd),recvSec);
+  const today=rows.filter(r=>String(r.date)===ymd);
+  const label=env.K200F_BAR_LABEL==='start'||env.K200F_BAR_LABEL==='end'?env.K200F_BAR_LABEL:detectLabel(today,recvSec);
+  next.labelObserved=detectLabel(today,recvSec);
   if(!label)throw Error('K200F_LABEL_UNKNOWN');next.barLabel=label;
   bars=normalizeBars(rows,{date:day.date,receivedAt,label});next.receivedAt=receivedAt;next.barCount=bars.length;
  }catch(e){if(e?.code==='LS_SESSION_BUSY'){await env.DB.prepare("UPDATE state SET payload='0' WHERE id='k200f-lease' AND payload=?").bind(lease).run();await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('k200f-status',JSON.stringify({at:new Date().toISOString(),status:'busy'})).run();return {status:'busy'};}next.errors.chart=e instanceof LSFailure?e.code+(e.safeDetail?' '+String(e.safeDetail).slice(0,80):''):String(e.message).slice(0,80);}
