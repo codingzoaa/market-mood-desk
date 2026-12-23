@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": "2026-12-23T03:20:54.566Z",
+  "observedAt": "2026-12-23T03:22:04.006Z",
   "repository": "codingzoaa/market-mood-desk",
   "runs": [
     {
@@ -413,6 +413,67 @@
     },
     {
       "publicationStatus": null,
+      "id": 51236766264,
+      "name": "Update KOSPI pension signal data",
+      "event": "schedule",
+      "branch": "main",
+      "sha": "36667ea08cfde6e764162b916d81847ffef16c9a",
+      "status": "in_progress",
+      "conclusion": null,
+      "createdAt": "2026-12-23T03:21:06Z",
+      "startedAt": "2026-12-23T03:21:06Z",
+      "completedAt": null,
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51236766264",
+      "jobs": [
+        {
+          "name": "update",
+          "status": "in_progress",
+          "conclusion": null,
+          "startedAt": "2026-12-23T03:21:14Z",
+          "completedAt": null,
+          "stages": [],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
+      "id": 51236760605,
+      "name": "Refresh verified KOSPI breadth",
+      "event": "schedule",
+      "branch": "main",
+      "sha": "36667ea08cfde6e764162b916d81847ffef16c9a",
+      "status": "completed",
+      "conclusion": "failure",
+      "createdAt": "2026-12-23T03:21:04Z",
+      "startedAt": "2026-12-23T03:21:04Z",
+      "completedAt": "2026-12-23T03:21:47Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51236760605",
+      "jobs": [
+        {
+          "name": "refresh",
+          "status": "completed",
+          "conclusion": "failure",
+          "startedAt": "2026-12-23T03:21:23Z",
+          "completedAt": "2026-12-23T03:21:46Z",
+          "stages": [],
+          "steps": [
+            "Wait for complete post-close source and validate the original calculation"
+          ]
+        },
+        {
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "skipped",
+          "startedAt": "2026-12-23T03:21:46Z",
+          "completedAt": "2026-12-23T03:21:46Z",
+          "stages": [],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 51235453037,
       "name": "Relay Naver sector news to Cloudflare",
       "event": "workflow_run",
@@ -513,6 +574,39 @@
     },
     {
       "publicationStatus": null,
+      "id": 51236741544,
+      "name": "Build and deploy dashboard",
+      "event": "workflow_dispatch",
+      "branch": "main",
+      "sha": "36667ea08cfde6e764162b916d81847ffef16c9a",
+      "status": "in_progress",
+      "conclusion": null,
+      "createdAt": "2026-12-23T03:20:57Z",
+      "startedAt": "2026-12-23T03:20:57Z",
+      "completedAt": null,
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51236741544",
+      "jobs": [
+        {
+          "name": "build",
+          "status": "in_progress",
+          "conclusion": null,
+          "startedAt": "2026-12-23T03:21:21Z",
+          "completedAt": null,
+          "stages": [
+            {
+              "name": "Check TypeScript",
+              "status": "completed",
+              "conclusion": "success",
+              "startedAt": "2026-12-23T03:21:52Z",
+              "completedAt": "2026-12-23T03:21:56Z"
+            }
+          ],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 51235686935,
       "name": "Build and deploy dashboard",
       "event": "workflow_dispatch",
@@ -560,21 +654,6 @@
           "steps": []
         }
       ]
-    },
-    {
-      "publicationStatus": null,
-      "id": 51235578055,
-      "name": "Build and deploy dashboard",
-      "event": "workflow_dispatch",
-      "branch": "main",
-      "sha": "5a492138597a8c7ea9311d380d542a29857909ee",
-      "status": "completed",
-      "conclusion": "cancelled",
-      "createdAt": "2026-12-23T03:13:39Z",
-      "startedAt": "2026-12-23T03:13:39Z",
-      "completedAt": "2026-12-23T03:14:24Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51235578055",
-      "jobs": []
     }
   ]
 }
