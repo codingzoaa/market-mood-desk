@@ -125,6 +125,8 @@ async function fillsOfDay(env,client,accts,date){
  diag.orders=byNo.size;diag.markets=[...new Set([...byNo.values()].map(f=>f.market||'?'))];
  return [...byNo.values()].sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
 }
+/** 지난날 조회 결과에 장중 저장본에만 있는 주문(같은 계좌·주문번호가 없는 것)을 더합니다. */
+export function withLive(f,live){if(!Array.isArray(live)||!live.length)return f||[];const have=new Set((f||[]).map(x=>x.acct+'|'+x.no));return [...(f||[]),...live.filter(x=>!have.has(x.acct+'|'+x.no))];}
 export async function readFills(env,from,to,{client=createClient(env),today=kstDate()}={}){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)throw new NamuhError('DATE',400);
  if(to>today)to=today;if(from<addDays(today,-365))throw new NamuhError('DATE_TOO_OLD',400);
@@ -133,10 +135,13 @@ export async function readFills(env,from,to,{client=createClient(env),today=kstD
  let accts=null;const fills=[];let fetched=0;
  for(const d of days){
   const notes=(await getSecret(env,'namuh:notice:'+d))?.list;
-  const cached=d<today?await getSecret(env,FILLS+d):null;
-  if(cached?.fills){fills.push(...attachTimes(cached.fills,notes));continue;}
+  const cached=d<today?await getSecret(env,FILLS+d):null,live=d<today?(await getSecret(env,'namuh:fills-live:'+d))?.fills:null;
+  /* 지난날: 나무가 지난날을 비우거나 일부만 주면 장중 저장본(fills-live)에만 있는 주문을 더하고, 체결통보로도 채웁니다.
+     빈 캐시는 장중 저장본이 있으면 믿지 않습니다. */
+  if(cached?.fills&&(cached.fills.length||!live?.length)){const f=withLive(cached.fills,live);fills.push(...attachTimes(f,notes),...fromNotices(f,notes,d));continue;}
   accts??=await accounts(env,client);
-  const f=await fillsOfDay(env,client,accts,d);fetched++;const sup=fromNotices(f,notes,d);fills.push(...attachTimes(f,notes),...sup);
+  let f;try{f=await fillsOfDay(env,client,accts,d);}catch(e){if(!live?.length)throw e;fills.push(...attachTimes(live,notes),...fromNotices(live,notes,d));continue;}
+  fetched++;f=withLive(f,live);const sup=fromNotices(f,notes,d);fills.push(...attachTimes(f,notes),...sup);
   if(d===today&&lastFillsDiag){lastFillsDiag.notices=(notes||[]).length;lastFillsDiag.supplemented=sup.length;await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('namuh:fills-diag',JSON.stringify(lastFillsDiag)).run().catch(()=>{});}
   if(d<today)await putSecret(env,FILLS+d,{fills:f,at:new Date().toISOString()});
  }
