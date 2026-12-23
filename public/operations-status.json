@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": "2026-12-23T19:18:46.020Z",
+  "observedAt": "2026-12-23T19:40:09.480Z",
   "repository": "codingzoaa/market-mood-desk",
   "runs": [
     {
@@ -463,6 +463,42 @@
     },
     {
       "publicationStatus": null,
+      "id": 51421242258,
+      "name": "Refresh verified KOSPI breadth",
+      "event": "schedule",
+      "branch": "main",
+      "sha": "80252910dc11c90eb134312cf6d5dda787e88172",
+      "status": "completed",
+      "conclusion": "failure",
+      "createdAt": "2026-12-23T19:39:25Z",
+      "startedAt": "2026-12-23T19:39:25Z",
+      "completedAt": "2026-12-23T19:39:50Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51421242258",
+      "jobs": [
+        {
+          "name": "refresh",
+          "status": "completed",
+          "conclusion": "failure",
+          "startedAt": "2026-12-23T19:39:32Z",
+          "completedAt": "2026-12-23T19:39:49Z",
+          "stages": [],
+          "steps": [
+            "Wait for complete post-close source and validate the original calculation"
+          ]
+        },
+        {
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "skipped",
+          "startedAt": "2026-12-23T19:39:50Z",
+          "completedAt": "2026-12-23T19:39:50Z",
+          "stages": [],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 51375324090,
       "name": "Refresh verified KOSPI breadth",
       "event": "schedule",
@@ -583,32 +619,67 @@
     },
     {
       "publicationStatus": null,
+      "id": 51417121452,
+      "name": "Build and deploy dashboard",
+      "event": "workflow_dispatch",
+      "branch": "main",
+      "sha": "80252910dc11c90eb134312cf6d5dda787e88172",
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-12-23T19:18:49Z",
+      "startedAt": "2026-12-23T19:18:49Z",
+      "completedAt": "2026-12-23T19:21:34Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51417121452",
+      "jobs": [
+        {
+          "name": "build",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-12-23T19:19:48Z",
+          "completedAt": "2026-12-23T19:21:15Z",
+          "stages": [
+            {
+              "name": "Check TypeScript",
+              "status": "completed",
+              "conclusion": "success",
+              "startedAt": "2026-12-23T19:20:11Z",
+              "completedAt": "2026-12-23T19:20:15Z"
+            }
+          ],
+          "steps": []
+        },
+        {
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-12-23T19:21:24Z",
+          "completedAt": "2026-12-23T19:21:33Z",
+          "stages": [
+            {
+              "name": "Deploy dashboard",
+              "status": "completed",
+              "conclusion": "success",
+              "startedAt": "2026-12-23T19:21:26Z",
+              "completedAt": "2026-12-23T19:21:32Z"
+            }
+          ],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 51416991021,
       "name": "Build and deploy dashboard",
       "event": "workflow_dispatch",
       "branch": "main",
       "sha": "366fc63061bde9b0fb151733f0f686db8739645f",
-      "status": "pending",
-      "conclusion": null,
-      "createdAt": "2026-12-23T19:18:10Z",
-      "startedAt": "2026-12-23T19:18:10Z",
-      "completedAt": null,
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51416991021",
-      "jobs": []
-    },
-    {
-      "publicationStatus": null,
-      "id": 51416914878,
-      "name": "Build and deploy dashboard",
-      "event": "workflow_dispatch",
-      "branch": "main",
-      "sha": "8589cb26724edaf33a43b9140bb4fa1ba8acb133",
       "status": "completed",
       "conclusion": "cancelled",
-      "createdAt": "2026-12-23T19:17:47Z",
-      "startedAt": "2026-12-23T19:17:47Z",
-      "completedAt": "2026-12-23T19:18:14Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51416914878",
+      "createdAt": "2026-12-23T19:18:10Z",
+      "startedAt": "2026-12-23T19:18:10Z",
+      "completedAt": "2026-12-23T19:18:51Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/51416991021",
       "jobs": []
     }
   ]
