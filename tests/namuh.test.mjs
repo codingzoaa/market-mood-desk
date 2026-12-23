@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fromNotices,createClient,readFills,readChart,handleNamuh,normalizeFill,nhRequest,fillSyncSlot,syncFills,getSecret} from '../worker/namuh.mjs';
+import {fromNotices,createClient,readFills,readChart,handleNamuh,normalizeFill,nhRequest,fillSyncSlot,syncFills,getSecret,putSecret} from '../worker/namuh.mjs';
 import {keyHash} from '../worker/personal-notes.mjs';
 
 function fakeDB(){const m=new Map();return {m,prepare(sql){return {bind(...a){return {
@@ -160,4 +160,24 @@ test('체결통보가 조회보다 많으면 모자란 만큼만 통보로 채�
  const b=add.find(x=>x.side==='buy');assert.equal(b.no,'9');assert.equal(b.qty,7);assert.equal(b.count,2);assert.equal(b.src,'notice');
  assert.equal(add.find(x=>x.side==='sell').qty,2);
  assert.equal(fromNotices(fills,[n('77',10,'09:01:00')],'2026-12-22').length,0,'수량이 같으면 번호가 달라도 더하지 않습니다');
+});
+
+test('지난날 조회가 비거나 일부만 오면 장중 저장본에만 있는 주문을 더하고, 빈 캐시는 저장본이 있으면 다시 묻는다',async()=>{
+ const env=ENV();let exec=0,give=false;
+ const io=async(path,o)=>{
+  if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});
+  if(path==='/n2/acctinfo')return ok({Output_0:[{acct_no:'12345678901',acct_type:'01'}]});
+  exec++;const inp=o.body.Input_0;
+  if(give&&inp.orr_mkt_cd==='02')return ok({Output_0:[{itg_orr_no:'7',iem_cd:'005930',iem_nm:'삼성전자',sby_dit_cd_nm:'현금매도',tot_cns_qty:'5',cns_avg_uit_pr:'1000',cns_amt:'5000',cfd_lon_cd:'00'}]});
+  return ok({Output_0:[],rsp_cd:'00001',rsp_msg:'조회할 내역이 없습니다'});
+ };
+ const client=createClient(env,{io,...noWait});
+ await putSecret(env,'namuh:fills3:2026-12-22',{fills:[],at:'x'});/* 예전에 비어서 저장된 캐시 */
+ await putSecret(env,'namuh:fills-live:2026-12-22',{fills:[{date:'2026-12-22',no:'5',acct:'*******8901',code:'005930',name:'삼성전자',side:'buy',kind:'매수',qty:5,price:900,amount:4500}],slot:'2000'});
+ let r=await readFills(env,'2026-12-22','2026-12-22',{client,today:'2026-12-23'});
+ assert.equal(r.fetched,1);assert.deepEqual(r.fills.map(f=>[f.no,f.side]),[['5','buy']]);
+ give=true;await putSecret(env,'namuh:fills3:2026-12-22',{fills:[],at:'x'});
+ r=await readFills(env,'2026-12-22','2026-12-22',{client,today:'2026-12-23'});
+ assert.deepEqual(r.fills.map(f=>[f.no,f.side]).sort(),[['5','buy'],['7','sell']]);
+ const n=exec;r=await readFills(env,'2026-12-22','2026-12-22',{client,today:'2026-12-23'});assert.equal(exec,n,'채워진 캐시는 다시 묻지 않습니다');assert.equal(r.fills.length,2);
 });
