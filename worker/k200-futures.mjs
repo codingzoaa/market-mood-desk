@@ -67,6 +67,8 @@ export async function collectK200Futures(env,{now=new Date()}={}){
  const day=kst(now),bucket=day.time.slice(0,2)+String(Math.floor(Number(day.time.slice(2))/5)*5).padStart(2,'0'),id='k200f:'+day.date;
  const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();let meta;try{meta=JSON.parse(row?.payload||'null');}catch{}
  if(meta?.bucket===bucket&&!meta?.errors?.chart)return {status:'fresh'};
+ // 이 앱키에 선물·옵션 시세 TR 권한이 없으면(IGW00215) 그날은 더 호출하지 않는다(불필요한 요청 방지).
+ if(meta?.unavailable&&env.K200F_RETRY!=='1')return {status:'unavailable'};
  await env.DB.prepare("INSERT OR IGNORE INTO state(id,payload) VALUES('k200f-lease','0')").run();const t0=Date.now(),lease=String(t0+180000);
  if(!await env.DB.prepare("UPDATE state SET payload=? WHERE id='k200f-lease' AND CAST(payload AS INTEGER) < ? RETURNING id").bind(lease,t0).first())return {status:'locked'};
  const next={date:day.date,session:'day',source:'LS증권 t8432 / t8415 (5분)',...(meta||{}),bucket,checkedAt:new Date().toISOString(),errors:{}};
@@ -102,7 +104,7 @@ export async function collectK200Futures(env,{now=new Date()}={}){
     if(Array.isArray(r)){rows=code==='t2209'?r.map(x=>({date:ymd,time:String(x.chetime||''),open:x.open,high:x.high,low:x.low,close:x.price,jdiff_vol:x.cvolume})):r;next.chartTr=code;next.chartFields=r[0]?Object.keys(r[0]).slice(0,30):[];next.lastRaw=r.slice(0,2).concat(r.slice(-2)).map(x=>({date:x.date,time:x.time||x.chetime,close:x.close||x.price}));break;}}
    catch(e){next.chartTried.push(code+':'+(e instanceof LSFailure?e.code+(e.safeDetail?' '+String(e.safeDetail).slice(0,80):''):String(e.message).slice(0,40)));}
   }
-  if(!rows)throw Error('K200F_CHART_UNAVAILABLE');
+  if(!rows){if(next.chartTried.length&&next.chartTried.every(x=>x.includes('IGW00215')))next.unavailable='IGW00215';throw Error('K200F_CHART_UNAVAILABLE');}
   const k=new Date(Date.parse(receivedAt)+9*3600000),recvSec=k.getUTCHours()*3600+k.getUTCMinutes()*60+k.getUTCSeconds();
   const today=rows.filter(r=>String(r.date)===ymd);
   const label=env.K200F_BAR_LABEL==='start'||env.K200F_BAR_LABEL==='end'?env.K200F_BAR_LABEL:detectLabel(today,recvSec);
@@ -123,6 +125,6 @@ export async function readK200Futures(env,date){
  try{
   const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('k200f:'+date).first();if(!row)return null;const m=JSON.parse(row.payload);
   let bars=[];if(m.code){await ensureK200Table(env);const r=await env.DB.prepare('SELECT payload FROM k200f_bar WHERE date=? AND code=? ORDER BY time').bind(date,m.code).all();bars=(r.results||[]).map(x=>JSON.parse(x.payload));}
-  return {code:m.code||null,name:m.name||null,expiry:m.expiry??null,previous:m.previous??null,previousType:m.previousType??null,session:'day',barLabel:m.barLabel||null,checkedAt:m.checkedAt||null,source:m.source,errors:m.errors||{},bars};
+  return {code:m.code||null,name:m.name||null,unavailable:m.unavailable||null,expiry:m.expiry??null,previous:m.previous??null,previousType:m.previousType??null,session:'day',barLabel:m.barLabel||null,checkedAt:m.checkedAt||null,source:m.source,errors:m.errors||{},bars};
  }catch(e){return {error:String(e?.message||e).slice(0,120)};}
 }
