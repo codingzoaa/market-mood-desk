@@ -275,7 +275,7 @@ export default {
      const status=heatStatus?JSON.parse(heatStatus.payload):null;
      if(status?.date===to&&['github-verified-v1','naver-live-v1'].includes(status.pipeline)&&status.error&&(!naver||Date.parse(status.asOf)>Date.parse(naver.asOf)+600000))value.errors={...value.errors,heatmap:status.error};
      const recovery=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('intraday-recovery:'+to).first();if(recovery)value.intradayRecovery=JSON.parse(recovery.payload);
-     if(env.FOREIGN_FLOW_DISABLED!=='1'){const diag={};for(const k of ['foreign-flow-status','k200f-status']){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(k).first();if(r)diag[k]=JSON.parse(r.payload);}value.foreignFlowDiag=diag;const ff=await readForeignFlow(env,to);if(ff.length)value.foreignFlowHistory=ff;const kf=await readK200Futures(env,to);if(kf)value.kospi200Futures=kf;}
+     if(env.FOREIGN_FLOW_DISABLED!=='1'){const diag={};for(const k of ['foreign-flow-status','k200f-status','k200f:'+to]){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(k).first();if(r)diag[k]=JSON.parse(r.payload);}value.foreignFlowDiag=diag;const ff=await readForeignFlow(env,to);if(ff.length)value.foreignFlowHistory=ff;const kf=await readK200Futures(env,to);if(kf)value.kospi200Futures=kf;}
     }
     return reply({details:value});
    }

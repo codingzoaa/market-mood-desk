@@ -106,5 +106,5 @@ export async function readK200Futures(env,date){
   const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('k200f:'+date).first();if(!row)return null;const m=JSON.parse(row.payload);
   let bars=[];if(m.code){await ensureK200Table(env);const r=await env.DB.prepare('SELECT payload FROM k200f_bar WHERE date=? AND code=? ORDER BY time').bind(date,m.code).all();bars=(r.results||[]).map(x=>JSON.parse(x.payload));}
   return {code:m.code||null,name:m.name||null,expiry:m.expiry??null,previous:m.previous??null,previousType:m.previousType??null,session:'day',barLabel:m.barLabel||null,checkedAt:m.checkedAt||null,source:m.source,errors:m.errors||{},bars};
- }catch{return null;}
+ }catch(e){return {error:String(e?.message||e).slice(0,120)};}
 }
