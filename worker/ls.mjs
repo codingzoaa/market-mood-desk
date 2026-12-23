@@ -1,7 +1,7 @@
 import {shareClass} from '../shared/share-class.mjs';
 import {marketSession,sessionRecoveryAllowed,minutes,timeOf} from '../shared/market-session.mjs';
 const BASE = 'https://openapi.ls-sec.co.kr:8080';
-const ROUTES = { t1444:'/stock/high-item', t1702:'/stock/frgr-itt', t1662:'/stock/program', t2424:'/futureoption/market-data', t8436:'/stock/etc', t8407:'/stock/market-data', t1617:'/stock/investor', t1665:'/stock/chart', t1904:'/stock/etf', t8429:'/indtp/chart', t1463:'/stock/high-item', t1511:'/indtp/market-data', t1532:'/stock/sector', t8410:'/stock/chart', t8412:'/stock/chart', t8451:'/stock/chart', t8452:'/stock/chart', t8409:'/indtp/chart', t1602:'/stock/investor', t1601:'/stock/investor', t1404:'/stock/market-data', t1405:'/stock/market-data' };
+const ROUTES = { t1444:'/stock/high-item', t1702:'/stock/frgr-itt', t1662:'/stock/program', t2424:'/futureoption/market-data', t8436:'/stock/etc', t8407:'/stock/market-data', t1617:'/stock/investor', t1665:'/stock/chart', t1904:'/stock/etf', t8429:'/indtp/chart', t1463:'/stock/high-item', t1511:'/indtp/market-data', t1532:'/stock/sector', t8410:'/stock/chart', t8412:'/stock/chart', t8451:'/stock/chart', t8452:'/stock/chart', t8409:'/indtp/chart', t1602:'/stock/investor', t1601:'/stock/investor', t8432:'/futureoption/market-data', t8415:'/futureoption/chart', t1404:'/stock/market-data', t1405:'/stock/market-data' };
 export class LSFailure extends Error { constructor(code){ super(code); this.code=code; } }
 export function networkFailure(error,phase='AUTH',secrets=[]) {
  const message=String(error?.message||'').toLowerCase();
