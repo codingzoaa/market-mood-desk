@@ -4,6 +4,7 @@ import {collectNaverHeatmap} from './naver-heatmap.mjs';
 import {normalizeFuturesOi} from './futures-oi.mjs';
 import {archivePutClose} from './put-daily.mjs';
 import {appendFlowHistory} from './flow-history.mjs';
+import {foreignFlowPoint,saveForeignFlow} from './foreign-flow.mjs';
 import {lsIndexOHLC} from './index-ohlc.mjs';
 import {createCoordinatedSession as createSession} from './ls-session.mjs';
 import {accessToken,tr,number,signed,kst,collectWindow,collectionFetch,LSFailure,venueTR,VENUE_LABEL} from './ls.mjs';
@@ -60,7 +61,7 @@ export async function collectDetails(env){
  if(!flowBucketNeeded(old,bucket))return;
  await env.DB.prepare("INSERT OR IGNORE INTO state(id,payload) VALUES('details-lease','0')").run();
  const lease=String(now+120000),lock=await env.DB.prepare("UPDATE state SET payload=? WHERE id='details-lease' AND CAST(payload AS INTEGER) < ? RETURNING id").bind(lease,now).first();if(!lock)return;
- let session;
+ let session,flowMeta=null;
  const details={date,collectorRevision:'clock-aligned-flow-v1',asOf:new Date(now).toISOString(),checkedAt:new Date(now).toISOString(),indices:{...(old.indices||{})},...(old.flows?{flows:old.flows}:{}),...(old.oi?{oi:old.oi}:{}),errors:{}};
  try{
   session=await createSession(env);const fetcher=sessionRecoveryAllowed(env)?session.fetch:collectionFetch(session.fetch),token=await accessToken(env,fetcher,Date.now(),false),request=(code,body)=>tr(token,code,body,undefined,fetcher);
@@ -70,7 +71,7 @@ export async function collectDetails(env){
    try{const quote=indexQuote((await request('t1511',{upcode:code})).data.t1511OutBlock);details.indices[market]={...quote,series:old.indices?.[market]?.series||[],asOf:details.asOf};}catch(e){details.errors[market]=e instanceof LSFailure?e.code:String(e.message).slice(0,80);}
    await pause();
   }
-  try{const f=await unifiedFlows(request);details.flows={asOf:details.asOf,unit:'억원',scope:VENUE_LABEL[f.venue],source:'LS증권 '+VENUE_LABEL[f.venue]+' · t1601 금액 순매수'+(f.derivativesVenue?' (선물·옵션은 KRX)':''),segments:f.segments};}catch(e){details.errors.flows=e instanceof LSFailure?e.code:String(e.message).slice(0,80);}
+  try{const f=await unifiedFlows(request);flowMeta={spotVenue:f.venue,derivativesVenue:f.derivativesVenue||f.venue,derivativesReal:true};details.flows={asOf:details.asOf,unit:'억원',scope:VENUE_LABEL[f.venue],source:'LS증권 '+VENUE_LABEL[f.venue]+' · t1601 금액 순매수'+(f.derivativesVenue?' (선물·옵션은 KRX)':''),segments:f.segments};}catch(e){details.errors.flows=e instanceof LSFailure?e.code:String(e.message).slice(0,80);}
   // Optional OI: disabled unless the actual 8-character near-month KOSPI200 contract is configured.
   // Never reuse an old-contract observation when the futures contract rolls.
   if(typeof env.LS_KOSPI200_FUTURES_CODE==='string' && /^[0-9A-Z]{8}$/.test(env.LS_KOSPI200_FUTURES_CODE)){
@@ -106,6 +107,8 @@ export async function collectDetails(env){
   `).bind('details:'+date,JSON.stringify(merged),JSON.stringify(patch),points,points).run();
   await recordDataHealth(env,'krx',details.errors.ls||details.errors.flows||details.errors.KOSPI||details.errors.KOSDAQ?'failure':'success','PARTIAL_DATA');
   try{await archivePutClose(env,merged);}catch{/* Existing live closing observations remain available for retry. */}
+  // 외국인 통합 수급 원시 이력: 별도 테이블, 실패해도 기존 저장에 영향 없음.
+  try{await saveForeignFlow(env,foreignFlowPoint(details,flowMeta||{}));}catch{}
   await put(env,'flow-attempt:'+date+':'+bucket.time,{date,time:bucket.time,requestedAt:details.asOf,completedAt:new Date().toISOString(),status:merged.flowHistory.some(p=>p.time===bucket.time)?'COMPLETE':'FAILED',errors:details.errors});
  }finally{await env.DB.prepare("UPDATE state SET payload='0' WHERE id='details-lease' AND payload=?").bind(lease).run();}
 }
