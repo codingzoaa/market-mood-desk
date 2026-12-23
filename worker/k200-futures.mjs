@@ -77,7 +77,14 @@ export async function collectK200Futures(env,{now=new Date()}={}){
   const fetcher=collectionFetch(session.fetch,()=>new Date(),'1615'),token=await accessToken(env,fetcher,Date.now(),false),request=(c,b,cont)=>tr(token,c,b,cont,fetcher);
   // 월물은 하루 동안 고정한다(장중 접합 금지).
   if(!next.code){
-   const m=(await request('t8432',{gubun:''})).data,rows=m.t8432OutBlock;
+   // t8432 입력 구분값은 문서마다 표기가 달라 실제 응답이 오는 값을 순서대로 시도하고 결과를 기록한다.
+   let rows=null;next.masterTried=[];
+   for(const [code,gubun] of [['t8432',''],['t8432','0'],['t9943',''],['t8432','F']]){
+    try{const d=(await request(code,{gubun})).data,r=d[code+'OutBlock'];next.masterTried.push(code+':'+JSON.stringify(gubun)+':'+(Array.isArray(r)?r.length:'none'));if(Array.isArray(r)&&r.length){rows=r;next.masterTr=code;next.masterGubun=gubun;break;}}
+    catch(e){next.masterTried.push(code+':'+JSON.stringify(gubun)+':'+(e instanceof LSFailure?e.code+(e.safeDetail?' '+String(e.safeDetail).slice(0,80):''):String(e.message).slice(0,40)));}
+    await pause();
+   }
+   if(!rows)throw Error('K200F_MASTER_UNAVAILABLE');
    next.masterFields=Array.isArray(rows)&&rows[0]?Object.keys(rows[0]).slice(0,40):[];
    next.masterHead=Array.isArray(rows)?rows.slice(0,4).map(r=>({shcode:r.shcode,hname:r.hname,jnilclose:r.jnilclose})):[];
    Object.assign(next,pickNearMonth(rows),{expiry:null,pickedAt:new Date().toISOString()});
@@ -93,7 +100,7 @@ export async function collectK200Futures(env,{now=new Date()}={}){
   next.labelObserved=detectLabel(rows.filter(r=>String(r.date)===ymd),recvSec);
   if(!label)throw Error('K200F_LABEL_UNKNOWN');next.barLabel=label;
   bars=normalizeBars(rows,{date:day.date,receivedAt,label});next.receivedAt=receivedAt;next.barCount=bars.length;
- }catch(e){if(e?.code==='LS_SESSION_BUSY'){await env.DB.prepare("UPDATE state SET payload='0' WHERE id='k200f-lease' AND payload=?").bind(lease).run();await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('k200f-status',JSON.stringify({at:new Date().toISOString(),status:'busy'})).run();return {status:'busy'};}next.errors.chart=e instanceof LSFailure?e.code:String(e.message).slice(0,80);}
+ }catch(e){if(e?.code==='LS_SESSION_BUSY'){await env.DB.prepare("UPDATE state SET payload='0' WHERE id='k200f-lease' AND payload=?").bind(lease).run();await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('k200f-status',JSON.stringify({at:new Date().toISOString(),status:'busy'})).run();return {status:'busy'};}next.errors.chart=e instanceof LSFailure?e.code+(e.safeDetail?' '+String(e.safeDetail).slice(0,80):''):String(e.message).slice(0,80);}
  finally{if(session)await session.close();}
  try{
   if(bars&&bars.length&&next.code)await saveBars(env,day.date,next.code,bars);
