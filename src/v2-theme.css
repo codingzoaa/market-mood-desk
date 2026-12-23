@@ -778,3 +778,29 @@ html[data-theme=dark] .mn4-scroll tbody tr:hover,html[data-theme=dark] .mn4-scro
 html[data-theme=dark] .mn4-scroll .text-link,html[data-theme=dark] .stock-modal a{color:var(--v2-accent)}
 html[data-theme=dark] .mn32-overview .mn32-mode-bar button:last-child[aria-pressed=true]{color:#14271f}
 html[data-theme=dark] .modal-backdrop .stock-modal{background:var(--v2-paper);color:var(--v2-text)}
+
+/* 4.0 usability pass: one navigation hierarchy, compact mobile explorer. */
+.marketnote-v2 .mn4-nav-brand{padding:8px 10px 14px;color:var(--v2-muted);font-size:12px;letter-spacing:.06em;font-weight:700}
+.marketnote-v2 .mn4-nav-brand b{color:var(--v2-accent)}
+.marketnote-v2 .mn4-utility-nav{display:grid;gap:4px;margin-top:18px;padding-top:12px;border-top:1px solid var(--v2-line)}
+.marketnote-v2 .mn4-utility-nav a{padding:10px 12px;border-radius:8px;font-size:13px;text-decoration:none;color:var(--v2-muted)}
+.marketnote-v2 .mn4-utility-nav a[aria-current=page]{background:var(--v2-subtle);color:var(--v2-accent);font-weight:700}
+.marketnote-v2 .mn4-utility-nav a:focus-visible,.mn4-explorer-scroll:focus-visible{outline:2px solid var(--v2-accent);outline-offset:2px}
+.mn4-explorer-controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin:10px 0}
+.mn4-stock-subtitle{display:block;color:var(--v2-muted);font-size:11px;white-space:normal;line-height:1.35}
+.mn4-mobile-metrics{display:none}
+.mn4-settings .mn4-actions{margin:4px 0}
+.mn4-settings .mn4-actions label{flex:1}
+.mn4-settings .v2-caption{margin:8px 0}
+@media(max-width:1023px){
+ .marketnote-v2 .mn4-explorer-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .marketnote-v2 .mn4-explorer-filters input{grid-column:1/-1;width:100%;min-width:0}
+ .marketnote-v2 .mn4-explorer-filters select{width:100%;min-width:0}
+ .marketnote-v2 .mn4-mobile-metrics{display:inline-flex;align-items:center;justify-content:center}
+ .marketnote-v2 .mn4-explorer-scroll:not(.show-metrics) table{width:100%;min-width:0;table-layout:fixed}
+ .marketnote-v2 .mn4-explorer-scroll:not(.show-metrics) :is(td,th):nth-child(n+4){display:none}
+ .marketnote-v2 .mn4-explorer-scroll:not(.show-metrics) :is(td,th):first-child{width:48%;position:static;white-space:normal}
+ .marketnote-v2 .mn4-explorer-scroll:not(.show-metrics) :is(td,th):not(:first-child){width:26%;padding:7px 4px;font-variant-numeric:tabular-nums}
+ .marketnote-v2 .mn4-explorer-scroll .text-link{white-space:normal;overflow-wrap:anywhere;text-align:left}
+ .marketnote-v2 .mn4-explorer-controls button{min-height:44px}
+}
