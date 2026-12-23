@@ -1,4 +1,5 @@
 import {dedicatedSigningKey} from './signing-keys.mjs';
+import {nqProbe} from './nq-probe.mjs';
 import {recordRadar,getRadar} from './radar.mjs';
 import {recordThemeFlow,readThemeFlow} from './theme-flow.mjs';
 import {readCatalysts} from './catalysts.mjs';
@@ -183,6 +184,7 @@ export default {
   if(path==='/api/theme-why'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readThemeWhy(env,date));}catch{return reply({error:'THEME_WHY_UNAVAILABLE'},503);}}
   if(path==='/api/news-insight'){const m=new URL(request.url).searchParams.get('m')||'us';if(!['kr','us'].includes(m))return reply({error:'MARKET'},400);try{return reply(await readNewsInsight(env,m));}catch{return reply({error:'NEWS_INSIGHT_UNAVAILABLE'},503);}}
   if(path==='/api/us-news'){try{if(new URL(request.url).searchParams.get('live')==='1')return reply(await readUsLive(env));const items=await legacyItems(env);if(items.length)return reply({updatedAt:new Date().toISOString(),sources:['CNBC','MarketWatch','Yahoo Finance','Google News'],errors:[],items});return reply(await readUSNews(env));}catch{return reply({error:'US_NEWS_UNAVAILABLE'},503);}}
+  if(path==='/api/nq-probe'){try{return reply(await nqProbe(env));}catch{return reply({error:'NQ_PROBE_UNAVAILABLE'},503);}}
   if(path==='/api/us-quotes'){try{return reply(await readUSQuotes(env));}catch{return reply({error:'US_QUOTES_UNAVAILABLE'},503);}}
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
   if(path==='/api/vwma-scanner'){try{return reply({...await readVwmaScanner(env),notificationPolicy:{hourlyEnabled:hourlyVwmaEnabled(env),finalReportEnabled:true},alerts:await readVwmaAlertStatus(env)});}catch{return reply({error:'SCANNER_STORAGE_UNAVAILABLE'},503);}}
