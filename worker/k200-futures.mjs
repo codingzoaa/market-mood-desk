@@ -1,5 +1,6 @@
 // KOSPI200 선물(정규, 최근월물) 5분봉 수집 (2단계).
-// TR: t8432 지수선물마스터조회(최근월물·전일종가), t8415 선물/옵션차트(N분).
+// TR(LS OPEN API 현행 문서 기준): t9943/t8467 지수선물마스터, t2111 선물/옵션현재가(전일종가·최종거래일), t8465 선물/옵션차트(N분), 대체 t2216 틱분별체결차트.
+export const K200F_TR_VERSION=2;
 // 수급 수집(collectDetails)·비차익(collectProgramFlow)과 별도의 잠금과 저장소를 쓴다. 실패해도 다른 수집을 멈추지 않는다.
 import {marketSession} from '../shared/market-session.mjs';
 import {accessToken,tr,kst,collectionFetch,LSFailure} from './ls.mjs';
@@ -15,7 +16,7 @@ const hm=s=>String(Math.floor(s/3600)).padStart(2,'0')+String(Math.floor(s%3600/
 const num=v=>{if(v===''||v===null||v===undefined)return NaN;const n=Number(String(v).replaceAll(',',''));return Number.isFinite(n)?n:NaN;};
 const kstIso=ms=>new Date(ms+9*3600000).toISOString().slice(0,19)+'+09:00';
 
-/** t8432 응답에서 정규 KOSPI200 선물 최근월물을 고른다. 미니·스프레드는 제외. */
+/** t9943·t8467 응답에서 정규 KOSPI200 선물 최근월물을 고른다. 미니·스프레드는 제외. */
 export function pickNearMonth(rows){
  if(!Array.isArray(rows))throw Error('K200F_MASTER_SHAPE');
  const c=rows.filter(r=>typeof r?.shcode==='string'&&/^[0-9A-Z]{8}$/.test(r.shcode)&&typeof r.hname==='string'&&!/미니|스프레드|SP/i.test(r.hname));
@@ -25,7 +26,7 @@ export function pickNearMonth(rows){
 }
 
 /**
- * t8415 분봉 시각이 봉의 시작인지 끝인지를 실제 응답으로 판별한다.
+ * t8465·t2216 분봉 시각이 봉의 시작인지 끝인지를 실제 응답으로 판별한다.
  * 수신 시각보다 늦은 시각의 봉이 있으면 끝 시각 표기, 가장 최근 봉이 수신 시각 이전 5분 안에서 시작하면 시작 표기.
  */
 export function detectLabel(rows,receivedSec,n=5){
@@ -41,7 +42,7 @@ export function normalizeBars(rows,{date,receivedAt,label,n=5}){
  const ymd=date.replaceAll('-',''),recv=Date.parse(receivedAt),k=new Date(recv+9*3600000),recvSec=k.getUTCHours()*3600+k.getUTCMinutes()*60+k.getUTCSeconds();
  const out=new Map();
  for(const r of rows){
-  if(String(r?.date)!==ymd||!/^\d{6}$/.test(String(r?.time)))continue;
+  if(String(r?.date)!==ymd||!/^\d{6}/.test(String(r?.time)))continue;
   const t=toSec(String(r.time)),endSec=label==='end'?t:t+n*60,startSec=endSec-n*60;
   if(startSec<toSec(DAY_OPEN+'00')||endSec>toSec(DAY_CLOSE+'00'))continue;
   const o=num(r.open),h=num(r.high),l=num(r.low),c=num(r.close),v=num(r.jdiff_vol);
@@ -66,12 +67,14 @@ export async function collectK200Futures(env,{now=new Date()}={}){
  if(!env.LS_APP_KEY||!env.LS_APP_SECRET||env.K200F_DISABLED==='1'||!k200Window(now))return {status:'skipped'};
  const day=kst(now),bucket=day.time.slice(0,2)+String(Math.floor(Number(day.time.slice(2))/5)*5).padStart(2,'0'),id='k200f:'+day.date;
  const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();let meta;try{meta=JSON.parse(row?.payload||'null');}catch{}
+ // TR 구성이 바뀌면 예전 실패 상태만 지우고(월물·정상 데이터는 유지) 새 TR로 다시 시도한다.
+ if(meta&&meta.trVersion!==K200F_TR_VERSION){for(const k of ['unavailable','quoteTried','quoteError','quoteFields','chartTried','chartTr','chartFields','lastRaw','masterTried','labelObserved'])delete meta[k];meta.errors={};meta.bucket=null;meta.trVersion=K200F_TR_VERSION;}
  if(meta?.bucket===bucket&&!meta?.errors?.chart)return {status:'fresh'};
  // 이 앱키에 선물·옵션 시세 TR 권한이 없으면(IGW00215) 그날은 더 호출하지 않는다(불필요한 요청 방지).
  if(meta?.unavailable&&env.K200F_RETRY!=='1')return {status:'unavailable'};
  await env.DB.prepare("INSERT OR IGNORE INTO state(id,payload) VALUES('k200f-lease','0')").run();const t0=Date.now(),lease=String(t0+180000);
  if(!await env.DB.prepare("UPDATE state SET payload=? WHERE id='k200f-lease' AND CAST(payload AS INTEGER) < ? RETURNING id").bind(lease,t0).first())return {status:'locked'};
- const next={date:day.date,session:'day',source:'LS증권 t8432 / t8415 (5분)',...(meta||{}),bucket,checkedAt:new Date().toISOString(),errors:{}};
+ const next={date:day.date,session:'day',...(meta||{}),source:'LS증권 t9943·t2111·t8465 (5분)',trVersion:K200F_TR_VERSION,bucket,checkedAt:new Date().toISOString(),errors:{}};
  let session,bars=null;
  try{
   // 다른 LS 수집이 세션을 쓰는 중이면 잠시 기다렸다 다시 시도한다(최대 약 70초).
@@ -79,9 +82,9 @@ export async function collectK200Futures(env,{now=new Date()}={}){
   const fetcher=collectionFetch(session.fetch,()=>new Date(),'1615'),token=await accessToken(env,fetcher,Date.now(),false),request=(c,b,cont)=>tr(token,c,b,cont,fetcher);
   // 월물은 하루 동안 고정한다(장중 접합 금지).
   if(!next.code){
-   // t8432 입력 구분값은 문서마다 표기가 달라 실제 응답이 오는 값을 순서대로 시도하고 결과를 기록한다.
+   // 종목 마스터: t9943 우선, 실패 시 t8467(구분 F = 코스피200). 시도 결과를 기록한다.
    let rows=null;next.masterTried=[];
-   for(const [code,gubun] of [['t8432',''],['t8432','0'],['t9943',''],['t8432','F']]){
+   for(const [code,gubun] of [['t9943',''],['t8467','F']]){
     try{const d=(await request(code,{gubun})).data,r=d[code+'OutBlock'];next.masterTried.push(code+':'+JSON.stringify(gubun)+':'+(Array.isArray(r)?r.length:'none'));if(Array.isArray(r)&&r.length){rows=r;next.masterTr=code;next.masterGubun=gubun;break;}}
     catch(e){next.masterTried.push(code+':'+JSON.stringify(gubun)+':'+(e instanceof LSFailure?e.code+(e.safeDetail?' '+String(e.safeDetail).slice(0,80):''):String(e.message).slice(0,40)));}
     await pause();
@@ -92,16 +95,16 @@ export async function collectK200Futures(env,{now=new Date()}={}){
    Object.assign(next,pickNearMonth(rows),{expiry:null,pickedAt:new Date().toISOString()});
    await pause();
   }
-  // 같은 월물의 전일 종가·최종거래일: t2101(하루 1회).
-  if(next.previous==null&&!next.quoteTried){next.quoteTried=true;try{await pause();const q=(await request('t2101',{focode:next.code})).data.t2101OutBlock||{};const pc=num(q.jnilclose);
+  // 같은 월물의 전일 종가·최종거래일: t2111(하루 1회).
+  if(next.previous==null&&!next.quoteTried){next.quoteTried=true;try{await pause();const q=(await request('t2111',{focode:next.code})).data.t2111OutBlock||{};const pc=num(q.jnilclose);
    if(String(q.focode||next.code)===next.code&&pc>0){next.previous=pc;next.previousType='close';}const lm=String(q.lastmonth||'');if(/^\d{8}$/.test(lm))next.expiry=lm.slice(0,4)+'-'+lm.slice(4,6)+'-'+lm.slice(6);next.quoteFields={jnilclose:q.jnilclose,recprice:q.recprice,lastmonth:q.lastmonth,jandatecnt:q.jandatecnt};}
    catch(e){next.quoteError=e instanceof LSFailure?e.code+(e.safeDetail?' '+String(e.safeDetail).slice(0,80):''):String(e.message).slice(0,60);}}
   const ymd=day.date.replaceAll('-','');let rows=null,receivedAt;next.chartTried=[];
-  // 분봉: t8415(N분) 우선, 이 앱키에서 쓸 수 없으면 t2209(틱분별 체결, 당일분) 5분.
-  for(const [code,body] of [['t8415',{shcode:next.code,ncnt:5,qrycnt:100,nday:'0',sdate:ymd,stime:'',edate:ymd,etime:'',cts_date:'',cts_time:'',comp_yn:'N'}],['t2209',{focode:next.code,cgubun:'B',bgubun:'5',cnt:'100'}]]){
+  // 분봉: t8465(N분, ncnt=5) 우선, 실패 시 t2216(cgubun B, bgubun 5).
+  for(const [code,body] of [['t8465',{shcode:next.code,ncnt:5,qrycnt:100,nday:'0',sdate:ymd,stime:'',edate:ymd,etime:'',cts_date:'',cts_time:'',comp_yn:'N'}],['t2216',{focode:next.code,cgubun:'B',bgubun:5,cnt:100}]]){
    if(next.chartTr&&next.chartTr!==code)continue;
    try{await pause();receivedAt=new Date().toISOString();const d=(await request(code,body)).data,r=d[code+'OutBlock1'];next.chartTried.push(code+':'+(Array.isArray(r)?r.length:'none'));
-    if(Array.isArray(r)){rows=code==='t2209'?r.map(x=>({date:ymd,time:String(x.chetime||''),open:x.open,high:x.high,low:x.low,close:x.price,jdiff_vol:x.cvolume})):r;next.chartTr=code;next.chartFields=r[0]?Object.keys(r[0]).slice(0,30):[];next.lastRaw=r.slice(0,2).concat(r.slice(-2)).map(x=>({date:x.date,time:x.time||x.chetime,close:x.close||x.price}));break;}}
+    if(Array.isArray(r)){rows=code==='t2216'?r.map(x=>({date:ymd,time:String(x.chetime||''),open:x.open,high:x.high,low:x.low,close:x.price,jdiff_vol:x.cvolume})):r;next.chartTr=code;next.chartFields=r[0]?Object.keys(r[0]).slice(0,30):[];next.lastRaw=r.slice(0,2).concat(r.slice(-2)).map(x=>({date:x.date,time:x.time||x.chetime,close:x.close||x.price}));break;}}
    catch(e){next.chartTried.push(code+':'+(e instanceof LSFailure?e.code+(e.safeDetail?' '+String(e.safeDetail).slice(0,80):''):String(e.message).slice(0,40)));}
   }
   if(!rows){if(next.chartTried.length&&next.chartTried.every(x=>x.includes('IGW00215')))next.unavailable='IGW00215';throw Error('K200F_CHART_UNAVAILABLE');}
