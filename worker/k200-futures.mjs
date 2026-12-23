@@ -91,7 +91,7 @@ export async function collectK200Futures(env,{now=new Date()}={}){
   next.labelObserved=detectLabel(rows.filter(r=>String(r.date)===ymd),recvSec);
   if(!label)throw Error('K200F_LABEL_UNKNOWN');next.barLabel=label;
   bars=normalizeBars(rows,{date:day.date,receivedAt,label});next.receivedAt=receivedAt;next.barCount=bars.length;
- }catch(e){if(e?.code==='LS_SESSION_BUSY'){await env.DB.prepare("UPDATE state SET payload='0' WHERE id='k200f-lease' AND payload=?").bind(lease).run();return {status:'busy'};}next.errors.chart=e instanceof LSFailure?e.code:String(e.message).slice(0,80);}
+ }catch(e){if(e?.code==='LS_SESSION_BUSY'){await env.DB.prepare("UPDATE state SET payload='0' WHERE id='k200f-lease' AND payload=?").bind(lease).run();await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('k200f-status',JSON.stringify({at:new Date().toISOString(),status:'busy'})).run();return {status:'busy'};}next.errors.chart=e instanceof LSFailure?e.code:String(e.message).slice(0,80);}
  finally{if(session)await session.close();}
  try{
   if(bars&&bars.length&&next.code)await saveBars(env,day.date,next.code,bars);

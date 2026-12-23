@@ -108,7 +108,7 @@ export async function collectDetails(env){
   await recordDataHealth(env,'krx',details.errors.ls||details.errors.flows||details.errors.KOSPI||details.errors.KOSDAQ?'failure':'success','PARTIAL_DATA');
   try{await archivePutClose(env,merged);}catch{/* Existing live closing observations remain available for retry. */}
   // 외국인 통합 수급 원시 이력: 별도 테이블, 실패해도 기존 저장에 영향 없음.
-  try{await saveForeignFlow(env,foreignFlowPoint(details,flowMeta||{}));}catch{}
+  try{const fp=foreignFlowPoint(details,flowMeta||{});await saveForeignFlow(env,fp);await put(env,'foreign-flow-status',{at:new Date().toISOString(),slot:fp?.time||null,status:fp?'saved':'skipped'});}catch(e){try{await put(env,'foreign-flow-status',{at:new Date().toISOString(),status:'error',error:String(e?.message||e).slice(0,120)});}catch{}}
   await put(env,'flow-attempt:'+date+':'+bucket.time,{date,time:bucket.time,requestedAt:details.asOf,completedAt:new Date().toISOString(),status:merged.flowHistory.some(p=>p.time===bucket.time)?'COMPLETE':'FAILED',errors:details.errors});
  }finally{await env.DB.prepare("UPDATE state SET payload='0' WHERE id='details-lease' AND payload=?").bind(lease).run();}
 }
