@@ -60,12 +60,12 @@ export function createClient(env,{io=nhRequest,now=()=>Date.now(),wait=sleep}={}
  let last=0,tok=null;
  /* 나무 호출 한도(실측 초당 5회 안팎, 429 IGW42902)는 계정 단위라 화면·차트·서버 저장이 함께 씁니다.
     한도에 걸리면 조금씩 더 기다렸다가 세 번까지 다시 부릅니다(응답의 retry_after가 있으면 그만큼). */
- const call=async(path,input,{cts}={})=>{
+ const call=async(path,input,{cts,ctsFlag}={})=>{
   let busy=0;
   for(let attempt=0;attempt<2;attempt++){
    tok=tok&&attempt===0?tok:await token(env,io,attempt>0);
    const gap=last+GAP_MS-now();if(gap>0)await wait(gap);last=now();
-   const r=await io(path,{body:{Input_0:input||{}},headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json; charset=UTF-8',...(cts?{cts}:{})}});
+   const r=await io(path,{body:{Input_0:input||{}},headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json; charset=UTF-8',...(cts?{cts}:{}),...(cts&&ctsFlag?{cts_flag:ctsFlag}:{})}});
    if(r.status===401||/IGW40043|유효하지\s*않은\s*token/i.test(r.text||'')){tok=null;if(attempt===0)continue;}
    if(r.status===429){if(busy<3){const ra=Number(r.json?.retry_after_ms||r.json?.retryAfterMs)||0;await wait(Math.max(ra,[700,1500,2500][busy])+Math.floor(Math.random()*300));busy++;attempt--;continue;}throw new NamuhError('NAMUH_RATE_LIMITED',429);}
    if(r.status!==200)throw new NamuhError('NAMUH_HTTP_'+r.status,502,safeMsg(r.json));
@@ -202,16 +202,18 @@ export function normalizeBars(rows){
 /* 시세 기준: KRX 정규장(기본) 또는 UNT 통합(KRX+NXT) 전체장(08:00~20:00). UNT 정규장 자료는 2026-09-14 이후만 있다고 안내돼 있어,
    분봉 UNT 조회가 비면 KRX 정규장으로 되돌리고 그 사실을 basis로 알린다. 분봉 시각은 봉이 끝나는 시각이다. */
 const BASIS={KRX:'KRX 정규장',UNT:'KRX+NXT 통합 · 08:00~20:00'};
+/* 연속조회키는 응답 헤더(cts)가 정본이고, 없으면 본문 Output_*의 ctsz* 를 씁니다(구 명세 하위호환). 다음 쪽 요청에는 cts_flag도 함께 보냅니다. */
+const bodyCts=j=>{let f=null;for(const[k,b]of Object.entries(j||{}))if(k.startsWith('Output'))for(const row of(Array.isArray(b)?b:[b]))if(row&&typeof row==='object')for(const[x,v]of Object.entries(row))if(/^cts(?:z\d+)?$/i.test(x)&&String(v??'').trim())f=String(v).trim();return f;};
 async function periodBars(client,input,{day,pages=1}){
- let cts=null,bars=[],o={};const seen=new Set();
+ let cts=null,flag=null,bars=[],o={},full=!day;const seen=new Set();
  for(let p=0;p<pages;p++){
-  const r=await client.call('/krstock/quote/v1/period',input,{cts});
+  const r=await client.call('/krstock/quote/v1/period',input,{cts,ctsFlag:flag});
   if(r.json?.Output_0&&!Array.isArray(r.json.Output_0))o=r.json.Output_0;
   const got=normalizeBars(r.json?.Output_1);bars=[...got,...bars];
-  if(!day||!got.length||got[0].d<day)break;/* 그날 첫 봉까지 받았으면 멈춘다 */
-  const more=r.cts&&String(r.ctsFlag||'Y').toUpperCase()!=='N';if(!more||seen.has(r.cts))break;seen.add(r.cts);cts=r.cts;
+  if(!day||!got.length||got[0].d<day){full=true;break;}/* 그날 첫 봉까지 받았으면 멈춘다 */
+  const key=r.cts||bodyCts(r.json),more=key&&String(r.ctsFlag||'Y').toUpperCase()!=='N';if(!more||seen.has(key))break;seen.add(key);cts=key;flag=r.ctsFlag||'Y';
  }
- const m=new Map(bars.map(b=>[b.d+b.t,b]));return {o,bars:[...m.values()].sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t))};
+ const m=new Map(bars.map(b=>[b.d+b.t,b]));return {o,full,bars:[...m.values()].sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t))};
 }
 export async function readChart(env,{code,tf='D',end,mkt='KRX'},{client=createClient(env),today=kstDate()}={}){
  if(!/^[0-9A-Z]{6}$/.test(code=String(code||'').trim().toUpperCase()))throw new NamuhError('CODE',400);
@@ -225,7 +227,7 @@ export async function readChart(env,{code,tf='D',end,mkt='KRX'},{client=createCl
  let basis=minute?mkt:'KRX',r;
  if(basis==='UNT'){try{r=await ask('UNT');}catch(e){if(e instanceof NamuhError&&['NAMUH_RATE_LIMITED','NAMUH_TIMEOUT','NAMUH_TOKEN_FAILED'].includes(e.code))throw e;r=null;}if(!r||!r.bars.length){basis='KRX';r=null;}}
  r??=await ask(basis);
- return {code,name:String(r.o.iem_nm||'').trim()||null,tf,end:end||today,basis,bars:r.bars,asOf:new Date().toISOString(),source:`NH투자증권 나무 PLUG · 국내주식기간별시세(${BASIS[basis]})`};
+ return {code,name:String(r.o.iem_nm||'').trim()||null,tf,end:end||today,basis,bars:r.bars,full:r.full!==false,asOf:new Date().toISOString(),source:`NH투자증권 나무 PLUG · 국내주식기간별시세(${BASIS[basis]})`};
 }
 
 /* ---------- 라우트 ---------- */

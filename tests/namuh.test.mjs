@@ -181,3 +181,19 @@ test('지난날 조회가 비거나 일부만 오면 장중 저장본에만 있�
  assert.deepEqual(r.fills.map(f=>[f.no,f.side]).sort(),[['5','buy'],['7','sell']]);
  const n=exec;r=await readFills(env,'2026-12-22','2026-12-22',{client,today:'2026-12-23'});assert.equal(exec,n,'채워진 캐시는 다시 묻지 않습니다');assert.equal(r.fills.length,2);
 });
+
+test('1분봉: 연속조회키가 본문(ctsz)으로만 와도 다음 쪽을 묻고, 그날 첫 봉까지 못 받으면 full:false',async()=>{
+ const env=ENV(),seen=[];let stop=false;
+ const bar=(t)=>({bsop_date:'20261224',bsop_time:t,stck_oprc:'2',stck_hgpr:'3',stck_lwpr:'1',stck_prpr:'2',vol:'5'});
+ const io=async(path,o)=>{if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});
+  seen.push({cts:o.headers.cts||null,flag:o.headers.cts_flag||null});
+  if(!o.headers.cts)return ok({Output_0:{iem_nm:'X',ctsz30:stop?'':'K2'},Output_1:[bar('200000'),bar('130100')]});
+  return ok({Output_0:{iem_nm:'X'},Output_1:[bar('130000'),bar('080100'),{...bar('195900'),bsop_date:'20261223'}]});};
+ const client=createClient(env,{io,...noWait});
+ let r=await readChart(env,{code:'005930',tf:'1m',end:'2026-12-24',mkt:'KRX'},{client,today:'2026-12-24'});
+ assert.deepEqual(seen.map(x=>x.cts),[null,'K2']);assert.equal(seen[1].flag,'Y');
+ assert.deepEqual(r.bars.map(b=>b.t),['080100','130000','130100','200000']);assert.equal(r.full,true);
+ stop=true;seen.length=0;
+ r=await readChart(env,{code:'000660',tf:'1m',end:'2026-12-24',mkt:'KRX'},{client,today:'2026-12-24'});
+ assert.equal(seen.length,1);assert.equal(r.full,false);
+});
