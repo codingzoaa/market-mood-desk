@@ -1,4 +1,4 @@
-// 장 막판 강한 ETF: 거래가 많은 대표 ETF의 정규장 마지막 30분 등락률입니다.
+// 장 막판 강한 ETF: 정규장 마지막 30분 등락률입니다. 장중(개장 35분 뒤~막판 전)에는 최근 30분 등락률이고 live로 표시합니다.
 // 값은 Yahoo spark(5분봉, 한 번에 20종목)로 받고, 서머타임과 조기 폐장은 Yahoo가 주는 그날 정규장 종료 시각을 따릅니다.
 export const WINDOW_MIN=30;
 const LIST={
@@ -19,9 +19,10 @@ const bars=q=>{const c=q?.close||[],out=[];(q?.timestamp||[]).forEach((t,i)=>{if
 const spark=async(fetch,symbols,range)=>{const q='/v8/finance/spark?symbols='+symbols.join(',')+'&range='+range+'&interval=5m';let err;
  for(const host of ['query1','query2']){const r=await fetch('https://'+host+'.finance.yahoo.com'+q,{redirect:'error',signal:AbortSignal.timeout(18000)});if(r.ok)return r.json();err=Error(r.status===429?'RATE_LIMIT':'HTTP_'+r.status);}
  throw err;};
-/** 어느 날의 막판을 볼지 고릅니다. 오늘 정규장이 막판 5분을 지났으면 오늘, 아니면 직전 거래일입니다. */
+/** 어느 구간을 볼지 고릅니다. 오늘 막판 5분을 지났으면 오늘 막판, 개장 35분이 지난 장중이면 최근 30분(live), 아니면 직전 거래일 막판입니다. */
 export function closeSession(day5,day1,now){const nowS=+now/1000,B=bars(day5),dates=[...new Set(B.map(b=>nyDate(b[0])))].sort(),end1=Number(day1?.end),cur=Number.isFinite(end1)?nyDate(end1):null;
  if(cur&&dates.includes(cur)&&nowS>=end1-(WINDOW_MIN-5)*60)return {date:cur,end:end1,final:nowS>=end1+600};
+ const start1=Number(day1?.start);if(cur&&dates.includes(cur)&&start1>0&&nowS>=start1+(WINDOW_MIN+5)*60&&nowS<end1)return {date:cur,end:Math.floor(nowS/60)*60,final:false,live:true};
  const past=dates.filter(d=>!cur||d<cur).at(-1);if(!past)return null;
  return {date:past,end:B.filter(b=>nyDate(b[0])===past).at(-1)[0]+300,final:true};}
 /** 막판 시작 시점의 가격은 그 시각에 끝난 5분봉의 종가입니다. 그 무렵(15분 이내)이나 막판에 체결이 없으면 뺍니다. */
@@ -33,9 +34,9 @@ export async function fetchEtfClose(fetch,now=new Date(),old=null){const [d5,d1]
  const ids=etfCloseSources.map(s=>s.id),rows=[];
  for(let i=0;i<ids.length;i+=20){const g=ids.slice(i,i+20),b=await spark(fetch,g,'5d');for(const id of g){const r=closeRow(b?.[id],id,ses);if(r)rows.push(r);}}
  if(rows.length<ids.length*.7||!rows.some(r=>r.id==='SPY'))throw Error('ETF_SHORT');
- // 전 종목 조회는 요청이 300건쯤이라 막판에는 14분에 한 번, 마감 뒤에는 확정될 때까지만 합니다. 실패하면 유형별 순위만 저장하고 다음 수집에서 다시 합니다.
- let all=null,allError=null;if(ses.final||!same?.all||+now-Date.parse(same.all.scannedAt)>=14*60000)try{all=await fetchEtfAll(fetch,ses,now);}catch(e){allError=/^(HTTP_\d+|RATE_LIMIT|ETF_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE';}
- return {...(all?{all}:{}),...(allError?{allError}:{}),date:ses.date,final:ses.final,window:WINDOW_MIN,end:new Date(ses.end*1000).toISOString(),asOf:new Date(Math.min(ses.end,Math.max(...rows.map(r=>r.at)))*1000).toISOString(),count:rows.length,rows:rows.map(({at,...r})=>r).sort((a,b)=>b.late-a.late)};}
+ // 전 종목 조회는 요청이 300건쯤이라 장중과 막판에는 14분에 한 번(막판이 시작되면 바로 한 번), 마감 뒤에는 확정될 때까지만 합니다. 실패하면 유형별 순위만 저장하고 다음 수집에서 다시 합니다.
+ let all=null,allError=null;if(ses.final||!same?.all||same.all.live&&!ses.live||+now-Date.parse(same.all.scannedAt)>=14*60000)try{all=await fetchEtfAll(fetch,ses,now);}catch(e){allError=/^(HTTP_\d+|RATE_LIMIT|ETF_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE';}
+ return {...(all?{all}:{}),...(allError?{allError}:{}),date:ses.date,final:ses.final,...(ses.live?{live:true}:{}),window:WINDOW_MIN,end:new Date(ses.end*1000).toISOString(),asOf:new Date(Math.min(ses.end,Math.max(...rows.map(r=>r.at)))*1000).toISOString(),count:rows.length,rows:rows.map(({at,...r})=>r).sort((a,b)=>b.late-a.late)};}
 // ---- 전체 순위: 미국 상장 ETF 전 종목 ----
 export const ETF_LIST_URL='https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt';
 export const MIN_VALUE=1e6,TOP=10;// 몇 주만 체결돼 튄 값이 오르지 않도록 그날 거래대금 100만 달러 이상만 순위에 올립니다.
@@ -44,7 +45,7 @@ export function parseEtfList(text){const L=String(text||'').split(/\r?\n/),h=L[0
 /** 순위 후보 하나를 5분봉 거래량까지 확인합니다. 막판 6개 봉 중 3개 이상에 체결이 있어야 하고, 하루 등락률은 Yahoo 전일 종가로 다시 계산합니다. */
 export function checkRow(body,row,ses,past){const q=body?.chart?.result?.[0],y=q?.indicators?.quote?.[0];if(q?.meta?.symbol!==row.id||!y)return null;let value=0,n=0;
  (q.timestamp||[]).forEach((t,i)=>{const c=y.close?.[i],v=y.volume?.[i];if(!(c>0&&v>0)||nyDate(t)!==ses.date||t>ses.end)return;value+=c*v;if(t>=ses.end-WINDOW_MIN*60&&t<ses.end)n++;});
- if(value<MIN_VALUE||n<(ses.final?3:1))return null;const prev=Number(q.meta.chartPreviousClose);return {...row,...(!past&&prev>0?{day:r2((row.price/prev-1)*100)}:{}),value:Math.round(value)};}
+ if(value<MIN_VALUE||n<(ses.final||ses.live?3:1))return null;const prev=Number(q.meta.chartPreviousClose);return {...row,...(!past&&prev>0?{day:r2((row.price/prev-1)*100)}:{}),value:Math.round(value)};}
 export async function fetchEtfAll(fetch,ses,now=new Date(),{budget=150000}={}){const began=Date.now(),late=()=>{if(Date.now()-began>budget)throw Error('ETF_TIMEOUT');},past=nyDate(+now/1000)!==ses.date,range=past?'5d':'1d';
  const res=await fetch(ETF_LIST_URL,{redirect:'error',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('HTTP_'+res.status);
  const list=parseEtfList(await res.text()).map(x=>({...x,name:BY.get(x.id)?.name||x.name})),groups=[],rows=[];for(let i=0;i<list.length;i+=20)groups.push(list.slice(i,i+20));let bad=0;
@@ -58,12 +59,12 @@ export async function fetchEtfAll(fetch,ses,now=new Date(),{budget=150000}={}){c
    part.forEach(r=>{const v=done.get(r.id);if(v)out.push(v);});}
   return out.sort((a,b)=>b[k]-a[k]).slice(0,TOP).map(({at,...x})=>x);};
  const L=await rank('late'),D=await rank('day');if(!L.length||!D.length)throw Error('ETF_ALL_SHORT');
- return {final:ses.final,scannedAt:now.toISOString(),asOf:new Date(Math.min(ses.end,Math.max(...rows.map(r=>r.at)))*1000).toISOString(),listed:list.length,count:rows.length,late:L,day:D};}
+ return {final:ses.final,...(ses.live?{live:true}:{}),end:new Date(ses.end*1000).toISOString(),scannedAt:now.toISOString(),asOf:new Date(Math.min(ses.end,Math.max(...rows.map(r=>r.at)))*1000).toISOString(),listed:list.length,count:rows.length,late:L,day:D};}
 const okAllRow=r=>r&&/^[A-Z]{1,5}$/.test(r.id||'')&&[r.price,r.late,r.day,r.value].every(Number.isFinite)&&r.price>0&&r.value>0&&Math.abs(r.late)<1000&&Math.abs(r.day)<1000?{id:r.id,name:String(r.name||'').slice(0,90),price:r.price,late:r.late,day:r.day,value:r.value}:null;
 export function okEtfAll(a){if(!a||![a.scannedAt,a.asOf].every(x=>Number.isFinite(Date.parse(x)))||![a.listed,a.count].every(Number.isInteger)||![a.late,a.day].every(x=>Array.isArray(x)&&x.length&&x.length<=TOP))return null;const late=a.late.map(okAllRow),day=a.day.map(okAllRow);if([...late,...day].some(x=>!x))return null;
- return {final:a.final===true,scannedAt:new Date(a.scannedAt).toISOString(),asOf:new Date(a.asOf).toISOString(),listed:a.listed,count:a.count,late,day};}
+ return {final:a.final===true,...(a.live===true?{live:true}:{}),...(Number.isFinite(Date.parse(a.end))?{end:new Date(a.end).toISOString()}:{}),scannedAt:new Date(a.scannedAt).toISOString(),asOf:new Date(a.asOf).toISOString(),listed:a.listed,count:a.count,late,day};}
 export function okEtfClose(v){if(!v||!/^\d{4}-\d{2}-\d{2}$/.test(v.date||'')||![v.asOf,v.end].every(x=>Number.isFinite(Date.parse(x)))||!Array.isArray(v.rows)||v.rows.length<etfCloseSources.length*.7||v.rows.length>etfCloseSources.length)return null;
  const rows=v.rows.map(r=>{const s=BY.get(r?.id);return s&&[r.price,r.late,r.day].every(Number.isFinite)&&r.price>0&&Math.abs(r.late)<100&&Math.abs(r.day)<300?{id:s.id,name:s.name,cat:s.cat,price:r.price,late:r.late,day:r.day}:null;});if(rows.some(r=>!r)||new Set(rows.map(r=>r.id)).size!==rows.length)return null;
- return {date:v.date,final:v.final===true,window:WINDOW_MIN,end:new Date(v.end).toISOString(),asOf:new Date(v.asOf).toISOString(),count:rows.length,rows,...(okEtfAll(v.all)?{all:okEtfAll(v.all)}:{}),...(/^[A-Z0-9_]{1,30}$/.test(v.allError||'')?{allError:v.allError}:{})};}
+ return {date:v.date,final:v.final===true,...(v.live===true?{live:true}:{}),window:WINDOW_MIN,end:new Date(v.end).toISOString(),asOf:new Date(v.asOf).toISOString(),count:rows.length,rows,...(okEtfAll(v.all)?{all:okEtfAll(v.all)}:{}),...(/^[A-Z0-9_]{1,30}$/.test(v.allError||'')?{allError:v.allError}:{})};}
 /** 더 이른 날짜나, 같은 날의 확정 값을 덮는 잠정 값은 받지 않습니다. */
 export const mergeEtfClose=(old,nv)=>!nv?old||null:old&&(old.date>nv.date||old.date===nv.date&&old.final&&!nv.final)?old:old&&old.date===nv.date&&old.all&&(!nv.all||old.all.final&&!nv.all.final)?{...nv,all:old.all}:nv;
