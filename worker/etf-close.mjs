@@ -37,9 +37,11 @@ export async function fetchEtfClose(fetch,now=new Date(),old=null){const [d5,d1]
  // 전 종목 조회는 요청이 300건쯤이라 장중과 막판에는 14분에 한 번(막판이 시작되면 바로 한 번), 마감 뒤에는 확정될 때까지만 합니다. 실패하면 유형별 순위만 저장하고 다음 수집에서 다시 합니다.
  let all=null,allError=null;if(ses.final||!same?.all||same.all.live&&!ses.live||+now-Date.parse(same.all.scannedAt)>=14*60000)try{all=await fetchEtfAll(fetch,ses,now);}catch(e){allError=/^(HTTP_\d+|RATE_LIMIT|ETF_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE';}
  return {...(all?{all}:{}),...(allError?{allError}:{}),date:ses.date,final:ses.final,...(ses.live?{live:true}:{}),window:WINDOW_MIN,end:new Date(ses.end*1000).toISOString(),asOf:new Date(Math.min(ses.end,Math.max(...rows.map(r=>r.at)))*1000).toISOString(),count:rows.length,rows:rows.map(({at,...r})=>r).sort((a,b)=>b.late-a.late)};}
-// ---- 전체 순위: 미국 상장 ETF 전 종목 ----
+// ---- 전체 순위: 레버리지를 뺀 미국 상장 ETF 전 종목 ----
 export const ETF_LIST_URL='https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt';
 export const MIN_VALUE=1e6,TOP=10;// 몇 주만 체결돼 튄 값이 오르지 않도록 그날 거래대금 100만 달러 이상만 순위에 올립니다.
+/** 이름으로 배수 상품(1배 초과, 인버스 배수 포함)을 가려냅니다. 1배 인버스와 초단기채(Ultra Short Bond 등)는 레버리지가 아닙니다. */
+export const isLeveraged=n=>[...String(n).matchAll(/(?:^|[^\d.])(\d(?:\.\d+)?)\s?x\b/gi)].some(m=>+m[1]>1)||/\bultrapro\b|\bproshares ultra(short)?\b(?![- ]short)|\bleveraged\b(?! loan)|\bleverage etf\b|\bmicrosectors .*-?[23]\W* (long|short|inverse|leveraged)\b|\bweeklypay\b|\b100% .+ and 100%/i.test(n);
 export function parseEtfList(text){const L=String(text||'').split(/\r?\n/),h=L[0].split('|'),k=n=>h.indexOf(n),S=k('Symbol'),N=k('Security Name'),E=k('ETF'),T=k('Test Issue');if([S,N,E,T].some(i=>i<0))throw Error('ETF_LIST');
  const out=L.slice(1).map(x=>x.split('|')).filter(c=>c[E]==='Y'&&c[T]==='N'&&/^[A-Z]{1,5}$/.test(c[S])).map(c=>({id:c[S],name:c[N].replace(/\s+/g,' ').trim().slice(0,90)}));if(out.length<3000)throw Error('ETF_LIST');return out;}
 /** 순위 후보 하나를 5분봉 거래량까지 확인합니다. 막판 6개 봉 중 3개 이상에 체결이 있어야 하고, 하루 등락률은 Yahoo 전일 종가로 다시 계산합니다. */
@@ -48,21 +50,21 @@ export function checkRow(body,row,ses,past){const q=body?.chart?.result?.[0],y=q
  if(value<MIN_VALUE||n<(ses.final||ses.live?3:1))return null;const prev=Number(q.meta.chartPreviousClose);return {...row,...(!past&&prev>0?{day:r2((row.price/prev-1)*100)}:{}),value:Math.round(value)};}
 export async function fetchEtfAll(fetch,ses,now=new Date(),{budget=150000}={}){const began=Date.now(),late=()=>{if(Date.now()-began>budget)throw Error('ETF_TIMEOUT');},past=nyDate(+now/1000)!==ses.date,range=past?'5d':'1d';
  const res=await fetch(ETF_LIST_URL,{redirect:'error',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('HTTP_'+res.status);
- const list=parseEtfList(await res.text()).map(x=>({...x,name:BY.get(x.id)?.name||x.name})),groups=[],rows=[];for(let i=0;i<list.length;i+=20)groups.push(list.slice(i,i+20));let bad=0;
+ const list=parseEtfList(await res.text()).filter(x=>BY.get(x.id)?.cat!=='lev'&&!isLeveraged(x.name)).map(x=>({...x,name:BY.get(x.id)?.name||x.name})),groups=[],rows=[];for(let i=0;i<list.length;i+=20)groups.push(list.slice(i,i+20));let bad=0;
  for(let i=0;i<groups.length;i+=4){late();const part=await Promise.allSettled(groups.slice(i,i+4).map(async g=>[g,await spark(fetch,g.map(x=>x.id),range)]));
   for(const x of part){if(x.status==='rejected'){if(x.reason?.message==='RATE_LIMIT')throw x.reason;bad++;continue;}const [g,b]=x.value;for(const e of g){const q=b?.[e.id],pc=Number(q?.previousClose);
    // 1일 응답에는 전날 봉이 없어 previousClose를 전날 값으로 넣습니다.
    const w=!past&&pc>0&&q?.timestamp?.length?{...q,timestamp:[q.timestamp[0]-86400,...q.timestamp],close:[pc,...q.close]}:q,r=closeRow(w,e.id,ses,e);if(r)rows.push(r);}}}
  if(bad>groups.length*.05||rows.length<1000)throw Error('ETF_ALL_SHORT');
- const done=new Map(),rank=async k=>{const L=[...rows].sort((a,b)=>b[k]-a[k]).slice(0,60),out=[];for(let i=0;i<L.length&&out.length<TOP;i+=5){late();const part=L.slice(i,i+5);
+ const done=new Map(),rank=async k=>{const L=[...rows].sort((a,b)=>b[k]-a[k]).slice(0,120),out=[];for(let i=0;i<L.length&&out.length<TOP;i+=5){late();const part=L.slice(i,i+5);
    await Promise.all(part.filter(r=>!done.has(r.id)).map(async r=>{const x=await fetch('https://query1.finance.yahoo.com/v8/finance/chart/'+r.id+'?interval=5m&range='+range,{redirect:'error',signal:AbortSignal.timeout(18000)});if(x.status===429)throw Error('RATE_LIMIT');done.set(r.id,x.ok?checkRow(await x.json(),r,ses,past):null);}));
    part.forEach(r=>{const v=done.get(r.id);if(v)out.push(v);});}
   return out.sort((a,b)=>b[k]-a[k]).slice(0,TOP).map(({at,...x})=>x);};
  const L=await rank('late'),D=await rank('day');if(!L.length||!D.length)throw Error('ETF_ALL_SHORT');
- return {final:ses.final,...(ses.live?{live:true}:{}),end:new Date(ses.end*1000).toISOString(),scannedAt:now.toISOString(),asOf:new Date(Math.min(ses.end,Math.max(...rows.map(r=>r.at)))*1000).toISOString(),listed:list.length,count:rows.length,late:L,day:D};}
+ return {final:ses.final,...(ses.live?{live:true}:{}),end:new Date(ses.end*1000).toISOString(),scannedAt:now.toISOString(),asOf:new Date(Math.min(ses.end,Math.max(...rows.map(r=>r.at)))*1000).toISOString(),listed:list.length,count:rows.length,noLev:true,late:L,day:D};}
 const okAllRow=r=>r&&/^[A-Z]{1,5}$/.test(r.id||'')&&[r.price,r.late,r.day,r.value].every(Number.isFinite)&&r.price>0&&r.value>0&&Math.abs(r.late)<1000&&Math.abs(r.day)<1000?{id:r.id,name:String(r.name||'').slice(0,90),price:r.price,late:r.late,day:r.day,value:r.value}:null;
 export function okEtfAll(a){if(!a||![a.scannedAt,a.asOf].every(x=>Number.isFinite(Date.parse(x)))||![a.listed,a.count].every(Number.isInteger)||![a.late,a.day].every(x=>Array.isArray(x)&&x.length&&x.length<=TOP))return null;const late=a.late.map(okAllRow),day=a.day.map(okAllRow);if([...late,...day].some(x=>!x))return null;
- return {final:a.final===true,...(a.live===true?{live:true}:{}),...(Number.isFinite(Date.parse(a.end))?{end:new Date(a.end).toISOString()}:{}),scannedAt:new Date(a.scannedAt).toISOString(),asOf:new Date(a.asOf).toISOString(),listed:a.listed,count:a.count,late,day};}
+ return {final:a.final===true,...(a.live===true?{live:true}:{}),...(Number.isFinite(Date.parse(a.end))?{end:new Date(a.end).toISOString()}:{}),scannedAt:new Date(a.scannedAt).toISOString(),asOf:new Date(a.asOf).toISOString(),listed:a.listed,count:a.count,...(a.noLev===true?{noLev:true}:{}),late,day};}
 export function okEtfClose(v){if(!v||!/^\d{4}-\d{2}-\d{2}$/.test(v.date||'')||![v.asOf,v.end].every(x=>Number.isFinite(Date.parse(x)))||!Array.isArray(v.rows)||v.rows.length<etfCloseSources.length*.7||v.rows.length>etfCloseSources.length)return null;
  const rows=v.rows.map(r=>{const s=BY.get(r?.id);return s&&[r.price,r.late,r.day].every(Number.isFinite)&&r.price>0&&Math.abs(r.late)<100&&Math.abs(r.day)<300?{id:s.id,name:s.name,cat:s.cat,price:r.price,late:r.late,day:r.day}:null;});if(rows.some(r=>!r)||new Set(rows.map(r=>r.id)).size!==rows.length)return null;
  return {date:v.date,final:v.final===true,...(v.live===true?{live:true}:{}),window:WINDOW_MIN,end:new Date(v.end).toISOString(),asOf:new Date(v.asOf).toISOString(),count:rows.length,rows,...(okEtfAll(v.all)?{all:okEtfAll(v.all)}:{}),...(/^[A-Z0-9_]{1,30}$/.test(v.allError||'')?{allError:v.allError}:{})};}
