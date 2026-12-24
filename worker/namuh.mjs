@@ -230,6 +230,44 @@ export async function readChart(env,{code,tf='D',end,mkt='KRX'},{client=createCl
  return {code,name:String(r.o.iem_nm||'').trim()||null,tf,end:end||today,basis,bars:r.bars,full:r.full!==false,asOf:new Date().toISOString(),source:`NH투자증권 나무 PLUG · 국내주식기간별시세(${BASIS[basis]})`};
 }
 
+/* 실현손익: 나무 기간손익 상세(HTS 8224, /common/inquiry/v1/periodPnlDetail)를 날짜마다 묻고, 매도 행을 계좌·종목별로 합칩니다.
+   나무가 수수료율을 가정해 계산한 값이라 실제와 조금 다를 수 있습니다(명세 문구). 지난날은 암호화해 캐시합니다. */
+const PNL='namuh:pnl:';
+export function normalizePnlRows(rows,date,acct){
+ const m=new Map();
+ for(const x of Array.isArray(rows)?rows:[]){
+  if(!/매도/.test(String(x.sby_dit_cd_nm||'')))continue;
+  const code=String(x.iem_cd||'').trim().replace(/^A/,'');if(!code)continue;
+  const k=code,o=m.get(k)||{date,code,name:String(x.iem_nm||'').trim()||code,acct:mask(acct),qty:0,amount:0,fee:0,tax:0,cost:0,pnl:0,buy:0};
+  o.qty+=num(x.dcp_cns_qty);o.amount+=num(x.fc_sby_cns_amt);o.fee+=num(x.fc_sby_fee);o.tax+=num(x.fc_sby_trd_tax);o.cost+=num(x.sdr_xps1);o.pnl+=num(x.rzt_pls_amt);o.buy+=num(x.fc_phs_amt);m.set(k,o);
+ }
+ return [...m.values()];
+}
+async function pnlOfDay(client,accts,date){
+ const out=[];
+ for(const acct of accts){let cts=null;const seen=new Set(),rows=[];
+  for(let page=0;page<10;page++){
+   const r=await client.call('/common/inquiry/v1/periodPnlDetail',{act_no:acct,bnc_tp_cd:'0',iqr_dit:'2',orr_dt:ymd(date),fc_sec_trd_nat_cd:'000',cur_cd:'KRW'},{cts,ctsFlag:cts?'Y':null});
+   const got=Array.isArray(r.json?.Output_0)?r.json.Output_0:[];rows.push(...got);
+   const more=r.cts&&got.length&&String(r.ctsFlag||'').toUpperCase()==='Y';if(!more||seen.has(r.cts))break;seen.add(r.cts);cts=r.cts;
+  }
+  out.push(...normalizePnlRows(rows,date,acct));}
+ return out;
+}
+export async function readPnl(env,from,to,{client=createClient(env),today=kstDate()}={}){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)throw new NamuhError('DATE',400);
+ if(to>today)to=today;if(from<addDays(today,-365))throw new NamuhError('DATE_TOO_OLD',400);
+ const days=[];for(let d=from;d<=to;d=addDays(d,1))if(krxDayStatus(d)==='trading')days.push(d);
+ if(days.length>MAX_DAYS)throw new NamuhError('RANGE_TOO_LONG',400);
+ let accts=null,fetched=0;const rows=[];
+ for(const d of days){
+  const cached=d<today?await getSecret(env,PNL+d):null;if(cached?.rows){rows.push(...cached.rows);continue;}
+  accts??=await accounts(env,client);const r=await pnlOfDay(client,accts,d);fetched++;rows.push(...r);
+  if(d<today)await putSecret(env,PNL+d,{rows:r,at:new Date().toISOString()});
+ }
+ return {from,to,days:days.length,fetched,rows,asOf:new Date().toISOString(),source:'NH투자증권 나무 PLUG · 기간손익 상세(HTS 8224) · 나무가 수수료·세금을 반영해 계산한 실현손익'};
+}
+
 /* ---------- 라우트 ---------- */
 const bearer=request=>{const m=/^Bearer\s+([A-Za-z0-9_-]{32,128})$/.exec(request.headers.get('authorization')||'');return m?m[1]:null;};
 const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
@@ -247,6 +285,7 @@ export async function handleNamuh(request,env,reply,deps={}){
  if(!namuhConfigured(env))return reply({error:'NAMUH_NOT_CONFIGURED'},503);
  try{
   if(url.pathname==='/api/namuh/fills')return reply(await readFills(env,q.get('from')||'',q.get('to')||'',deps));
+  if(url.pathname==='/api/namuh/pnl')return reply(await readPnl(env,q.get('from')||'',q.get('to')||'',deps));
   if(url.pathname==='/api/namuh/chart')return reply(await readChart(env,{code:q.get('code'),tf:q.get('tf')||'D',end:q.get('end')||undefined,mkt:q.get('mkt')||'KRX'},deps));
   return reply({error:'NOT_FOUND'},404);
  }catch(e){
