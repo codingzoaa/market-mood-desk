@@ -41,11 +41,14 @@ export const WATCH_URL='https://api.nasdaq.com/api/quote/watchlist?';
 export function applyWatchlist(universe,quotes){const by=new Map();for(const q of quotes||[]){const sym=String(q?.symbol||'').toUpperCase(),price=num(q?.lastSalePrice),prev=Number(q?.previousClosePrice),vol=num(q?.volume),at=Date.parse(q?.lastTradeTimestampDateTime||'');
   if(sym&&price>0&&prev>0&&vol>=0&&Number.isFinite(at))by.set(sym,{price,prev,vol,at});}
  return universe.map(u=>{const q=by.get(u.symbol.replace('/','.'));if(!q)return null;return {...u,price:q.price,changePct:Math.round((q.price/q.prev-1)*1e5)/1e3,value:Math.round(q.price*q.vol),at:q.at};}).filter(Boolean);}
+/** Live quotes for the whole universe, 20 symbols a call and four calls at a time; failed calls are skipped. */
+async function watchQuotes(fetch,universe,H){const quotes=[];
+ for(let i=0;i<universe.length;i+=80){const part=await Promise.allSettled([0,20,40,60].map(k=>universe.slice(i+k,i+k+20)).filter(x=>x.length).map(async g=>{const w=await fetch(WATCH_URL+g.map(u=>'symbol='+encodeURIComponent(u.symbol.replace('/','.').toLowerCase())+'%7cstocks').join('&'),{...H,signal:AbortSignal.timeout(20000)});if(!w.ok)throw Error('HTTP_'+w.status);return (await w.json())?.data||[];}));part.forEach(x=>{if(x.status==='fulfilled'&&Array.isArray(x.value))quotes.push(...x.value);});}
+ return quotes;}
 export async function fetchMovers(fetch,now=new Date(),old=null,{minCap=30e9,max=10}={}){const e=etParts(now);if(old?.movers&&(['Sat','Sun'].includes(e.wd)||e.t<565||e.t>965&&old.movers.date===e.date||e.t>1020))return null;
  const H={headers:{'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) MarketNote quotes','Accept':'application/json'},redirect:'error',signal:AbortSignal.timeout(25000)};
  const r=await fetch(MOVERS_URL,H);if(!r.ok)throw Error('HTTP_'+r.status);const base=parseMovers(await r.json(),{minCap,max:100000});
- const universe=base.all.filter(u=>!/\.WS$/.test(u.symbol)),quotes=[];
- for(let i=0;i<universe.length;i+=80){const part=await Promise.allSettled([0,20,40,60].map(k=>universe.slice(i+k,i+k+20)).filter(x=>x.length).map(async g=>{const w=await fetch(WATCH_URL+g.map(u=>'symbol='+encodeURIComponent(u.symbol.replace('/','.').toLowerCase())+'%7cstocks').join('&'),{...H,signal:AbortSignal.timeout(20000)});if(!w.ok)throw Error('HTTP_'+w.status);return (await w.json())?.data||[];}));part.forEach(x=>{if(x.status==='fulfilled'&&Array.isArray(x.value))quotes.push(...x.value);});}
+ const universe=base.all.filter(u=>!/\.WS$/.test(u.symbol)),quotes=await watchQuotes(fetch,universe,H);
  const L=applyWatchlist(universe,quotes);if(L.length<universe.length*.8)throw Error('MOVERS_LIVE_SHORT');
  const last=Math.max(...L.map(x=>x.at)),date=etParts(new Date(last)).date,top=k=>[...L].sort((a,b)=>b[k]-a[k]).slice(0,max).map(({at,...x})=>x);
  /* Nasdaq's previousClosePrice can lag a day for some symbols: check the leaders against Yahoo's previous close, once per symbol per session. */
@@ -60,29 +63,33 @@ export function yPrevFromChart(body,symbol,date){const m=body?.chart?.result?.[0
  const at=Number(m.regularMarketTime)*1000,prev=Number(m.chartPreviousClose??m.previousClose);if(!Number.isFinite(at)||etParts(new Date(at)).date!==date)throw Error('QUOTE_SESSION');if(!(prev>0))throw Error('QUOTE_VALUES');return prev;}
 /** Replaces the change % with one against Yahoo's previous close where the two sources disagree by more than 0.3%p. */
 export const yPrevFix=(L,yp)=>L.map(x=>{const p=yp[x.symbol];if(!(p>0))return x;const c=Math.round((x.price/p-1)*1e5)/1e3;return Math.abs(c-x.changePct)>.3?{...x,changePct:c,prevFixed:true}:x;});
-/** 프리장(뉴욕 04:00~09:30) 거래량 상위: Nasdaq 시장 움직임 목록. 전 종목 기준이라 $5 미만, 워런트·권리·유닛, 레버리지·인버스 ETF는 뺍니다.
- *  거래대금 상위는 따로 주는 목록이 없어 같은 목록 안에서 가격×거래량으로 계산합니다. */
+/** 프리장(뉴욕 04:00~09:30) 거래대금·상승률 상위 10. 정규장 TOP10과 같은 시가총액 300억 달러 이상 종목이 대상입니다.
+ *  watchlist의 volume과 previousClosePrice는 프리장에도 전날 정규장의 거래량과 그 전날 종가입니다. 그래서 watchlist는 현재가와 후보 고르기에만 쓰고,
+ *  프리장 거래량과 직전 정규장 종가("Closed at ... 4:00 PM ET")는 종목별 info에서 받습니다. */
+export const PRE_V=2;
 export const PRE_URL='https://api.nasdaq.com/api/marketmovers?assetclass=stocks&limit=100';
-const PRE_SKIP=/warrant|rights?\b|\bunits?\b|direxion|proshares|\betf\b|leveraged|\bbull\b|\bbear\b|inverse|ishares|spdr|invesco qqq|daily .*\b[23]x\b|\b[23]x\b|ultra/i;
-const MON={Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12};
-export function parsePremarket(body,now=new Date(),max=10){const t=body?.data?.STOCKS?.MostActiveByShareVolume,rows=t?.table?.rows;if(!Array.isArray(rows))throw Error('PRE_SHAPE');
- // 두 시각(lastTradeTimestamp, dataAsOf) 중 오늘 프리장 시간에 드는 쪽을 씁니다. 둘 다 아니면(전날 장후 목록 등) 쓰지 않습니다.
- const e=etParts(now),cand=[t.lastTradeTimestamp,t.dataAsOf].map(x=>String(x||'').match(/([A-Z][a-z]{2}) (\d{1,2}), (\d{4}) (\d{1,2}):(\d{2}) ([AP]M) ET/)).filter(Boolean);if(!cand.length)throw Error('PRE_TIME');
- const at=cand.map(m=>({m,date:m[3]+'-'+String(MON[m[1]]).padStart(2,'0')+'-'+m[2].padStart(2,'0'),mins:(+m[4]%12+(m[6]==='PM'?12:0))*60+ +m[5]})).find(x=>x.date===e.date&&x.mins>=240&&x.mins<=575);if(!at){const c=cand[0];throw Error('PRE_STALE_'+String(MON[c[1]]).padStart(2,'0')+c[2].padStart(2,'0')+'_'+String(+c[4]%12+(c[6]==='PM'?12:0)).padStart(2,'0')+c[5]);}
- const {m,date,mins}=at;// 오늘 프리장 자료가 아니면 쓰지 않습니다(전날 장후 목록 등)
- // 목록은 10개뿐이라 거르지 않고 모두 보여 주되, 레버리지·인버스 ETF와 워런트, $1 미만 종목에는 표시를 붙입니다.
- const L=rows.map(r=>{const price=num(r.lastSalePrice),ch=num(r.lastSaleChange),vol=num(r.change),prev=price-ch,raw=String(r.name||'');return {symbol:String(r.symbol||'').trim().toUpperCase(),name:shortName(raw),price,changePct:prev>0?Math.round((price/prev-1)*1e5)/1e3:NaN,volume:Math.round(vol),value:Math.round(price*vol),tag:/warrant|rights?\b|\bunits?\b/i.test(raw)?'warrant':PRE_SKIP.test(raw)?'etf':price<1?'penny':null};})
-  .filter(r=>/^[A-Z][A-Z.]{0,6}$/.test(r.symbol)&&r.price>0&&r.volume>0&&Number.isFinite(r.changePct));
- if(!L.length)throw Error('PRE_EMPTY_'+rows.length);const top=k=>[...L].sort((a,b)=>b[k]-a[k]).slice(0,max);return {date,asOf:new Date(Date.UTC(+m[3],MON[m[1]]-1,+m[2])+mins*60000+(+now-Date.parse(new Date(now).toLocaleString('en-US',{timeZone:'America/New_York'})+' UTC'))).toISOString(),count:L.length,volume:top('volume'),value:top('value')};}
-export async function fetchPremarket(fetch,now=new Date()){const e=etParts(now);if(['Sat','Sun'].includes(e.wd)||e.t<240||e.t>575)return null;
- const r=await fetch(PRE_URL,{headers:{'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) MarketNote quotes','Accept':'application/json'},redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP_'+r.status);const p=parsePremarket(await r.json(),now);
- // 이 목록의 가격은 전날 종가라서, 같은 종목의 프리장 가격을 시세 목록(watchlist)에서 한 번 더 받아 등락률과 거래대금을 고칩니다.
- try{const syms=[...new Set([...p.volume,...p.value].map(x=>x.symbol))].slice(0,20),w=await fetch(WATCH_URL+syms.map(x=>'symbol='+encodeURIComponent(x.toLowerCase())+'%7cstocks').join('&'),{headers:{'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) MarketNote quotes','Accept':'application/json'},redirect:'error',signal:AbortSignal.timeout(20000)});
-  if(w.ok){const by=new Map(((await w.json())?.data||[]).map(q=>[String(q?.symbol||'').toUpperCase(),q]));const fix=x=>{const q=by.get(x.symbol),price=num(q?.lastSalePrice),prev=Number(q?.previousClosePrice);return price>0&&prev>0?{...x,price,changePct:Math.round((price/prev-1)*1e5)/1e3,value:Math.round(price*x.volume),live:true}:x;};
-   p.volume=p.volume.map(fix);p.value=[...p.value.map(fix)].sort((a,b)=>b.value-a.value);}}catch{}
- return p;}
-const okPre1=m=>m&&/^[A-Z][A-Z.]{0,6}$/.test(m.symbol||'')&&[m.price,m.changePct,m.volume,m.value].every(Number.isFinite)?{symbol:m.symbol,name:String(m.name||'').slice(0,40),price:m.price,changePct:m.changePct,volume:m.volume,value:m.value,tag:['etf','warrant','penny'].includes(m.tag)?m.tag:null,live:m.live===true}:null;
-export const okPremarket=p=>{if(!p||!/^\d{4}-\d{2}-\d{2}$/.test(p.date||'')||!Number.isFinite(Date.parse(p.asOf))||!Array.isArray(p.volume)||!Array.isArray(p.value))return null;const v=p.volume.slice(0,10).map(okPre1),d=p.value.slice(0,10).map(okPre1);if(v.some(x=>!x)||d.some(x=>!x)||!v.length)return null;return {date:p.date,asOf:new Date(Date.parse(p.asOf)).toISOString(),count:Number.isFinite(p.count)?p.count:null,volume:v,value:d};};
+export const infoUrl=symbol=>'https://api.nasdaq.com/api/quote/'+encodeURIComponent(symbol.replace('/','.'))+'/info?assetclass=stocks';
+const PRE_OPEN=240,REG_OPEN=570;
+const preRate=(price,close)=>Math.round((price/close-1)*1e5)/1e3;
+/** 프리장 현재가·누적 거래량과 직전 정규장 종가. 종가 표시가 없으면(정규장 중 등) 쓰지 않습니다. */
+export function parsePreInfo(body,symbol){const d=body?.data,p=d?.primaryData,c=d?.secondaryData;if(String(d?.symbol||'').toUpperCase()!==symbol.replace('/','.'))throw Error('PRE_IDENTITY');
+ if(!/^Closed at /.test(c?.lastTradeTimestamp||''))throw Error('PRE_CLOSE');const price=num(p?.lastSalePrice),close=num(c.lastSalePrice),volume=num(p?.volume);if(!(price>0&&close>0&&volume>0))throw Error('PRE_VALUES');return {price,close,volume};}
+export async function fetchPremarket(fetch,now=new Date(),{minCap=30e9,max=10,minValue=1e6}={}){const e=etParts(now);if(['Sat','Sun'].includes(e.wd)||e.t<PRE_OPEN||e.t>=REG_OPEN)return null;
+ const H={headers:{'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) MarketNote quotes','Accept':'application/json'},redirect:'error',signal:AbortSignal.timeout(25000)},json=async u=>{const r=await fetch(u,{...H,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP_'+r.status);return r.json();};
+ const universe=parseMovers(await json(MOVERS_URL),{minCap,max:100000}).all.filter(u=>!/\.WS$/.test(u.symbol)),byName=new Map(universe.map(u=>[u.symbol,u]));
+ // 오늘 프리장에서 체결된 종목만 남깁니다(전날 장후 시세 제외). 스크리너의 price는 직전 정규장 종가입니다.
+ const live=applyWatchlist(universe,await watchQuotes(fetch,universe,H)).filter(x=>{const t=etParts(new Date(x.at));return t.date===e.date&&t.t>=PRE_OPEN&&t.t<REG_OPEN;}).map(x=>({...x,changePct:preRate(x.price,byName.get(x.symbol).price)}));
+ if(live.length<max)throw Error('PRE_SHORT_'+live.length);
+ // 거래대금 후보: Nasdaq 프리장 거래대금·거래량 상위 목록 + 전날 거래대금 상위 30. 상승률 후보: 상위 60.
+ // 몇 주만 체결돼 튄 값이 순위에 오르지 않도록 상승률은 프리장 거래대금 100만 달러 이상만 봅니다.
+ const lists=await json(PRE_URL).then(b=>['MostActiveByDollarVolume','MostActiveByShareVolume'].flatMap(k=>(b?.data?.STOCKS?.[k]?.table?.rows||[]).map(r=>String(r?.symbol||'').toUpperCase().replace('.','/')))).catch(()=>[]);
+ const top=(L,k,n)=>[...L].sort((a,b)=>b[k]-a[k]).slice(0,n),cand=new Set([...lists,...top(universe,'value',30).map(x=>x.symbol),...top(live,'changePct',6*max).map(x=>x.symbol)]),need=live.filter(x=>cand.has(x.symbol)),rows=[];
+ for(let i=0;i<need.length;i+=5){const r=await Promise.allSettled(need.slice(i,i+5).map(async x=>{const q=parsePreInfo(await json(infoUrl(x.symbol)),x.symbol);return {symbol:x.symbol,name:x.name,price:q.price,close:q.close,changePct:preRate(q.price,q.close),volume:Math.round(q.volume),value:Math.round(q.price*q.volume),cap:x.cap,ko:x.ko};}));r.forEach(x=>{if(x.status==='fulfilled')rows.push(x.value);});}
+ if(rows.length<Math.max(max,need.length*.8))throw Error('PRE_INFO_SHORT_'+rows.length);
+ return {v:PRE_V,date:e.date,asOf:new Date(Math.max(...live.map(x=>x.at))).toISOString(),count:live.length,gainers:top(rows.filter(x=>x.value>=minValue),'changePct',max),value:top(rows,'value',max)};}
+const okPre1=m=>{const x=okMover(m);return x&&m.close>0&&Number.isFinite(m.close)&&m.volume>0&&Number.isFinite(m.volume)?{...x,close:m.close,volume:m.volume}:null;};
+export const okPremarket=p=>{if(!p||p.v!==PRE_V||!/^\d{4}-\d{2}-\d{2}$/.test(p.date||'')||!Number.isFinite(Date.parse(p.asOf))||!Array.isArray(p.gainers)||!Array.isArray(p.value))return null;const g=p.gainers.slice(0,10).map(okPre1),v=p.value.slice(0,10).map(okPre1);if(g.some(x=>!x)||v.some(x=>!x)||!v.length)return null;
+ return {v:PRE_V,date:p.date,asOf:new Date(Date.parse(p.asOf)).toISOString(),count:Number.isFinite(p.count)?p.count:null,gainers:g,value:v};};
 export function fixPrevFromDaily(rows,series){const v=series?.vix;if(!Array.isArray(v))return rows;return rows.map(r=>{if(r.id!=='^VIX'||!r.quoteDate||Math.abs(r.change)>1e-9)return r;const p=v.filter(d=>d.date<r.quoteDate).at(-1);if(!p||!(p.close>0)||p.close===r.previousClose)return r;const change=Math.round((r.value-p.close)*1e4)/1e4;return {...r,previousClose:p.close,change,changePct:change/p.close*100};});}
 const encoder=new TextEncoder(),hkey=x=>crypto.subtle.importKey('raw',encoder.encode(x),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']),hbytes=(t,n,b)=>encoder.encode('market-note/us-quotes/v1|'+t+'|'+n+'|'+b);
 export async function usQuotesSignature(secret,time,nonce,body){return [...new Uint8Array(await crypto.subtle.sign('HMAC',await hkey(secret),hbytes(time,nonce,body)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
@@ -113,11 +120,11 @@ export const okFng=f=>{if(!f||!Number.isFinite(f.score)||f.score<0||f.score>100|
   putCall:pc&&Number.isFinite(pc.value)&&pc.value>0&&pc.value<5&&Number.isFinite(Date.parse(pc.asOf))?{value:pc.value,score:n(pc.score),rating:rate(pc.rating),asOf:new Date(Date.parse(pc.asOf)).toISOString()}:null,
   ...Object.fromEntries(['backfillAt','backfill2At'].filter(k=>Number.isFinite(Date.parse(f[k]))).map(k=>[k,new Date(Date.parse(f[k])).toISOString()])),...(/^\d{4}-\d{2}-\d{2}$/.test(f.backfillFrom||'')?{backfillFrom:f.backfillFrom}:{}),
   hist:{fg:okHist(f.hist?.fg,v=>v>=0&&v<=100),pc:okHist(f.hist?.pc,v=>v>0&&v<5)}};};
-export async function fetchUSQuotes(fetch=globalThis.fetch,now=new Date(),old=null){const retrievedAt=now.toISOString();
+export async function fetchUSQuotes(fetch=globalThis.fetch,now=new Date(),old=null,{premarket:withPre=true}={}){const retrievedAt=now.toISOString();
  const {ok,errors}=await batch(usQuoteSources,async s=>{const r=normalizeGlobalChart(await get(fetch,s.symbol,'?interval=5m&range=1d'),s,retrievedAt);return {id:s.id,value:r.value,change:r.change,changePct:r.changePct,previousClose:r.previousClose,asOf:r.asOf,quoteDate:r.quoteDate,marketState:r.marketState,currency:r.currency,...(s.group==='sector'?{intra:sectorIntra(r.series,r.previousClose,r.quoteDate)}:{})};});
  let daily=null;if(old?.daily?.date!==day(now)||dailySources.some(s=>!old.daily.series?.[s.id])){const d=await batch(dailySources,async s=>({id:s.id,rows:normalizeDaily(await get(fetch,s.symbol,'?interval=1d&range='+(s.range||'2y')),s)}));errors.push(...d.errors);if(d.ok.length)daily={date:day(now),series:Object.fromEntries(d.ok.map(x=>[x.id,x.rows]))};}
  let movers=null;try{movers=await fetchMovers(fetch,now,old);}catch(e){errors.push({id:'MOVERS',error:/^(HTTP_\d+|MOVERS_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE'});}
- let premarket=null;try{premarket=await fetchPremarket(fetch,now);}catch(e){errors.push({id:'PREMARKET',error:/^(HTTP_\d+|PRE_[A-Z0-9_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE'});}
+ let premarket=null;try{if(withPre)premarket=await fetchPremarket(fetch,now);}catch(e){errors.push({id:'PREMARKET',error:/^(HTTP_\d+|PRE_[A-Z0-9_]+|MOVERS_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE'});}
  let fng=null;try{fng=await fetchFng(fetch,now,old);}catch(e){errors.push({id:'FNG',error:/^(HTTP_\d+|FNG_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE'});}
  return {schemaVersion:1,retrievedAt,rows:fixPrevFromDaily(ok,{...(old?.daily?.series||{}),...(daily?.series||{})}),daily,movers,premarket,fng,errors};}
 const okRow=r=>{const s=usQuoteSources.find(x=>x.id===r?.id);if(!s||![r.value,r.change,r.changePct,r.previousClose].every(Number.isFinite)||r.value<=0||r.previousClose<=0||Math.abs(r.value-r.previousClose-r.change)>Math.max(.001,r.value*1e-8)||!Number.isFinite(Date.parse(r.asOf)))return null;
@@ -152,7 +159,8 @@ export async function handleUSQuotes(request,env,now=new Date()){const reply=(d,
 // Fallback only: Yahoo often rate-limits Cloudflare egress, so the GitHub job is the main path.
 export async function collectUSQuotes(env,now=new Date(),fetch=globalThis.fetch){
  if(!env.DB||now.getUTCMinutes()%30!==5)return null;const old=await read(env);if(old&&+now-Date.parse(old.retrievedAt)<40*60000)return null;
- const data=await fetchUSQuotes(fetch,now,old);if(!data.rows.length&&!data.daily)return null;return storeUSQuotes(env,data,now);}
+ // 프리장 목록은 요청이 100건을 넘어 Worker 한 번의 요청 한도에 걸릴 수 있어 GitHub 작업에서만 받습니다.
+ const data=await fetchUSQuotes(fetch,now,old,{premarket:false});if(!data.rows.length&&!data.daily)return null;return storeUSQuotes(env,data,now);}
 export async function readUSQuotes(env){return (await read(env))||{schemaVersion:1,status:'waiting',rows:[],daily:null};}
 
 /** Finnhub (free key, FINNHUB_API_KEY): big tech and sector ETF quotes every 5 minutes during the US session, from the Worker cron. */
