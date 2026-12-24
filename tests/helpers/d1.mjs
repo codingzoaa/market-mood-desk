@@ -5,4 +5,4 @@ export function memD1(){const db=new DatabaseSync(':memory:');db.exec('CREATE TA
   first:async()=>{reads++;const r=db.prepare(sql).get(...args);return r??null;},
   all:async()=>{reads++;return {results:db.prepare(sql).all(...args)};},
   run:async()=>{writes++;const r=db.prepare(sql).run(...args);return {meta:{changes:Number(r.changes)}};}});
- return {prepare:sql=>st(sql),db,stats:()=>({reads,writes})};}
+ return {prepare:sql=>st(sql),batch:async l=>{const o=[];for(const q of l)o.push(await q.run());return o;},db,stats:()=>({reads,writes})};}
