@@ -86,3 +86,6 @@ test('percentages must be percentages in the source, and company names are given
  assert.equal(checkKo('He Trusts Self-Driving at 66','그는 자율주행을 66% 신뢰'),'NUMBER_MISMATCH');assert.equal(checkKo('He Trusts Self-Driving at 66','66세 남성, 자율주행 신뢰'),null);
  assert.equal(checkKo('Yields rise 3-5% this year','올해 수익률 3%~5% 상승'),null);assert.equal(checkKo('Sales up 12 percent','매출 12% 증가'),null);
  const p=livePrompt([{title:'Singapore To Charge Nvidia Customer Megaspeed'},{title:'Anthropic Rises As Analysts Hike Price Target'}]);assert.match(p,/Nvidia=엔비디아/);assert.match(p,/Anthropic=앤트로픽/);assert.ok(!p.includes('타깃'));assert.equal(p.split('\n').slice(2).length,2);});
+test('a price target is not the company Target, and Google stays Google',async()=>{const {cardOf}=await import('../worker/us-live.mjs');
+ assert.equal(cardOf('NVDA Stock Sees Price Target Cut').co,null);assert.equal(cardOf('Target Cuts Prices Before Holidays').tk,'TGT');
+ const p=livePrompt([{title:'Google Tackles a Hidden Threat'}]);assert.match(p,/Google=구글/);assert.ok(!p.includes('알파벳'));});
