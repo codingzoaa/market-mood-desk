@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {fetchEtfClose,okEtfClose,mergeEtfClose,okEtfAll,parseEtfList,fetchEtfAll,etfCloseSources,closeSession,closeRow,isLeveraged} from '../worker/etf-close.mjs';
+import {fetchEtfClose,okEtfClose,mergeEtfClose,okEtfAll,parseEtfList,fetchEtfAll,etfCloseSources,closeSession,closeRow,isLeveraged,fetchEtfValues} from '../worker/etf-close.mjs';
 const T=s=>Date.parse(s)/1000;
 // 12/23 정규장(09:30~16:00) 전체와 12/24 조기 폐장(13:00) 5분봉
 const span=(a,b)=>{const o=[];for(let t=T(a);t<T(b);t+=300)o.push(t);return o;};
@@ -36,3 +36,9 @@ test('장중 전 종목 조회는 14분 간격이고, 막판이 시작되면 바
 test('전체 순위에서 뺄 레버리지는 이름으로 가려내고, 1배 인버스·초단기채·버퍼형은 남긴다',()=>{
  for(const n of ['ProShares UltraPro QQQ','ProShares Ultra Silver','ProShares UltraShort Materials','UltraPro Short Dow30','Direxion Daily Semiconductor Bull 3X ETF','GraniteShares 1.25x Long TSLA Daily ETF','MicroSectors U.S. Big Oil -3 Inverse Leveraged ETNs due 2045','MicroSectors 3? Long Artificial Intelligence (AI) ETNs','Roundhill NVDA WeeklyPay ETF','AdvisorShares MSOS Daily Leveraged ETF'])assert.ok(isLeveraged(n),n);
  for(const n of ['ProShares Short QQQ','Direxion Daily AAPL Bear 1X ETF','-1x Short VIX Futures ETF','PIMCO Ultra Short Government Active Exchange-Traded Fund','State Street SPDR S&P Leveraged Loan ETF','Leverage Shares Samsung Group ETF','Innovator U.S. Equity Ultra Buffer ETF - April','Global X Robotics & Artificial Intelligence ETF','MicroSectors FANG  ETNs due January 8, 2038'])assert.ok(!isLeveraged(n),n);});
+
+test('거래대금 순위는 그날 거래량으로 매기고 레버리지는 뺀다',async()=>{const now=new Date('2026-12-24T18:12:00Z'),t=END24,Q=[...Array(20)].map((_,i)=>({symbol:code(i),regularMarketVolume:1e6*(i+1),regularMarketPrice:10,regularMarketTime:t}));
+ Q.push({symbol:'SPY',regularMarketVolume:1e7,regularMarketPrice:700,regularMarketTime:t},{symbol:code(30),regularMarketVolume:1e9,regularMarketPrice:10,regularMarketTime:t-86400});Q[3].regularMarketVolume=1e9;
+ const get=async u=>({ok:true,status:200,json:async()=>({finance:{result:[{quotes:u.endsWith('start=0')?Q:[]}]}})}),vol=await fetchEtfValues(get,'2026-12-24');assert.equal(vol.get('SPY'),7e9);assert.ok(!vol.has(code(30)));
+ await assert.rejects(fetchEtfValues(async()=>({ok:true,json:async()=>({})}),'2026-12-24'),/ETF_VALUE/);
+ const a=okEtfAll(JSON.parse(JSON.stringify(await fetchEtfAll(fakeAll(now),ses,now,{vol}))));assert.deepEqual(a.value.slice(0,2).map(r=>[r.id,r.value]),[[code(19),2e8],[code(18),19e7]]);assert.equal(a.value.length,10);assert.ok(!a.value.some(r=>r.id===code(3)));});

@@ -19,6 +19,10 @@ const bars=q=>{const c=q?.close||[],out=[];(q?.timestamp||[]).forEach((t,i)=>{if
 const spark=async(fetch,symbols,range)=>{const q='/v8/finance/spark?symbols='+symbols.join(',')+'&range='+range+'&interval=5m';let err;
  for(const host of ['query1','query2']){const r=await fetch('https://'+host+'.finance.yahoo.com'+q,{redirect:'error',signal:AbortSignal.timeout(18000)});if(r.ok)return r.json();err=Error(r.status===429?'RATE_LIMIT':'HTTP_'+r.status);}
  throw err;};
+/** 거래대금(누적 거래량 × 현재가): 거래량 상위 1,500개 ETF를 6번에 나눠 받습니다. 그날 값이 아니면 쓰지 않습니다. */
+export async function fetchEtfValues(fetch,date){const out=new Map(),pages=await Promise.all([0,250,500,750,1000,1250].map(async o=>{const r=await fetch('https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=most_actives_etfs&count=250&start='+o,{redirect:'error',signal:AbortSignal.timeout(18000)});if(!r.ok)throw Error('HTTP_'+r.status);return (await r.json())?.finance?.result?.[0]?.quotes||[];}));
+ for(const q of pages.flat()){const v=q?.regularMarketVolume*q?.regularMarketPrice;if(v>0&&Number.isFinite(v)&&q.regularMarketTime>0&&nyDate(q.regularMarketTime)===date)out.set(q.symbol,Math.round(v));}
+ if(!out.has('SPY'))throw Error('ETF_VALUE');return out;}
 /** 어느 구간을 볼지 고릅니다. 오늘 막판 5분을 지났으면 오늘 막판, 개장 35분이 지난 장중이면 최근 30분(live), 아니면 직전 거래일 막판입니다. */
 export function closeSession(day5,day1,now){const nowS=+now/1000,B=bars(day5),dates=[...new Set(B.map(b=>nyDate(b[0])))].sort(),end1=Number(day1?.end),cur=Number.isFinite(end1)?nyDate(end1):null;
  if(cur&&dates.includes(cur)&&nowS>=end1-(WINDOW_MIN-5)*60)return {date:cur,end:end1,final:nowS>=end1+600};
@@ -34,8 +38,9 @@ export async function fetchEtfClose(fetch,now=new Date(),old=null){const [d5,d1]
  const ids=etfCloseSources.map(s=>s.id),rows=[];
  for(let i=0;i<ids.length;i+=20){const g=ids.slice(i,i+20),b=await spark(fetch,g,'5d');for(const id of g){const r=closeRow(b?.[id],id,ses);if(r)rows.push(r);}}
  if(rows.length<ids.length*.7||!rows.some(r=>r.id==='SPY'))throw Error('ETF_SHORT');
+ const vol=await fetchEtfValues(fetch,ses.date).catch(()=>new Map());for(const r of rows){const v=vol.get(r.id);if(v)r.value=v;}
  // 전 종목 조회는 요청이 300건쯤이라 장중과 막판에는 14분에 한 번(막판이 시작되면 바로 한 번), 마감 뒤에는 확정될 때까지만 합니다. 실패하면 유형별 순위만 저장하고 다음 수집에서 다시 합니다.
- let all=null,allError=null;if(ses.final||!same?.all||same.all.live&&!ses.live||+now-Date.parse(same.all.scannedAt)>=14*60000)try{all=await fetchEtfAll(fetch,ses,now);}catch(e){allError=/^(HTTP_\d+|RATE_LIMIT|ETF_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE';}
+ let all=null,allError=null;if(ses.final||!same?.all||same.all.live&&!ses.live||+now-Date.parse(same.all.scannedAt)>=14*60000)try{all=await fetchEtfAll(fetch,ses,now,{vol});}catch(e){allError=/^(HTTP_\d+|RATE_LIMIT|ETF_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE';}
  return {...(all?{all}:{}),...(allError?{allError}:{}),date:ses.date,final:ses.final,...(ses.live?{live:true}:{}),window:WINDOW_MIN,end:new Date(ses.end*1000).toISOString(),asOf:new Date(Math.min(ses.end,Math.max(...rows.map(r=>r.at)))*1000).toISOString(),count:rows.length,rows:rows.map(({at,...r})=>r).sort((a,b)=>b.late-a.late)};}
 // ---- 전체 순위: 레버리지를 뺀 미국 상장 ETF 전 종목 ----
 export const ETF_LIST_URL='https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt';
@@ -48,7 +53,7 @@ export function parseEtfList(text){const L=String(text||'').split(/\r?\n/),h=L[0
 export function checkRow(body,row,ses,past){const q=body?.chart?.result?.[0],y=q?.indicators?.quote?.[0];if(q?.meta?.symbol!==row.id||!y)return null;let value=0,n=0;
  (q.timestamp||[]).forEach((t,i)=>{const c=y.close?.[i],v=y.volume?.[i];if(!(c>0&&v>0)||nyDate(t)!==ses.date||t>ses.end)return;value+=c*v;if(t>=ses.end-WINDOW_MIN*60&&t<ses.end)n++;});
  if(value<MIN_VALUE||n<(ses.final||ses.live?3:1))return null;const prev=Number(q.meta.chartPreviousClose);return {...row,...(!past&&prev>0?{day:r2((row.price/prev-1)*100)}:{}),value:Math.round(value)};}
-export async function fetchEtfAll(fetch,ses,now=new Date(),{budget=150000}={}){const began=Date.now(),late=()=>{if(Date.now()-began>budget)throw Error('ETF_TIMEOUT');},past=nyDate(+now/1000)!==ses.date,range=past?'5d':'1d';
+export async function fetchEtfAll(fetch,ses,now=new Date(),{budget=150000,vol=new Map()}={}){const began=Date.now(),late=()=>{if(Date.now()-began>budget)throw Error('ETF_TIMEOUT');},past=nyDate(+now/1000)!==ses.date,range=past?'5d':'1d';
  const res=await fetch(ETF_LIST_URL,{redirect:'error',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('HTTP_'+res.status);
  const list=parseEtfList(await res.text()).filter(x=>BY.get(x.id)?.cat!=='lev'&&!isLeveraged(x.name)).map(x=>({...x,name:BY.get(x.id)?.name||x.name})),groups=[],rows=[];for(let i=0;i<list.length;i+=20)groups.push(list.slice(i,i+20));let bad=0;
  for(let i=0;i<groups.length;i+=4){late();const part=await Promise.allSettled(groups.slice(i,i+4).map(async g=>[g,await spark(fetch,g.map(x=>x.id),range)]));
@@ -60,13 +65,13 @@ export async function fetchEtfAll(fetch,ses,now=new Date(),{budget=150000}={}){c
    await Promise.all(part.filter(r=>!done.has(r.id)).map(async r=>{const x=await fetch('https://query1.finance.yahoo.com/v8/finance/chart/'+r.id+'?interval=5m&range='+range,{redirect:'error',signal:AbortSignal.timeout(18000)});if(x.status===429)throw Error('RATE_LIMIT');done.set(r.id,x.ok?checkRow(await x.json(),r,ses,past):null);}));
    part.forEach(r=>{const v=done.get(r.id);if(v)out.push(v);});}
   return out.sort((a,b)=>b[k]-a[k]).slice(0,TOP).map(({at,...x})=>x);};
- const L=await rank('late'),D=await rank('day');if(!L.length||!D.length)throw Error('ETF_ALL_SHORT');
- return {final:ses.final,...(ses.live?{live:true}:{}),end:new Date(ses.end*1000).toISOString(),scannedAt:now.toISOString(),asOf:new Date(Math.min(ses.end,Math.max(...rows.map(r=>r.at)))*1000).toISOString(),listed:list.length,count:rows.length,noLev:true,late:L,day:D};}
+ const own=r=>({...r,value:vol.get(r.id)||r.value}),L=(await rank('late')).map(own),D=(await rank('day')).map(own),V=rows.filter(r=>vol.get(r.id)>=MIN_VALUE).map(({at,...r})=>({...r,value:vol.get(r.id)})).sort((a,b)=>b.value-a.value).slice(0,TOP);if(!L.length||!D.length)throw Error('ETF_ALL_SHORT');
+ return {final:ses.final,...(ses.live?{live:true}:{}),end:new Date(ses.end*1000).toISOString(),scannedAt:now.toISOString(),asOf:new Date(Math.min(ses.end,Math.max(...rows.map(r=>r.at)))*1000).toISOString(),listed:list.length,count:rows.length,noLev:true,late:L,day:D,...(V.length===TOP?{value:V}:{})};}
 const okAllRow=r=>r&&/^[A-Z]{1,5}$/.test(r.id||'')&&[r.price,r.late,r.day,r.value].every(Number.isFinite)&&r.price>0&&r.value>0&&Math.abs(r.late)<1000&&Math.abs(r.day)<1000?{id:r.id,name:String(r.name||'').slice(0,90),price:r.price,late:r.late,day:r.day,value:r.value}:null;
-export function okEtfAll(a){if(!a||![a.scannedAt,a.asOf].every(x=>Number.isFinite(Date.parse(x)))||![a.listed,a.count].every(Number.isInteger)||![a.late,a.day].every(x=>Array.isArray(x)&&x.length&&x.length<=TOP))return null;const late=a.late.map(okAllRow),day=a.day.map(okAllRow);if([...late,...day].some(x=>!x))return null;
- return {final:a.final===true,...(a.live===true?{live:true}:{}),...(Number.isFinite(Date.parse(a.end))?{end:new Date(a.end).toISOString()}:{}),scannedAt:new Date(a.scannedAt).toISOString(),asOf:new Date(a.asOf).toISOString(),listed:a.listed,count:a.count,...(a.noLev===true?{noLev:true}:{}),late,day};}
+export function okEtfAll(a){if(!a||![a.scannedAt,a.asOf].every(x=>Number.isFinite(Date.parse(x)))||![a.listed,a.count].every(Number.isInteger)||![a.late,a.day].every(x=>Array.isArray(x)&&x.length&&x.length<=TOP))return null;const late=a.late.map(okAllRow),day=a.day.map(okAllRow),value=Array.isArray(a.value)&&a.value.length&&a.value.length<=TOP?a.value.map(okAllRow):[];if([...late,...day,...value].some(x=>!x))return null;
+ return {final:a.final===true,...(a.live===true?{live:true}:{}),...(Number.isFinite(Date.parse(a.end))?{end:new Date(a.end).toISOString()}:{}),scannedAt:new Date(a.scannedAt).toISOString(),asOf:new Date(a.asOf).toISOString(),listed:a.listed,count:a.count,...(a.noLev===true?{noLev:true}:{}),late,day,...(value.length?{value}:{})};}
 export function okEtfClose(v){if(!v||!/^\d{4}-\d{2}-\d{2}$/.test(v.date||'')||![v.asOf,v.end].every(x=>Number.isFinite(Date.parse(x)))||!Array.isArray(v.rows)||v.rows.length<etfCloseSources.length*.7||v.rows.length>etfCloseSources.length)return null;
- const rows=v.rows.map(r=>{const s=BY.get(r?.id);return s&&[r.price,r.late,r.day].every(Number.isFinite)&&r.price>0&&Math.abs(r.late)<100&&Math.abs(r.day)<300?{id:s.id,name:s.name,cat:s.cat,price:r.price,late:r.late,day:r.day}:null;});if(rows.some(r=>!r)||new Set(rows.map(r=>r.id)).size!==rows.length)return null;
+ const rows=v.rows.map(r=>{const s=BY.get(r?.id);return s&&[r.price,r.late,r.day].every(Number.isFinite)&&r.price>0&&Math.abs(r.late)<100&&Math.abs(r.day)<300?{id:s.id,name:s.name,cat:s.cat,price:r.price,late:r.late,day:r.day,...(Number.isFinite(r.value)&&r.value>0?{value:r.value}:{})}:null;});if(rows.some(r=>!r)||new Set(rows.map(r=>r.id)).size!==rows.length)return null;
  return {date:v.date,final:v.final===true,...(v.live===true?{live:true}:{}),window:WINDOW_MIN,end:new Date(v.end).toISOString(),asOf:new Date(v.asOf).toISOString(),count:rows.length,rows,...(okEtfAll(v.all)?{all:okEtfAll(v.all)}:{}),...(/^[A-Z0-9_]{1,30}$/.test(v.allError||'')?{allError:v.allError}:{})};}
 /** 더 이른 날짜나, 같은 날의 확정 값을 덮는 잠정 값은 받지 않습니다. */
 export const mergeEtfClose=(old,nv)=>!nv?old||null:old&&(old.date>nv.date||old.date===nv.date&&old.final&&!nv.final)?old:old&&old.date===nv.date&&old.all&&(!nv.all||old.all.final&&!nv.all.final)?{...nv,all:old.all}:nv;
