@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {memD1} from './helpers/d1.mjs';
-import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits,livePrompt} from '../worker/us-live.mjs';
+import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits,livePrompt,briefBatch,parseBrief,sameStory} from '../worker/us-live.mjs';
 import {reserve,settle,budgetStatus,ALL_CAP,neurons} from '../worker/ai-budget.mjs';
 const now=new Date('2026-12-18T16:00:00Z');
 const rss=items=>`<?xml version="1.0"?><rss version="2.0"><channel>${items.map(([t,l,p,d])=>`<item><title><![CDATA[${t}]]></title><link>${l}</link><guid>${l}</guid><pubDate>${p}</pubDate>${d?`<description>${d}</description>`:''}</item>`).join('')}</channel></rss>`;
@@ -23,7 +23,9 @@ test('translation check keeps numbers and Korean',()=>{assert.equal(checkKo('Sha
  assert.equal(checkKo('Shares sink 7%','주가 8% 급락'),'NUMBER_MISMATCH');assert.equal(checkKo('Shares sink','Shares sink'),'NO_KOREAN');
  assert.equal(checkKo('Dow Closes Above 50,000 as Nvidia Rebounds','다우, 엔비디아 반등에 5만 선 돌파 마감'),null);
  assert.equal(checkKo('Report Uncovers $512 Million in Deals','보고서, 5억1200만 달러 거래 확인'),null);assert.equal(checkKo('Report Uncovers $512 Million in Deals','보고서, 51억 달러 거래 확인'),'NUMBER_MISMATCH');
- assert.equal(checkKo('Fed Chair Kevin Warsh Just Took a 7-Word Jab at President Donald Trump Over Interest Rates, and Wall Street Would Be Wise to Pay Attention','페드 의장, 트럼프 대통령에 대한 금리 관련 7단어 발언'),'TOO_SHORT');
+ assert.equal(checkKo('Fed Chair Kevin Warsh Just Took a 7-Word Jab at President Donald Trump Over Interest Rates, and Wall Street Would Be Wise to Pay Attention','금리 관련 발언'),'TOO_SHORT');
+ assert.equal(checkKo('Stock Market Today, Dec. 23: Dow Tops 50,000 as Oil Falls','다우, 유가 하락에 5만 선 돌파'),null);assert.equal(checkKo('Wow, it’s the Dow back above 50K','다우, 5만 선 회복'),null);
+ assert.equal(checkKo('Applied Digital Soars 8% on Deal','어플라이드디지털, 계약 소식에 급등'),'NUMBER_DROPPED');assert.equal(checkKo('Stocks rise on truce','무역 휴전에 증시 25% 상승'),'NUMBER_MISMATCH');
  assert.equal(checkKo('Fund buys 1,234,500 shares','펀드, 123만4500주 매수'),null);assert.equal(checkKo('Startup valued at $50 million','스타트업 기업가치 5천만 달러'),null);
  const it=[{title:'Shares sink 7%'},{title:'Oil rises 3%'},{title:'Gold steady today'}];
  const m=parseLiveAI('<think>x</think>1|주가 7% 급락\n2|유가 4% 상승\n3',it);assert.equal(m.get(1).ko,'주가 7% 급락');assert.equal(m.get(2).error,'NUMBER_MISMATCH');assert.equal(m.has(3),false);
@@ -89,3 +91,17 @@ test('percentages must be percentages in the source, and company names are given
 test('a price target is not the company Target, and Google stays Google',async()=>{const {cardOf}=await import('../worker/us-live.mjs');
  assert.equal(cardOf('NVDA Stock Sees Price Target Cut').co,null);assert.equal(cardOf('Target Cuts Prices Before Holidays').tk,'TGT');
  const p=livePrompt([{title:'Google Tackles a Hidden Threat'}]);assert.match(p,/Google=구글/);assert.ok(!p.includes('알파벳'));});
+test('briefing keeps only sentences whose numbers are in the source, and SKIP is respected',()=>{
+ const L=[[{title:'Meta ordered to halt smart glasses in Netherlands',excerpt:'A Dutch court cited privacy; the fine risk is $10.7 million.'}],[{title:'Opinion piece about stocks'}]];
+ const o=parseBrief('1|메타, 네덜란드 스마트 안경 판매 중단 명령|네덜란드 법원이 개인정보 우려를 이유로 판매 중단을 명령했습니다. 벌금 위험은 1070만 달러입니다. 주가는 7% 하락했습니다.\n2|SKIP',L);
+ assert.equal(o.get(1).body,'네덜란드 법원이 개인정보 우려를 이유로 판매 중단을 명령했습니다. 벌금 위험은 1070만 달러입니다.');assert.equal(o.get(2).skip,true);
+ assert.ok(sameStory('Stocks rise on US-China trade truce extension','US and China extend trade truce'));assert.ok(!sameStory('Nvidia unveils new chip','Tesla delivers first Cybercab'));});
+test('briefing is written once per event, similar articles are attached as sources, and readers get it without a model call',async()=>{let n=0,seen='';
+ const env=mkEnv({run:async(m,inp)=>{n++;seen=inp.messages[1].content;return {response:'1|마이크론, 가이던스 하향에 주가 급락|마이크론 주가가 가이던스 하향 이후 하락했습니다. 2분기 매출 전망은 91억 달러로, 시장 예상치 94억 달러를 밑돌았습니다.',usage:{prompt_tokens:900,completion_tokens:120}}}});
+ await fetchFeed(env,cnbc,now,async()=>new Response(FEED,{status:200}));
+ const r=await briefBatch(env,now);assert.equal(r.status,'ready');assert.equal(r.ok,1);assert.match(seen,/91억 달러/);
+ const v=await readUsLive(env,now);assert.equal(v.briefs.length,1);assert.equal(v.briefs[0].sources.length,2);assert.equal(v.briefs[0].tk,'MU');assert.match(v.briefs[0].body,/94억 달러/);
+ const again=await briefBatch(env,new Date(+now+3e5));assert.equal(again.status,'idle');assert.equal(n,1);
+ await fetchFeed(env,cnbc,new Date(+now+6e5),async()=>new Response(rss([['Micron stock slides after weak guidance as Wall Street reacts to outlook','https://www.cnbc.com/z','Fri, 18 Dec 2026 16:05:00 GMT'],['Nvidia wins approval to export chips to China','https://www.cnbc.com/y','Fri, 18 Dec 2026 16:06:00 GMT']]),{status:200}));
+ env.AI={run:async()=>({response:'nothing useful',usage:{prompt_tokens:1,completion_tokens:1}})};
+ assert.equal((await briefBatch(env,new Date(+now+9e5))).status,'shape');assert.equal((await briefBatch(env,new Date(+now+12e5))).status,'wait');assert.equal((await readUsLive(env,new Date(+now+12e5))).briefs.length,1);});
