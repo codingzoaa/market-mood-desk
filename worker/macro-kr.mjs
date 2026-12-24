@@ -9,7 +9,9 @@ export const kofiaSeries=[
  {id:'credit',op:'getGrantingOfCreditBalanceInfo',field:'crdTrFingWhl'},
  {id:'creditKospi',op:'getGrantingOfCreditBalanceInfo',field:'crdTrFingScrs'},
  {id:'creditKosdaq',op:'getGrantingOfCreditBalanceInfo',field:'crdTrFingKosdaq'},
- {id:'deposit',op:'getSecuritiesMarketTotalCapitalInfo',field:'invrDpsgAmt'}];
+ {id:'deposit',op:'getSecuritiesMarketTotalCapitalInfo',field:'invrDpsgAmt'},
+ {id:'unsettled',op:'getSecuritiesMarketTotalCapitalInfo',field:'brkTrdUcolMny'},// 위탁매매 미수금
+ {id:'forcedSale',op:'getSecuritiesMarketTotalCapitalInfo',field:'brkTrdUcolMnyVsOppsTrdAmt'}];// 미수금 대비 실제 반대매매금액
 const INDEX=['https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V2/getStockMarketIndex_V2','https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V2/getStockMarketIndex','https://apis.data.go.kr/1160100/service/GetMarketIndexInfoService/getStockMarketIndex'];
 // KRX 상장시가총액 of KOSPI (금융위원회_지수시세정보), 원 → 억원. Published after 13:00 KST next business day.
 export function normalizeKospiCap(items){const m=new Map();for(const r of items){if(r?.idxNm!=='코스피')continue;const t=String(r.basDt||''),raw=Number(String(r.lstgMrktTotAmt??'').replace(/,/g,''));if(!/^\d{8}$/.test(t)||!(raw>0))continue;const won=raw>1e13?raw:raw*1e6;if(won<1e14||won>1e17)continue;m.set(iso(t),Math.round(won/1e8));}return sorted(m);}
@@ -21,7 +23,7 @@ async function get(fetch,url){const r=await fetch(url,{headers:{Accept:'applicat
 export function normalizeEcos(body){const rows=body?.StatisticSearch?.row;if(!Array.isArray(rows)){const c=String(body?.RESULT?.CODE||'').replace(/[^A-Z0-9]/g,'_');throw Error(c?'ECOS_'+c:'ECOS_SHAPE');}
  const m=new Map();for(const r of rows){const t=String(r?.TIME||''),v=Number(r?.DATA_VALUE);if(/^\d{8}$/.test(t)&&Number.isFinite(v)&&v>-5&&v<30)m.set(iso(t),Math.round(v*1000)/1000);}return sorted(m);}
 export function kofiaItems(body){const h=body?.response?.header;if(h&&h.resultCode!=='00')throw Error('KOFIA_'+String(h.resultCode||'ERR').replace(/[^A-Z0-9]/gi,'').slice(0,10));const it=body?.response?.body?.items?.item;return Array.isArray(it)?it:it?[it]:[];}
-export function normalizeKofia(items,field){const m=new Map();for(const r of items){const t=String(r?.basDt||''),v=Number(String(r?.[field]??'').replace(/,/g,''));if(/^\d{8}$/.test(t)&&Number.isFinite(v)&&v>=0)m.set(iso(t),Math.round(v/1e8));}return sorted(m);}// 원 → 억원
+export function normalizeKofia(items,field){const m=new Map();for(const r of items){const t=String(r?.basDt||''),raw=String(r?.[field]??'').replace(/,/g,'').trim(),v=Number(raw);if(/^\d{8}$/.test(t)&&raw!==''&&Number.isFinite(v)&&v>=0)m.set(iso(t),Math.round(v/1e8));}return sorted(m);}// 원 → 억원
 export async function fetchMacroKR(env,fetch=globalThis.fetch,now=new Date()){
  const start=new Date(+now-DAYS*864e5),series={},errors=[],ecosKey=clean(env.ECOS_API_KEY),kofiaKey=clean(env.DATA_GO_KR_SERVICE_KEY),missing=[];
  if(!ecosKey)missing.push('ECOS_API_KEY');else for(const s of ecosSeries){try{const b=await get(fetch,`${ECOS}/${encodeURIComponent(ecosKey)}/json/kr/1/1000/817Y002/D/${ymd(start)}/${ymd(now)}/${s.item}`);series[s.id]=normalizeEcos(b);}catch(e){errors.push({id:s.id,error:code(e)});}}
@@ -37,12 +39,12 @@ export async function storeMacroKR(env,data,now=new Date()){const old=await read
  const ready=ids.filter(id=>series[id]?.length),fresh=ids.filter(id=>data.series[id]?.length>=5);
  const value={schemaVersion:1,provider:{ktb:'한국은행 ECOS 817Y002',credit:'금융투자협회 종합통계(공공데이터포털)',kospiCap:'금융위원회 지수시세정보 · KRX 상장시가총액'},retrievedAt:now.toISOString(),
   status:data.missing.length===2?'needs_key':fresh.length===ids.length?'ready':fresh.length?'partial':ready.length?'stale':'failed',
-  missing:data.missing,errors:data.errors.slice(0,20),units:{ktb3:'%',ktb10:'%',credit:'억원',creditKospi:'억원',creditKosdaq:'억원',deposit:'억원',kospiCap:'억원'},
+  missing:data.missing,errors:data.errors.slice(0,20),units:{ktb3:'%',ktb10:'%',credit:'억원',creditKospi:'억원',creditKosdaq:'억원',deposit:'억원',unsettled:'억원',forcedSale:'억원',kospiCap:'억원'},
   latest:Object.fromEntries(ready.map(id=>[id,series[id].at(-1)])),series};
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(KEY,JSON.stringify(value)).run();return value;}
 // Runs from the 5-minute cron; refreshes every 3 hours (KOFIA publishes after 13:00 KST next business day).
 export async function collectMacroKR(env,now=new Date(),fetch=globalThis.fetch){
  if(!env.DB||now.getUTCMinutes()%30!==20)return null;const old=await read(env);
- const keys=!!(env.ECOS_API_KEY||env.DATA_GO_KR_SERVICE_KEY),keyAdded=keys&&(old?.status==='needs_key'||!old?.series?.kospiCap?.length);if(old&&!keyAdded&&+now-Date.parse(old.retrievedAt)<(keys?3:6)*3600e3)return null;
+ const keys=!!(env.ECOS_API_KEY||env.DATA_GO_KR_SERVICE_KEY),keyAdded=keys&&(old?.status==='needs_key'||!old?.series?.kospiCap?.length||!!env.DATA_GO_KR_SERVICE_KEY&&!old?.series?.unsettled?.length);if(old&&!keyAdded&&+now-Date.parse(old.retrievedAt)<(keys?3:6)*3600e3)return null;
  return storeMacroKR(env,await fetchMacroKR(env,fetch,now),now);}
 export async function readMacroKR(env){return (await read(env))||{schemaVersion:1,status:env.ECOS_API_KEY||env.DATA_GO_KR_SERVICE_KEY?'waiting':'needs_key',series:{},latest:{}};}
