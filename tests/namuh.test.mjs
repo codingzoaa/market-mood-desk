@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fromNotices,createClient,readFills,readChart,handleNamuh,normalizeFill,nhRequest,fillSyncSlot,syncFills,getSecret,putSecret} from '../worker/namuh.mjs';
+import {fromNotices,createClient,readFills,readChart,handleNamuh,normalizeFill,nhRequest,fillSyncSlot,syncFills,getSecret,putSecret,readPnl} from '../worker/namuh.mjs';
 import {keyHash} from '../worker/personal-notes.mjs';
 
 function fakeDB(){const m=new Map();return {m,prepare(sql){return {bind(...a){return {
@@ -196,4 +196,25 @@ test('1분봉: 연속조회키가 본문(ctsz)으로만 와도 다음 쪽을 묻
  stop=true;seen.length=0;
  r=await readChart(env,{code:'000660',tf:'1m',end:'2026-12-24',mkt:'KRX'},{client,today:'2026-12-24'});
  assert.equal(seen.length,1);assert.equal(r.full,false);
+});
+
+test('실현손익: 기간손익 상세를 날짜마다 묻고 매도 행을 종목별로 합치며, 지난날은 캐시한다',async()=>{
+ const env=ENV();const seen=[];
+ const io=async(path,o)=>{
+  if(path==='/oauth2/token')return ok({access_token:'t',expires_in:86400});
+  if(path==='/n2/acctinfo')return ok({Output_0:[{acct_no:'12345678901',acct_type:'01'}]});
+  assert.equal(path,'/common/inquiry/v1/periodPnlDetail');const i=o.body.Input_0;seen.push(i.orr_dt);
+  assert.equal(i.fc_sec_trd_nat_cd,'000');assert.equal(i.cur_cd,'KRW');assert.equal(i.iqr_dit,'2');
+  if(i.orr_dt==='20261222')return ok({Output_0:[
+   {iem_cd:'A005930',iem_nm:'삼성전자',sby_dit_cd_nm:'매도',dcp_cns_qty:5,fc_sby_cns_amt:500000,fc_sby_fee:70,fc_sby_trd_tax:900,sdr_xps1:970,rzt_pls_amt:9030,fc_phs_amt:490000},
+   {iem_cd:'005930',iem_nm:'삼성전자',sby_dit_cd_nm:'매도',dcp_cns_qty:5,fc_sby_cns_amt:510000,rzt_pls_amt:-1000},
+   {iem_cd:'000660',iem_nm:'SK하이닉스',sby_dit_cd_nm:'매수',dcp_cns_qty:1,fc_sby_cns_amt:100000,rzt_pls_amt:0}]});
+  return ok({rsp_cd:'00001',rsp_msg:'조회할 내역이 없습니다'});
+ };
+ const client=createClient(env,{io,...noWait});
+ const r=await readPnl(env,'2026-12-22','2026-12-23',{client,today:'2026-12-24'});
+ assert.equal(r.fetched,2);assert.equal(r.rows.length,1);
+ assert.deepEqual([r.rows[0].date,r.rows[0].code,r.rows[0].qty,r.rows[0].pnl,r.rows[0].fee,r.rows[0].tax],['2026-12-22','005930',10,8030,70,900]);
+ assert.equal(r.rows[0].acct,'*******8901');
+ const again=await readPnl(env,'2026-12-22','2026-12-23',{client,today:'2026-12-24'});assert.equal(again.fetched,0);assert.equal(again.rows[0].pnl,8030);
 });
