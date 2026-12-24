@@ -111,7 +111,8 @@ export function koUnits(t){const val=(n,u)=>koAmount(+n.replace(/,/g,'')*UNIT[u.
   .replace(new RegExp('(?<![A-Za-z])\\$'+N+'[\\s-]?'+L+'\\b','gi'),(m,n,u)=>val(n,u)+' 달러')
   .replace(new RegExp('(?<![\\d.,])'+N+'[\\s-]?'+W+'\\b','gi'),(m,n,u)=>val(n,u));}
 /** 제목에 나온 주요 기업의 한국어 이름을 함께 알려 줘서 표기를 통일합니다. */
-const nameHint=items=>{const h=new Map();for(const x of items){const t=x.title.replace(/\bprice targets?\b/gi,'');for(const [re,k] of CO){const m=t.match(new RegExp(re.source+'\\b','i'));if(m&&KONAME[k]&&KONAME[k]!==m[1])h.set(m[1],KONAME[k]);}}
+const noPT=t=>t.replace(/\b(price|stock) targets?\b/gi,'');// 목표주가(price target)를 타깃(TGT)으로 읽지 않도록
+const nameHint=items=>{const h=new Map();for(const x of items){const t=noPT(x.title);for(const [re,k] of CO){const m=t.match(new RegExp(re.source+'\\b','i'));const ko=m&&({Google:'구글',Facebook:'페이스북'}[m[1]]||KONAME[k]);if(ko&&ko!==m[1])h.set(m[1],ko);}}
  return h.size?' Company names: '+[...h].map(([a,b])=>a+'='+b).join(', ')+'.':'';};
 export const livePrompt=items=>'Translate each line. Answer with exactly '+items.length+' lines in the form "number|Korean headline" and nothing else.'+nameHint(items)+'\n\n'+items.map((x,i)=>(i+1)+'|'+koUnits(x.title)).join('\n');
 // 숫자는 값으로 비교합니다: 50,000 = 5만, 4500만 = 45000000
@@ -134,7 +135,7 @@ export function parseLiveAI(raw,items){const out=new Map();if(typeof raw!=='stri
  if(!out.size)throw Error('LIVE_AI_SHAPE');return out;}
 const KONAME={NVDA:'엔비디아',AAPL:'애플',MSFT:'마이크로소프트',GOOGL:'알파벳',AMZN:'아마존',META:'메타',TSLA:'테슬라',AVGO:'브로드컴',AMD:'AMD',MU:'마이크론',INTC:'인텔',QCOM:'퀄컴',TSM:'TSMC',ORCL:'오라클',NFLX:'넷플릭스',PLTR:'팔란티어',CRM:'세일즈포스',ADBE:'어도비',ARM:'Arm',ASML:'ASML',SMCI:'슈퍼마이크로',DELL:'델',IBM:'IBM',CSCO:'시스코',JPM:'JP모건',GS:'골드만삭스',MS:'모건스탠리',BAC:'뱅크오브아메리카',WFC:'웰스파고',C:'씨티그룹',BRK:'버크셔',WMT:'월마트',COST:'코스트코',TGT:'타깃',HD:'홈디포',NKE:'나이키',SBUX:'스타벅스',MCD:'맥도날드',KO:'코카콜라',PEP:'펩시코',BA:'보잉',LMT:'록히드마틴',XOM:'엑손모빌',CVX:'셰브론',LLY:'일라이릴리',NVO:'노보노디스크',PFE:'화이자',UNH:'유나이티드헬스',F:'포드',GM:'GM',RIVN:'리비안',FDX:'페덱스',UPS:'UPS',DIS:'디즈니',UBER:'우버',COIN:'코인베이스',MSTR:'스트래티지',OPENAI:'오픈AI',ANTHROPIC:'앤트로픽',SPACEX:'스페이스X'};
 /** 기업 표시(이름·티커)는 AI 없이 원문 제목으로만 정합니다. 화면이 줄인 문구 대신 번역 제목을 쓰도록 line은 항상 비웁니다. */
-export function cardOf(en){const tk=(CO.find(([re])=>new RegExp(re.source+'\\b','i').test(en))||[])[1]||(en.match(/\(([A-Z]{1,5})\)/)||[])[1]||null,listed=tk&&!/^(AI|US|UK|EU|ETF|IPO|EV|CEO|SEC|FDA|OPENAI|ANTHROPIC|SPACEX)$/.test(tk),co=KONAME[tk]||null;
+export function cardOf(title){const en=noPT(title),tk=(CO.find(([re])=>new RegExp(re.source+'\\b','i').test(en))||[])[1]||(en.match(/\(([A-Z]{1,5})\)/)||[])[1]||null,listed=tk&&!/^(AI|US|UK|EU|ETF|IPO|EV|CEO|SEC|FDA|OPENAI|ANTHROPIC|SPACEX)$/.test(tk),co=KONAME[tk]||null;
  return {kind:listed||co?'company':'macro',tk:listed?tk:null,co,tag:null,line:null,em:null};}
 // 낚시성 제목·개인 의견 칼럼
 export const CLICK=/(^(could|what|how|here['’]?s|these|this is|history says|\d+ (things|ways|stocks?))\b|what moved|what is behind|history says|jim cramer|motley fool|is it time to|once-in-a-(decade|lifetime|generation)|no-brainer|is it a buy|should you buy|buy (now|before|and hold)|millionaire|dividend king|(top|best) \d* ?(stocks?|etfs?) to|\b(two|three|four|five|\d+) reasons\b|could make you|forever stock|value trap|\b(\d+|one|two|three|four|five) ([\w-]+ ){0,2}stocks? (to|i'?d|that) (buy|own|hold|watch)|could (\d+|10)x\b|\b\d+x (stock|return)|(even if|whether) you('?ve)? never|celebrit|(buys|sells|lists) (a |an |his |her )?\$[\d.]+ ?(million|m) (home|condo|mansion|house|estate)|beachfront|mansion)/i;
