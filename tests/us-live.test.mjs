@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {memD1} from './helpers/d1.mjs';
-import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits} from '../worker/us-live.mjs';
+import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits,livePrompt} from '../worker/us-live.mjs';
 import {reserve,settle,budgetStatus,ALL_CAP,neurons} from '../worker/ai-budget.mjs';
 const now=new Date('2026-12-18T16:00:00Z');
 const rss=items=>`<?xml version="1.0"?><rss version="2.0"><channel>${items.map(([t,l,p,d])=>`<item><title><![CDATA[${t}]]></title><link>${l}</link><guid>${l}</guid><pubDate>${p}</pubDate>${d?`<description>${d}</description>`:''}</item>`).join('')}</channel></rss>`;
@@ -82,3 +82,7 @@ test('old summary-style translations stay visible until replaced, and new articl
  env.AI={run:async(m,inp)=>{prompts.push(inp.messages[1].content);return {response:'1|마이크론 9% 급락',usage:{prompt_tokens:500,completion_tokens:50}}}};
  await translateBatch(env,now);const lines=prompts[0].split('\n').slice(2);assert.match(lines[0],/Micron/);assert.match(lines.at(-1),/7조6000억 달러/);
  const v=await readUsLive(env,now),x=v.groups.flatMap(g=>g.items).find(x=>x.headline.startsWith('Wall Street faces'));assert.equal(x.headlineKo,'옵션 만기 $7.6T');assert.equal(x.card.line,null);assert.equal(v.pending,1);});
+test('percentages must be percentages in the source, and company names are given in Korean',()=>{
+ assert.equal(checkKo('He Trusts Self-Driving at 66','그는 자율주행을 66% 신뢰'),'NUMBER_MISMATCH');assert.equal(checkKo('He Trusts Self-Driving at 66','66세 남성, 자율주행 신뢰'),null);
+ assert.equal(checkKo('Yields rise 3-5% this year','올해 수익률 3%~5% 상승'),null);assert.equal(checkKo('Sales up 12 percent','매출 12% 증가'),null);
+ const p=livePrompt([{title:'Singapore To Charge Nvidia Customer Megaspeed'},{title:'Anthropic Rises As Analysts Hike Price Target'}]);assert.match(p,/Nvidia=엔비디아/);assert.match(p,/Anthropic=앤트로픽/);assert.ok(!p.includes('타깃'));assert.equal(p.split('\n').slice(2).length,2);});
