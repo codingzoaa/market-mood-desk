@@ -1,6 +1,7 @@
 import {verifyAny,signingKeys} from './signing-keys.mjs';
 import {normalizeGlobalChart} from '../shared/market-indicator-quotes.mjs';
 import {koProfile} from '../shared/us-profile.mjs';
+import {fetchEtfClose,okEtfClose,mergeEtfClose} from './etf-close.mjs';
 // Extra Yahoo quotes for the Pulse US view: kept apart from the verified 16-row
 // market-indicators feed so existing dashboards and its completeness rules stay unchanged.
 export const usQuoteSources=[
@@ -126,7 +127,8 @@ export async function fetchUSQuotes(fetch=globalThis.fetch,now=new Date(),old=nu
  let movers=null;try{movers=await fetchMovers(fetch,now,old);}catch(e){errors.push({id:'MOVERS',error:/^(HTTP_\d+|MOVERS_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE'});}
  let premarket=null;try{if(withPre)premarket=await fetchPremarket(fetch,now);}catch(e){errors.push({id:'PREMARKET',error:/^(HTTP_\d+|PRE_[A-Z0-9_]+|MOVERS_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE'});}
  let fng=null;try{fng=await fetchFng(fetch,now,old);}catch(e){errors.push({id:'FNG',error:/^(HTTP_\d+|FNG_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE'});}
- return {schemaVersion:1,retrievedAt,rows:fixPrevFromDaily(ok,{...(old?.daily?.series||{}),...(daily?.series||{})}),daily,movers,premarket,fng,errors};}
+ let etfClose=null;try{if(withPre)etfClose=await fetchEtfClose(fetch,now,old);}catch(e){errors.push({id:'ETF_CLOSE',error:/^(HTTP_\d+|RATE_LIMIT|ETF_[A-Z_]+)$/.test(e?.message||'')?e.message:'SOURCE_UNAVAILABLE'});}
+ return {schemaVersion:1,retrievedAt,rows:fixPrevFromDaily(ok,{...(old?.daily?.series||{}),...(daily?.series||{})}),daily,movers,premarket,fng,etfClose,errors};}
 const okRow=r=>{const s=usQuoteSources.find(x=>x.id===r?.id);if(!s||![r.value,r.change,r.changePct,r.previousClose].every(Number.isFinite)||r.value<=0||r.previousClose<=0||Math.abs(r.value-r.previousClose-r.change)>Math.max(.001,r.value*1e-8)||!Number.isFinite(Date.parse(r.asOf)))return null;
  return {id:s.id,symbol:s.symbol,name:s.name,group:s.group,sourceUrl:s.sourceUrl,value:r.value,change:r.change,changePct:r.changePct,previousClose:r.previousClose,asOf:new Date(Date.parse(r.asOf)).toISOString(),quoteDate:/^\d{4}-\d{2}-\d{2}$/.test(r.quoteDate||'')?r.quoteDate:null,marketState:['open','closed','unknown'].includes(r.marketState)?r.marketState:'unknown',currency:typeof r.currency==='string'?r.currency.slice(0,6):null,...(okIntra(r.intra)?{intra:r.intra.map(x=>[x[0],x[1]])}:{})};};
 const okIntra=v=>Array.isArray(v)&&v.length>=2&&v.length<=79&&v.every(x=>Array.isArray(x)&&Number.isInteger(x[0])&&x[0]>=0&&x[0]<=78&&Number.isFinite(x[1])&&Math.abs(x[1])<50);
@@ -144,8 +146,8 @@ export const mergeFng=(old,nf)=>{if(!nf)return old||null;const oh=old?.hist||{},
 export async function storeUSQuotes(env,data,now=new Date()){const retrieved=Date.parse(data?.retrievedAt);if(data?.schemaVersion!==1||!Number.isFinite(retrieved)||retrieved>+now+120000||+now-retrieved>30*60000||!Array.isArray(data.rows)||data.rows.length>usQuoteSources.length)throw Error('US_QUOTES_INPUT');
  const rows=data.rows.map(okRow);if(rows.some(r=>!r))throw Error('US_QUOTES_ROW');const old=await read(env);if(old&&Date.parse(old.retrievedAt)>=retrieved)return old;
  const merged=new Map((old?.rows||[]).map(r=>[r.id,{...r,stale:true}]));rows.forEach(r=>{const o=merged.get(r.id);if(o?.src==='finnhub'&&Date.parse(o.asOf)>Date.parse(r.asOf))return;merged.set(r.id,r);});/* a newer Finnhub quote wins over an older Yahoo one */const nd=okDaily(data.daily),daily=nd?{date:nd.date,series:{...(old?.daily?.series||{}),...nd.series}}:old?.daily||null;
- const movers=mergeMovers(old?.movers,okMovers(data.movers)),premarket=okPremarket(data.premarket)||old?.premarket||null,finnhubAt=old?.finnhubAt,fng=fngMark(mergeFng(old?.fng,okFng(data.fng)),data.errors,now);
- const value={schemaVersion:1,provider:'Yahoo Finance',retrievedAt:new Date(retrieved).toISOString(),status:rows.length===usQuoteSources.length?'ready':rows.length?'partial':'failed',errors:(Array.isArray(data.errors)?data.errors:[]).slice(0,30).map(e=>({id:String(e?.id||'').slice(0,12),error:String(e?.error||'').replace(/[^A-Z0-9_]/g,'').slice(0,30)})),rows:usQuoteSources.map(s=>merged.get(s.id)).filter(Boolean),daily,movers,...(premarket?{premarket}:{}),...(fng?{fng}:{}),...(finnhubAt?{finnhubAt}:{})};
+ const movers=mergeMovers(old?.movers,okMovers(data.movers)),premarket=okPremarket(data.premarket)||old?.premarket||null,finnhubAt=old?.finnhubAt,etfClose=mergeEtfClose(old?.etfClose,okEtfClose(data.etfClose)),fng=fngMark(mergeFng(old?.fng,okFng(data.fng)),data.errors,now);
+ const value={schemaVersion:1,provider:'Yahoo Finance',retrievedAt:new Date(retrieved).toISOString(),status:rows.length===usQuoteSources.length?'ready':rows.length?'partial':'failed',errors:(Array.isArray(data.errors)?data.errors:[]).slice(0,30).map(e=>({id:String(e?.id||'').slice(0,12),error:String(e?.error||'').replace(/[^A-Z0-9_]/g,'').slice(0,30)})),rows:usQuoteSources.map(s=>merged.get(s.id)).filter(Boolean),daily,movers,...(premarket?{premarket}:{}),...(fng?{fng}:{}),...(etfClose?{etfClose}:{}),...(finnhubAt?{finnhubAt}:{})};
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(KEY,JSON.stringify(value)).run();return value;}
 export async function handleUSQuotes(request,env,now=new Date()){const reply=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-store'}});
  if(request.method!=='POST'||request.headers.has('Origin'))return reply({error:'METHOD_NOT_ALLOWED'},403);
