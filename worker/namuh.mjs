@@ -8,7 +8,7 @@ import {krxDayStatus} from '../shared/krx-calendar.mjs';
 // - 주문 API는 쓰지 않습니다. 조회(일별주문체결·기간별시세·계좌목록)만 합니다.
 // - 토큰 재발급은 계좌주에게 보안 알림이 가므로 24시간 토큰을 암호화해 D1에 보관하고, 만료·401일 때만 다시 받습니다.
 const HOST='api.nhplug.com',PORT=8443,ORIGIN=`https://${HOST}:${PORT}`;
-const PATHS=new Set(['/oauth2/token','/n2/acctinfo','/krstock/inquiry/v1/dailyOrderExecution','/krstock/quote/v1/period']);
+const PATHS=new Set(['/oauth2/token','/n2/acctinfo','/krstock/inquiry/v1/dailyOrderExecution','/krstock/quote/v1/period','/common/inquiry/v1/periodPnlDetail']);
 const TOKEN_ID='namuh:token',ACCT_ID='namuh:accounts',FILLS='namuh:fills3:',MAX_DAYS=31,GAP_MS=260;
 const enc=new TextEncoder(),dec=new TextDecoder();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));

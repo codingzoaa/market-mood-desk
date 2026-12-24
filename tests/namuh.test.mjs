@@ -94,6 +94,7 @@ test('정해진 나무 호스트·경로로만 TLS 요청을 보낸다',async()=
  assert.deepEqual(target,[{hostname:'api.nhplug.com',port:8443},{secureTransport:'on',allowHalfOpen:true}]);
  assert.equal(r.cts,'next1');assert.equal(r.ctsFlag,'Y');assert.match(written,/^POST \/krstock\/inquiry\/v1\/dailyOrderExecution HTTP\/1.1/);
  await assert.rejects(nhRequest('/krstock/order/v1/cashBuy',{connector}),/PATH_REJECTED/);
+ written='';await nhRequest('/common/inquiry/v1/periodPnlDetail',{body:{Input_0:{}},headers:{Authorization:'Bearer t'},connector});assert.match(written,/^POST \/common\/inquiry\/v1\/periodPnlDetail HTTP/);/* 실현손익 조회 경로 허용 */
 });
 
 test('체결 자동 저장은 거래일 08:00~20:00 KST 30분마다 한 번씩만 돈다',async()=>{
