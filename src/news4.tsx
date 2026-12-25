@@ -162,7 +162,7 @@ export function StockTabs({
       </div>
       {tab === '차트' && (
         <>
-          <p>일별 관측가 · 원 / OHLC·수정주가·VWMA100 미연동</p>
+          <p>일별 관측가 · 원 / OHLC·수정주가·장기 추세선 미연동</p>
           {!prices.length
             ? '관측값 없음'
             : prices.map((r) => (

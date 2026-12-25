@@ -7,7 +7,6 @@ on:
       - 'shared/naver-news.mjs'
       - 'shared/market-briefing.mjs'
       - 'shared/market-session.mjs'
-      - 'shared/vwma-format.mjs'
       - 'shared/market-indicator-quotes.mjs'
       - 'src/data/stock-map.json'
       - 'src/data/stock-map-verified.json'
@@ -207,10 +206,3 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
         run: node scripts/verify-integrated-investor.mjs
-
-      - name: Initialize and verify VWMA scanner from last closed session
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
-        run: node scripts/verify-vwma-scanner.mjs
-

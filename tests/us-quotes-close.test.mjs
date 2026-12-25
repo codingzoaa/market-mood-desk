@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {fetchMovers,okMovers,regularClose} from '../worker/us-quotes.mjs';
+const sym=i=>'A'+String.fromCharCode(65+Math.floor(i/26))+String.fromCharCode(65+i%26),end=Date.parse('2026-12-24T18:00:00Z')/1000,J=x=>new Response(JSON.stringify(x));
+const rows=Array.from({length:220},(_,i)=>({symbol:sym(i),name:'N'+i,lastsale:'$100',pctchange:'0%',volume:'1000',marketCap:'50000000000',sector:'',industry:''}));
+const net=(fail=false)=>async u=>{u=String(u);if(u.includes('screener'))return J({data:{rows}});
+ if(u.includes('watchlist'))return J({data:[...u.matchAll(/symbol=([a-z]+)%7c/g)].map(m=>({symbol:m[1].toUpperCase(),lastSalePrice:'$99',previousClosePrice:'100',volume:String(1000+m[1].charCodeAt(2)),lastTradeTimestampDateTime:'2026-12-24T18:20:00Z'}))});
+ if(fail)return new Response('',{status:500});const s=decodeURIComponent(u.split('/chart/')[1].split('?')[0]);return J({chart:{result:[{meta:{symbol:s,regularMarketTime:end,regularMarketPrice:101,chartPreviousClose:100,currentTradingPeriod:{regular:{end}}}}]}});};
+test('after an early close the list uses the regular-session close, once',async()=>{const now=new Date('2026-12-24T18:22:00Z'),m=await fetchMovers(net(),now,null);
+ assert.equal(m.final,true);assert.equal(m.value.length,10);assert.ok(m.value.every(x=>x.price===101&&x.changePct===1));assert.equal(okMovers(m).final,true);assert.equal(await fetchMovers(net(),now,{movers:m}),null);});
+test('without closing prices the previous list is kept',async()=>{await assert.rejects(fetchMovers(net(true),new Date('2026-12-24T21:10:00Z'),null),/MOVERS_CLOSE_SHORT/);});
+test('during the session live prices are used',async()=>{const m=await fetchMovers(net(),new Date('2026-12-24T17:50:00Z'),null);assert.equal(m.final,undefined);assert.equal(m.value[0].price,99);});
+test('regularClose needs the same session',()=>assert.throws(()=>regularClose({chart:{result:[{meta:{symbol:'A',regularMarketTime:end,regularMarketPrice:1,chartPreviousClose:1}}]}},'A','2026-12-23'),/QUOTE_SESSION/));

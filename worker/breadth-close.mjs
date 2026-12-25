@@ -1,5 +1,6 @@
 import {createCoordinatedSession as createSession} from './ls-session.mjs';
 import {accessToken,tr,number,kst} from './ls.mjs';
+import {readAdjustments,applyAdjustment} from './price-adjust.mjs';
 const HIST=300,FEED=65,METHOD='LS_KRX_DAILY_RAW_CLOSE_V2_300D',QP='breadth-prices-q:',pref=m=>m==='KOSDAQ'?QP:'breadth-prices:';
 const key='breadth-close:progress',pause=()=>new Promise(r=>setTimeout(r,1150));
 const put=(env,id,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(value)).run();
@@ -10,6 +11,9 @@ export function breadthMaster(rows){if(!Array.isArray(rows))throw Error('BREADTH
 export function breadthUniverse(rows){if(!Array.isArray(rows))throw Error('BREADTH_MASTER_SHAPE');const kospi=breadthMaster(rows),seen=new Set(kospi),kosdaq=[],names={};
  for(const r of rows){const code=String(r.shcode||'');if(/^[0-9A-Z]{6}$/.test(code)&&typeof r.hname==='string')names[code]=r.hname.trim().slice(0,40);if(String(r.gubun)!=='2'||String(r.etfgubun)!=='0'||String(r.spac_gubun||'N')==='Y'||!/^[0-9A-Z]{6}$/.test(code))continue;if(seen.has(code))throw Error('BREADTH_MASTER_DUPLICATE');seen.add(code);kosdaq.push(code);}
  if(kosdaq.length<900||kosdaq.length>2400)throw Error('BREADTH_MASTER_COVERAGE_KOSDAQ');const markets={};kospi.forEach(c=>markets[c]='KOSPI');kosdaq.sort().forEach(c=>markets[c]='KOSDAQ');return {symbols:[...kospi,...kosdaq.sort()],markets,names};}
+/** 권리락(액면분할·무상증자 등)이 난 종목: LS 기준가(현재가에서 전일대비를 뺀 값)가 저장된 직전 종가와 다르면 수정주가를 다시 받아야 합니다. */
+export function exRightsSymbols(previous,rows,date){const day=date.replaceAll('-',''),out=[];for(const r of rows){const price=Number(r.price),diff=Math.abs(Number(r.change)),sign=String(r.sign??'');if(!(price>0)||r.change==null||!Number.isFinite(diff)||!/^[1-5]$/.test(sign))continue;
+  const base=price+(sign<='2'?-diff:sign>='4'?diff:0),last=(previous[r.shcode]?.bars||[]).filter(b=>b.date<day&&b.close>0).at(-1);if(base>0&&last&&Math.abs(base/last.close-1)>.005)out.push(r.shcode);}return out;}
 const optPx=v=>{const n=Number(v);return Number.isFinite(n)&&n>0&&n<1e9?n:null;};
 // 고가·저가는 있으면 함께 보관합니다(개인 노트의 장중 도달 확인용). 없으면 종가만 둡니다.
 const withHL=(bar,r)=>{const h=optPx(r?.high),l=optPx(r?.low);if(h)bar.high=h;if(l)bar.low=l;return bar;};
@@ -39,7 +43,7 @@ export async function collectBreadthClose(env){
   }else{
    for(let j=0;j<5&&p.next<p.total;j++){
     const symbols=p.symbols.slice(p.next,p.next+50),previous={},mk=s_=>p.markets?.[s_]||'KOSPI';const saved=await env.DB.prepare('SELECT payload FROM state WHERE id IN ('+symbols.map(()=>'?').join(',')+')').bind(...symbols.map(symbol=>pref(mk(symbol))+symbol)).all();for(const row of saved.results){const value=JSON.parse(row.payload);previous[value.symbol]=value;}
-    const result=await request('t8407',{nrec:symbols.length,shcode:symbols.join('')}),items=appendBreadthQuotes(previous,result.data.t8407OutBlock1,symbols,date,p.markets||{});
+    const result=await request('t8407',{nrec:symbols.length,shcode:symbols.join('')}),items=appendBreadthQuotes(previous,result.data.t8407OutBlock1,symbols,date,p.markets||{});p.exRights=[...(p.exRights||[]),...exRightsSymbols(previous,result.data.t8407OutBlock1,date)].slice(0,400);
     // 새로 들어온 종목(영문 섞인 코드 등)은 일봉 이력이 없으므로 마지막에 따로 채웁니다.
     p.fill=p.fill||[];for(const it of items)if(it.bars.length<20&&!p.fill.includes(it.symbol)&&p.fill.length<400)p.fill.push(it.symbol);await env.DB.prepare('INSERT INTO state(id,payload) VALUES '+items.map(()=>'(?,?)').join(',')+' ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(...items.flatMap(item=>[pref(item.market)+item.symbol,JSON.stringify(item)])).run();p.next+=symbols.length;await put(env,key,{...p,checkedAt:new Date().toISOString()});
    }
@@ -65,7 +69,7 @@ export async function breadthCloseFeed(env){
 export function closeShape(c){const w=c.slice(-250),last=c.at(-1),h20=Math.max(...c.slice(-20)),lo=Math.min(...w);let pk=0,mdd=0;for(const v of w){pk=Math.max(pk,v);mdd=Math.min(mdd,v/pk-1)}const t=c.slice(-60);return{dd20:r2((last/h20-1)*100),reb:r2((last/lo-1)*100),mdd:r2(mdd*100),p:t.filter((_,i)=>(t.length-1-i)%3===0)}}
 const ret=(c,n)=>c.length>n&&c[c.length-1-n]>0?(c.at(-1)/c[c.length-1-n]-1)*100:null,r2=v=>v==null?null:Math.round(v*100)/100;
 /** Pure: per-stock 52-week/RS statistics and daily market-wide breadth series from raw daily bars. */
-export function stockStats(records,{date,indices=[],kosdaqIndices=[],names={}}={}){
+export function stockStats(records,{date,indices=[],kosdaqIndices=[],names={},adjusted=false}={}){
  const ix={KOSPI:indices.map(x=>x.close),KOSDAQ:kosdaqIndices.map(x=>x.close)},stocks=[],agg={KOSPI:{},KOSDAQ:{}};
  for(const x of records){const b=(x.bars||[]).filter(q=>q&&q.close>0);if(b.length<21)continue;const c=b.map(q=>q.close),m=x.market==='KOSDAQ'?'KOSDAQ':'KOSPI',A=agg[m],I=ix[m];
   const w=c.slice(-250),hi=Math.max(...w),lo=Math.min(...w),last=c.at(-1),ma20=c.slice(-20).reduce((a,v)=>a+v,0)/20,full=c.length>=250,shape=closeShape(c);
@@ -76,8 +80,8 @@ export function stockStats(records,{date,indices=[],kosdaqIndices=[],names={}}={
    if(i>=249){let h=0,l=Infinity;for(let j=i-249;j<=i;j++){h=Math.max(h,b[j].close);l=Math.min(l,b[j].close)}o.n52++;if(b[i].close>=h)o.nh++;if(b[i].close<=l)o.nl++}}}
  const series={};for(const m of ['KOSPI','KOSDAQ']){const A=agg[m];series[m]=Object.keys(A).sort().filter(d=>A[d].n>=200).map(d=>{const o=A[d];return{date:d,n:o.n,up:o.up,dn:o.dn,advVolPct:o.tv?r2((o.uv-o.dv)/o.tv*100):null,above20Pct:o.n20>=200?r2(o.a20/o.n20*100):null,newHigh:o.n52>=200?o.nh:null,newLow:o.n52>=200?o.nl:null,n52:o.n52}})}
  const idxRet=I=>I.length>=21?{r5:r2(ret(I,5)),r20:r2(ret(I,20)),r60:r2(ret(I,60)),c:I.at(-1),dd:r2((I.at(-1)/Math.max(...I.slice(-250))-1)*100),...closeShape(I)}:null;
- return {date,method:'LS_KRX_DAILY_RAW_CLOSE_STATS_V1',unadjusted:true,count:stocks.length,index:{KOSPI:idxRet(ix.KOSPI),KOSDAQ:idxRet(ix.KOSDAQ)},series,stocks};
+ return {date,method:adjusted?'LS_KRX_DAILY_ADJUSTED_CLOSE_STATS_V2':'LS_KRX_DAILY_RAW_CLOSE_STATS_V1',unadjusted:!adjusted,count:stocks.length,index:{KOSPI:idxRet(ix.KOSPI),KOSDAQ:idxRet(ix.KOSDAQ)},series,stocks};
 }
-async function buildStockStats(env,p){const records=[];for(let i=0;i<p.symbols.length;i+=100){const part=p.symbols.slice(i,i+100),rows=await env.DB.prepare('SELECT payload FROM state WHERE id IN ('+part.map(()=>'?').join(',')+')').bind(...part.map(s_=>pref(p.markets?.[s_]||'KOSPI')+s_)).all();for(const r of rows.results){try{const x=JSON.parse(r.payload);if(x.collectedFor===p.date)records.push(x)}catch{}}}
- const stats=stockStats(records,{date:p.date,indices:p.indices,kosdaqIndices:p.kosdaqIndices||[],names:p.names||{}});stats.observedAt=new Date().toISOString();stats.expected=p.total;await put(env,'stock-stats:last',stats);}
+export async function buildStockStats(env,p){const adj=await readAdjustments(env);const records=[];for(let i=0;i<p.symbols.length;i+=100){const part=p.symbols.slice(i,i+100),rows=await env.DB.prepare('SELECT payload FROM state WHERE id IN ('+part.map(()=>'?').join(',')+')').bind(...part.map(s_=>pref(p.markets?.[s_]||'KOSPI')+s_)).all();for(const r of rows.results){try{const x=JSON.parse(r.payload);if(x.collectedFor===p.date)records.push(applyAdjustment(x,adj.get(x.symbol)))}catch{}}}
+ const stats=stockStats(records,{date:p.date,indices:p.indices,kosdaqIndices:p.kosdaqIndices||[],names:p.names||{},adjusted:adj.size>=p.symbols.length*.9});stats.adjustedCount=adj.size;stats.observedAt=new Date().toISOString();stats.expected=p.total;await put(env,'stock-stats:last',stats);}
 export async function stockStatsFeed(env){return (await get(env,'stock-stats:last'))||{status:'PENDING'};}
