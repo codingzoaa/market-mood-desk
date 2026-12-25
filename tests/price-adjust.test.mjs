@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {adjustmentDiff,applyAdjustment,adjustQueue,priceAdjustWindow,collectPriceAdjust,priceAdjustStatus} from '../worker/price-adjust.mjs';
+import {adjustmentDiff,applyAdjustment,lastAdjustedDate,adjustQueue,priceAdjustWindow,collectPriceAdjust,priceAdjustStatus} from '../worker/price-adjust.mjs';
 import {exRightsSymbols,stockStatsFeed} from '../worker/breadth-close.mjs';
 import {SQLiteD1} from './helpers/sqlite-d1.mjs';
 test('only split-affected days are kept and laid over the raw closes',()=>{
@@ -22,4 +22,9 @@ test('a pass fetches adjusted closes, rebuilds the statistics and then stops',as
  const env={DB:db,LS_APP_KEY:'k',LS_APP_SECRET:'s'},opt={now:new Date('2026-12-26T11:00:00+09:00'),connect:async()=>({fetch(){},async close(){}}),authorize:async()=>'t',pause:async()=>{},request:async(t,code,input)=>{assert.equal(input.sujung,'Y');return {data:{t8410OutBlock1:days.map(d=>({date:d,close:100,jdiff_vol:1}))}};}};
  assert.equal(await collectPriceAdjust(env,opt),0);const s=await stockStatsFeed(env);assert.equal(s.unadjusted,false);assert.equal(s.stocks[0].dd,0);assert.equal((await priceAdjustStatus(env)).status,'COMPLETE');
  assert.equal(await collectPriceAdjust(env,{...opt,request:async()=>assert.fail('done for this date')}),0);
- assert.equal(JSON.parse(db.sqlite.prepare("SELECT payload FROM state WHERE id='breadth-prices:000001'").get().payload).bars[0].close,500);});
+ assert.equal(JSON.parse(db.sqlite.prepare("SELECT payload FROM state WHERE id='breadth-prices:000001'").get().payload).bars[0].close,500);
+ db.sqlite.prepare("UPDATE state SET payload=json_remove(payload,'$.v') WHERE id='price-adjust:progress'").run();db.sqlite.prepare("DELETE FROM state WHERE id='stock-stats:last'").run();
+ assert.equal(await collectPriceAdjust(env,{...opt,request:async()=>assert.fail('stored closes are reused')}),0);assert.equal((await stockStatsFeed(env)).stocks[0].dd,0);});
+test('scattered recent differences without a split keep the stored closes',()=>{const bars=Array.from({length:40},(_,i)=>({date:String(20261001+i),close:1000,volume:1})),noise={'20261036':1010,'20261039':990,'20261040':1100};
+ assert.equal(lastAdjustedDate(bars,noise),null);assert.deepEqual(applyAdjustment({bars},noise).bars,bars);
+ const split={...Object.fromEntries(bars.slice(0,38).map(b=>[b.date,200])),'20261040':990},r=applyAdjustment({bars},split).bars;assert.equal(lastAdjustedDate(bars,split),'20261038');assert.equal(r[37].close,200);assert.equal(r[38].close,1000);assert.equal(r[39].close,1000);});
