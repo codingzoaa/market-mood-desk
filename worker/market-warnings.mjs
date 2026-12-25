@@ -20,6 +20,16 @@ export function warnRow(r,kind){
  if(r.reason!==undefined)out.reason=String(r.reason||'').trim().slice(0,60);
  return out;
 }
+const KIND='https://kind.krx.co.kr',strip=s=>s.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
+/** KIND 목록 표에서 종목명 열만 뽑습니다. */
+export const kindNames=(html,col)=>{const body=(String(html).match(/<tbody[\s\S]*?<\/tbody>/i)||[''])[0];return [...new Set([...body.matchAll(/<tr[\s\S]*?<\/tr>/gi)].map(m=>[...m[0].matchAll(/<td[\s\S]*?<\/td>/gi)].map(c=>strip(c[0]))[col]).filter(Boolean))].slice(0,1000);};
+/** KRX KIND 투자주의환기·매매거래정지 종목명(LS 목록에 없는 코넥스 등까지 포함). */
+export async function fetchKindFlags(fetcher=globalThis.fetch,now=new Date()){
+ const list=async(path,method,forward,col,extra)=>{const r=await fetcher(KIND+path,{method:'POST',redirect:'error',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'Mozilla/5.0','Referer':KIND+path+'?method='+method.replace('Sub','Main')},body:new URLSearchParams({method,forward,currentPageSize:'3000',pageIndex:'1',searchCorpName:'',repIsuSrtCd:'',...extra}).toString(),signal:AbortSignal.timeout(20000)});
+  if(!r.ok)throw Error('KIND_HTTP_'+r.status);const cs=/euc-kr/i.test(r.headers.get('content-type')||'')?'euc-kr':'utf-8';return kindNames(new TextDecoder(cs).decode(await r.arrayBuffer()),col);};
+ const hwangi=await list('/investwarn/hwangiissue.do','searchHwangiIssueSub','hwangiissue_sub',0,{orderMode:'1',orderStat:'D'}),halt=await list('/investwarn/tradinghaltissue.do','searchTradingHaltIssueSub','tradinghaltissue_sub',1,{marketType:'0'});
+ if(!hwangi.length||!halt.length)throw Error('KIND_EMPTY');return {asOf:now.toISOString(),hwangi,halt};
+}
 /** Compare with the previous list: who left since last time (= 해제). */
 export function diffReleased(prev,cur,date){
  const out=[];
@@ -40,7 +50,7 @@ async function pages(token,fetcher,pause,code,jongchk){
  }
  return rows;
 }
-export async function collectMarketWarnings(env,{now=new Date(),force=false,pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+export async function collectMarketWarnings(env,{now=new Date(),force=false,kindFetch=globalThis.fetch,pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
  if(!env.LS_APP_KEY||!env.LS_APP_SECRET||!env.DB)return {status:'not_configured'};
  if(!force&&!marketWarningsWindow(now))return {status:'outside_window'};
  const prev=await get(env,ID),date=kst(now).date;
@@ -56,7 +66,8 @@ export async function collectMarketWarnings(env,{now=new Date(),force=false,paus
   }
   const total=Object.values(lists).reduce((a,l)=>a+l.length,0);if(!total||errors.warning)throw Error('MARKET_WARNINGS_'+(errors.warning||'EMPTY'));
   const fresh=Object.fromEntries(Object.keys(lists).filter(k=>!errors[k]).map(k=>[k,lists[k]])),released=[...diffReleased(prev?{lists:Object.fromEntries(Object.entries(prev.lists||{}).filter(([k])=>fresh[k]))}:null,fresh,date),...(prev?.released||[])].filter((x,i,a)=>a.findIndex(y=>y.symbol===x.symbol&&y.kind===x.kind&&y.releasedOn===x.releasedOn)===i).filter(x=>Date.parse(date)-Date.parse(x.releasedOn)<=KEEP_RELEASED*86400e3).slice(0,200);
-  const value={version:1,date,asOf:new Date().toISOString(),source:'LS증권 t1405 투자경고/매매정지/투자위험/단기과열 · t1404 투자주의환기',lists,released,errors,fields:sample};
+  let kind=prev?.kind||null;try{kind=await fetchKindFlags(kindFetch);}catch(e){errors.kind=String(e?.message||'FAILED').replace(/[^A-Z0-9_]/gi,'').slice(0,40);}
+  const value={version:1,date,asOf:new Date().toISOString(),source:'LS증권 t1405 투자경고/매매정지/투자위험/단기과열 · t1404 투자주의환기',lists,...(kind?{kind}:{}),released,errors,fields:sample};
   await put(env,ID,value);
   return {status:'collected',counts:Object.fromEntries(Object.entries(lists).map(([k,l])=>[k,l.length])),released:released.length};
  }catch(e){const err=String(e?.code||e?.message||'FAILED').replace(/[^A-Z0-9_]/gi,'').slice(0,60);await put(env,'market-warnings:error',{at:new Date().toISOString(),error:err}).catch(()=>{});return {status:'failed',error:err};}

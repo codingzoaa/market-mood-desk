@@ -9,7 +9,7 @@ test('state key prefix range preserves canonical records and uses the primary-ke
  try{
   db.exec('CREATE TABLE state(id TEXT PRIMARY KEY,payload TEXT NOT NULL)');
   const insert=db.prepare('INSERT INTO state VALUES(?,?)');
-  for(const id of ['details:2026-11-30','details:2026-12-01','details:2026-12-07','details-other:2026-12-07','details;','breadth-prices:005930','vwma-relay:v1:nonce:1'])insert.run(id,'{}');
+  for(const id of ['details:2026-11-30','details:2026-12-01','details:2026-12-07','details-other:2026-12-07','details;','breadth-prices:005930','other-relay:v1:nonce:1'])insert.run(id,'{}');
   for(let i=0;i<1000;i++)insert.run('unrelated:'+i,'{}');
   const before=db.prepare("SELECT id FROM state WHERE id LIKE 'details:%' ORDER BY id DESC LIMIT 365").all();
   const sql="SELECT id FROM state WHERE id >= 'details:' AND id < 'details;' ORDER BY id DESC LIMIT 365";

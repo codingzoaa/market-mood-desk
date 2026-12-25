@@ -7,7 +7,6 @@ const links = [
   ['watchlist', '관심종목'],
   ['events', '통합 일정'],
   ['signals', '시장 분석'],
-  ['stocks/vwma', '트레이딩 도구'],
   ['lab', '전략 백테스트'],
   ['data-status', '데이터 상태'],
 ];

@@ -8,7 +8,6 @@ import {runUsLive,readUsLive,legacyItems} from './us-live.mjs';
 import {collectNewsInsight,readNewsInsight} from './news-insight.mjs';
 import {collectThemeWhy,readThemeWhy} from './theme-why.mjs';
 import {recordDataHealth,readDataHealth} from './data-health.mjs';
-import {hourlyVwmaEnabled} from './vwma-notification-policy.mjs';
 import {readDailyInvestor,collectDailyInvestor,handleCollectDailyInvestor} from './investor-daily.mjs';
 import {autoClassifyPending,readAutoClassificationStatus,handleAutoClassification} from './auto-classification.mjs';
 import {collectSessionLeaders,readSessionLeaders} from './session-leaders.mjs';
@@ -21,10 +20,6 @@ import {collectUSQuotes,readUSQuotes,handleUSQuotes,collectFinnhub} from './us-q
 import {collectMacroKR,readMacroKR} from './macro-kr.mjs';
 import {readSectorPath} from './sector-path.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
-import {deliverVwmaScheduled,handleVwmaRelay} from './vwma-relay.mjs';
-import {handleVwmaBootstrap} from './vwma-bootstrap.mjs';
-import {collectVwmaScanner,readVwmaScanner,vwmaCollectionWindow} from './vwma-scanner.mjs';
-import {deliverVwmaAlerts,readVwmaAlertStatus} from './vwma-alerts.mjs';
 import {stockNewsWindow,collectStockNews,readStockNews} from './stock-news.mjs';
 import {handleLSSessionLock} from './ls-session-lock.mjs';
 import {recoverPreviousIntraday} from './previous-intraday-recovery.mjs';
@@ -37,6 +32,7 @@ import {collectProgramFlow,programWindow} from './program-flow.mjs';
 import {probeVenueFlows} from './flow-venue-probe.mjs';
 import {deliverScheduled,DELIVERY_CRONS} from './telegram-delivery.mjs';
 import {safeCollectNaverHeatmap,readNaverHeatmap,naverHeatmapWindow} from './naver-heatmap.mjs';
+import {collectPriceAdjust,priceAdjustPending,priceAdjustStatus} from './price-adjust.mjs';
 import {collectBreadthClose,breadthCloseFeed,breadthCloseWindow,stockStatsFeed} from './breadth-close.mjs';
 import {recoverPutHistory} from './put-history.mjs';
 import {putDailyFeed} from './put-daily.mjs';
@@ -152,8 +148,6 @@ export default {
   if(new URL(request.url).pathname==='/internal/market-indicators')return handleMarketIndicators(request,env);
   if(new URL(request.url).pathname==='/internal/us-quotes')return handleUSQuotes(request,env);
   if(new URL(request.url).pathname==='/internal/nq-live')return handleNqIngest(request,env);
-  if(new URL(request.url).pathname==='/internal/vwma-delivery')return handleVwmaRelay(request,env);
-  if(new URL(request.url).pathname==='/internal/vwma-bootstrap')return handleVwmaBootstrap(request,env);
   if(new URL(request.url).pathname==='/internal/session-recovery')return handleSessionRecovery(request,env,{collect,enrichDetails,collectClosingFlows,recoverIntradayFlows,collectProgramFlow,safeCollectSectorEtfs,probeVenueFlows});
   if(new URL(request.url).pathname==='/internal/sector-recovery')return handleSectorRecovery(request,env);
   const origin=request.headers.get('origin');const allowed=env.ALLOWED_ORIGIN||'https://codingzoaa.github.io';
@@ -190,7 +184,6 @@ export default {
   if(path==='/api/nq-live'){try{return reply(await readNqLive(env));}catch{return reply({error:'NQ_LIVE_UNAVAILABLE'},503);}}
   if(path==='/api/us-quotes'){try{return reply(await readUSQuotes(env));}catch{return reply({error:'US_QUOTES_UNAVAILABLE'},503);}}
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
-  if(path==='/api/vwma-scanner'){try{return reply({...await readVwmaScanner(env),notificationPolicy:{hourlyEnabled:hourlyVwmaEnabled(env),finalReportEnabled:true},alerts:await readVwmaAlertStatus(env)});}catch{return reply({error:'SCANNER_STORAGE_UNAVAILABLE'},503);}}
   if(path==='/health')return reply({service:'market-note-ls',status:READY(env)?'configured':'setup_required'});
   if(path==='/api/sector-stock-news'){const date=new URL(request.url).searchParams.get('date'),id=new URL(request.url).searchParams.get('id');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||(id&&!/^[a-zA-Z0-9]{24}$/.test(id)))return reply({error:'INVALID_NEWS_QUERY'},400);try{return reply(await readStockNews(env,date,id));}catch{return reply({error:'NEWS_STORAGE_UNAVAILABLE'},503);}}
   if(!['/api/drawdown','/api/stock-search','/api/breadth-close','/api/stock-stats','/api/put-kospi-daily','/api/stock-map','/api/dashboard','/api/sector-stock-news','/api/status','/api/market-details','/api/correlation','/api/sector-etfs','/api/etf-holdings','/api/pension-kospi-daily','/api/telegram-delivery-status','/api/investor-flow-venues'].includes(path))return reply({error:'NOT_FOUND'},404);
@@ -220,7 +213,7 @@ export default {
     return reply({date,reports,sectorNews:{provider:'NAVER_NEWS_SEARCH_XML',mode:'GITHUB_RELAY',configured:Boolean(env.NAVER_CLIENT_ID&&env.NAVER_CLIENT_SECRET),relay:await relayNewsStatus(env,date)},internalSigning:{dedicatedKey:dedicatedSigningKey(env)},source:'Cloudflare D1 / Telegram API'});
    }
    if(path==='/api/breadth-close')return reply(await breadthCloseFeed(env));
-   if(path==='/api/stock-stats')return reply(await stockStatsFeed(env));
+   if(path==='/api/stock-stats')return reply({...await stockStatsFeed(env),adjustRun:await priceAdjustStatus(env)});
    if(path==='/api/put-kospi-daily')return reply(await putDailyFeed(env));
    if(path==='/api/stock-map')return reply(await readStockRegistry(env));
    if(path==='/api/pension-kospi-daily'){
@@ -293,18 +286,13 @@ export default {
   if(event.cron!=='*/5 * * * *'&&pnotesWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(runPersonalNotes(env).catch(()=>null).then(()=>sendPnoteDigest(env)).catch(()=>null));
   if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(runUsLive(env,new Date(event.scheduledTime||Date.now())).catch(()=>null).then(()=>collectNewsInsight(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>collectThemeWhy(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null));ctx.waitUntil(collectFinnhub(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
   ctx.waitUntil(collectDailyInvestor(env));
+  if(event.cron==='*/5 * * * *'&&env.COLLECTOR)ctx.waitUntil(priceAdjustPending(env).then(due=>due?env.COLLECTOR.get(env.COLLECTOR.idFromName('price-adjust-v1')).fetch('https://collector.internal/price-adjust',{method:'POST'}):null).catch(()=>null));
   if(event.cron==='*/5 * * * *')ctx.waitUntil(collectInvestorTop(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null).then(()=>collectMarketWarnings(env,{now:new Date(event.scheduledTime||Date.now())})).catch(()=>null).then(()=>collectStockThemes(env,{now:new Date(event.scheduledTime||Date.now())})).catch(()=>null));
   // The all-day classification tick only reuses the former 08–15 quote slots.
   // Existing briefing cron strings and market collectors retain their schedule.
   if(event.cron==='*/5 * * * *'){const clock=kst(new Date(event.scheduledTime||Date.now()));if(['Sat','Sun'].includes(clock.weekday)||clock.time<'0800'||clock.time>='1600')return;}
 
   ctx.waitUntil(collectSessionLeaders(env));
-  // Scanner runs independently and still shares the app-key session coordinator.
-  if(env.COLLECTOR&&vwmaCollectionWindow())ctx.waitUntil(env.COLLECTOR.get(env.COLLECTOR.idFromName('vwma-fast-v1')).fetch('https://collector.internal/vwma-fast',{method:'POST'}));
-  // Reports read stored results independently of long-running LS collection.
-  const reportAt=new Date(event.scheduledTime||Date.now()),reportClock=kst(reportAt).time;
-  if(env.COLLECTOR&&['0900','2000'].includes(reportClock))ctx.waitUntil(env.COLLECTOR.get(env.COLLECTOR.idFromName('vwma-final-report-v1')).fetch('https://collector.internal/vwma-final-report',{method:'POST',body:reportAt.toISOString()}));
-  else ctx.waitUntil(deliverVwmaScheduled(env,{now:reportAt}));
   ctx.waitUntil((async()=>{
   if(env.COLLECTOR&&stockNewsWindow()){const id=env.COLLECTOR.idFromName('stock-news-nws-v1');await env.COLLECTOR.get(id).fetch('https://collector.internal/stock-news',{method:'POST'});}
   // Share existing 5-minute collection Cron slots; no additional Cloudflare Cron triggers needed.
@@ -334,13 +322,11 @@ export class CollectorAlarm {
  async fetch(request,now=new Date()){
   if(this.env.MARKET_COLLECTION_PAUSED==='1')return new Response(null,{status:503});
   if(new URL(request.url).pathname.startsWith('/ls-session/'))return handleLSSessionLock(request,this.state,now.getTime());
-  if(request.method==='POST'&&new URL(request.url).pathname==='/vwma-final-report'){const at=await request.text();if(!Number.isFinite(Date.parse(at))||Math.abs(Date.now()-Date.parse(at))>15*60000)return new Response(null,{status:400});await this.state.storage.put('vwma-final-report',at);if(await this.state.storage.getAlarm()===null)await this.state.storage.setAlarm(Date.now()+100);return new Response(null,{status:202});}
-  if(request.method==='POST'&&new URL(request.url).pathname==='/vwma-fast'){if(!vwmaCollectionWindow(now))return new Response(null,{status:204});await this.state.storage.put('vwma-fast-only',true);if(await this.state.storage.getAlarm()===null)await this.state.storage.setAlarm(Date.now()+100);return new Response(null,{status:202});}
-  if(request.method==='POST'&&new URL(request.url).pathname==='/vwma-bootstrap'){const job=await request.json();if(!/^\d{4}-\d{2}-\d{2}$/.test(job.date||'')||!(Number.isInteger(job.offset)&&job.offset>=0&&job.offset<50&&job.offset%5===0))return new Response(null,{status:400});await this.state.storage.put('vwma-bootstrap-job',job);if(await this.state.storage.getAlarm()===null)await this.state.storage.setAlarm(Date.now()+100);return new Response(null,{status:202});}
   if(request.method==='POST'&&new URL(request.url).pathname==='/stock-news'){if(!stockNewsWindow(now))return new Response(null,{status:204});if((await this.state.storage.get('stock-news-active-until')||0)>now.getTime())return new Response(null,{status:202});await this.state.storage.put('stock-news-only',true);if(await this.state.storage.getAlarm()===null)await this.state.storage.setAlarm(Date.now()+100);return new Response(null,{status:202});}
   if(request.method==='POST'&&new URL(request.url).pathname==='/drawdown'){const symbol=new URL(request.url).searchParams.get('symbol');if(!validSymbol(symbol))return new Response(null,{status:400});await this.state.storage.put('drawdown-symbol',symbol);if(await this.state.storage.getAlarm()===null)await this.state.storage.setAlarm(Date.now()+100);return new Response(null,{status:202});}
   if(request.method==='POST'&&new URL(request.url).pathname==='/program'){if(!programWindow(now))return new Response(null,{status:204});await this.state.storage.put('program-only',true);if(await this.state.storage.getAlarm()===null)await this.state.storage.setAlarm(Date.now()+100);return new Response(null,{status:202});}
   if(request.method==='POST'&&new URL(request.url).pathname==='/naver'){if(!naverHeatmapWindow(now))return new Response(null,{status:204});await this.state.storage.put('naver-only',true);if(await this.state.storage.getAlarm()===null)await this.state.storage.setAlarm(Date.now()+100);return new Response(null,{status:202});}
+  if(request.method==='POST'&&new URL(request.url).pathname==='/price-adjust'){await this.state.storage.put('price-adjust-only',true);if(await this.state.storage.getAlarm()===null)await this.state.storage.setAlarm(Date.now()+100);return new Response(null,{status:202});}
   if(request.method==='POST'&&new URL(request.url).pathname==='/breadth'){if(!breadthCloseWindow(now))return new Response(null,{status:204});await this.state.storage.put('breadth-only',true);if(await this.state.storage.getAlarm()===null)await this.state.storage.setAlarm(Date.now()+100);return new Response(null,{status:202});}
   if(request.method!=='POST'||new URL(request.url).pathname!=='/wake')return new Response(null,{status:405});
   if(!collectWindow(now))return new Response(null,{status:204});
@@ -348,7 +334,10 @@ export class CollectorAlarm {
   return new Response(null,{status:202});
  }
  async alarm(){if(this.env.MARKET_COLLECTION_PAUSED==='1')return;
-  const finalAt=this.state.storage.get&&await this.state.storage.get('vwma-final-report');if(finalAt){await this.state.storage.setAlarm(Date.now()+30000);const result=await deliverVwmaScheduled(this.env,{now:new Date(finalAt)});if(result.status!=='awaiting-final-capture'){await this.state.storage.delete('vwma-final-report');await this.state.storage.deleteAlarm();}return;}if(this.state.storage.get&&await this.state.storage.get('vwma-fast-only')){if(!vwmaCollectionWindow())return;await this.state.storage.setAlarm(Date.now()+60000);try{await collectVwmaScanner(this.env);await deliverVwmaAlerts(this.env,{recordOnly:true});}catch(e){if(e?.code!=='LS_SESSION_BUSY')console.warn('VWMA_PASS_FAILED',e?.code||e?.message||'UNKNOWN');}finally{if(vwmaCollectionWindow())await this.state.storage.setAlarm(Date.now()+10000);}return;}const vwmaJob=this.state.storage.get&&await this.state.storage.get('vwma-bootstrap-job');if(vwmaJob){try{await collectVwmaScanner(this.env,{bootstrap:vwmaJob});}finally{await this.state.storage.delete('vwma-bootstrap-job');}return;}if(this.state.storage.get&&await this.state.storage.get('stock-news-only')){await this.state.storage.put('stock-news-active-until',Date.now()+300000);try{await collectStockNews(this.env);}finally{await this.state.storage.delete('stock-news-active-until');}return;}const drawdownSymbol=this.state.storage.get&&await this.state.storage.get('drawdown-symbol');if(drawdownSymbol){await collectDrawdown(this.env,drawdownSymbol);return;}if(this.state.storage.get&&await this.state.storage.get('program-only')){await collectProgramFlow(this.env);try{await collectK200Futures(this.env);}catch(e){/* 선물 가격 수집 실패는 비차익·수급과 무관 */try{await this.env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('k200f-status',JSON.stringify({at:new Date().toISOString(),status:'error',error:String(e?.message||e).slice(0,120)})).run();}catch{}}return;}if(this.state.storage.get&&await this.state.storage.get('naver-only')){const pending=await safeCollectNaverHeatmap(this.env);if(pending&&naverHeatmapWindow())await this.state.storage.setAlarm(Date.now()+1500);return;}if(this.state.storage.get&&await this.state.storage.get('breadth-only')){const delay=await collectBreadthClose(this.env);if(delay&&breadthCloseWindow())await this.state.storage.setAlarm(Date.now()+delay);return;}if(!collectWindow())return;const next=(Math.floor(Date.now()/300000)+1)*300000;if(collectWindow(new Date(next)))await this.state.storage.setAlarm(next);await collectDetails(this.env);await collect(this.env);await collectProgramFlow(this.env);await recoverPreviousIntraday(this.env);await recoverPutHistory(this.env);await recoverIntradayFlows(this.env);const detailsPending=await enrichDetails(this.env);const etfsPending=await safeCollectSectorEtfs(this.env);if((detailsPending||etfsPending)&&collectWindow()){const retry=Date.now()+1500,scheduled=await this.state.storage.getAlarm();if(scheduled===null||retry<scheduled)await this.state.storage.setAlarm(retry);}}
+  // 없앤 VWMA 검색기가 남긴 예약: 지우고 끝냅니다(아래 일반 수집으로 넘어가지 않게).
+  if(this.state.storage.get)for(const k of ['vwma-final-report','vwma-fast-only','vwma-bootstrap-job'])if(await this.state.storage.get(k)){await this.state.storage.delete(k);return;}
+  if(this.state.storage.get&&await this.state.storage.get('price-adjust-only')){const delay=await collectPriceAdjust(this.env);if(delay)await this.state.storage.setAlarm(Date.now()+delay);return;}
+  if(this.state.storage.get&&await this.state.storage.get('stock-news-only')){await this.state.storage.put('stock-news-active-until',Date.now()+300000);try{await collectStockNews(this.env);}finally{await this.state.storage.delete('stock-news-active-until');}return;}const drawdownSymbol=this.state.storage.get&&await this.state.storage.get('drawdown-symbol');if(drawdownSymbol){await collectDrawdown(this.env,drawdownSymbol);return;}if(this.state.storage.get&&await this.state.storage.get('program-only')){await collectProgramFlow(this.env);try{await collectK200Futures(this.env);}catch(e){/* 선물 가격 수집 실패는 비차익·수급과 무관 */try{await this.env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind('k200f-status',JSON.stringify({at:new Date().toISOString(),status:'error',error:String(e?.message||e).slice(0,120)})).run();}catch{}}return;}if(this.state.storage.get&&await this.state.storage.get('naver-only')){const pending=await safeCollectNaverHeatmap(this.env);if(pending&&naverHeatmapWindow())await this.state.storage.setAlarm(Date.now()+1500);return;}if(this.state.storage.get&&await this.state.storage.get('breadth-only')){const delay=await collectBreadthClose(this.env);if(delay&&breadthCloseWindow())await this.state.storage.setAlarm(Date.now()+delay);return;}if(!collectWindow())return;const next=(Math.floor(Date.now()/300000)+1)*300000;if(collectWindow(new Date(next)))await this.state.storage.setAlarm(next);await collectDetails(this.env);await collect(this.env);await collectProgramFlow(this.env);await recoverPreviousIntraday(this.env);await recoverPutHistory(this.env);await recoverIntradayFlows(this.env);const detailsPending=await enrichDetails(this.env);const etfsPending=await safeCollectSectorEtfs(this.env);if((detailsPending||etfsPending)&&collectWindow()){const retry=Date.now()+1500,scheduled=await this.state.storage.getAlarm();if(scheduled===null||retry<scheduled)await this.state.storage.setAlarm(retry);}}
 }
 
 
