@@ -4,7 +4,7 @@ on:
     - cron: '7,22,37,52 * * * *'
   push:
     branches: [main]
-    paths: ['.github/workflows/market-indicator-refresh.yml','scripts/refresh-market-indicators.mjs','scripts/refresh-us-quotes.mjs','shared/market-indicator-quotes.mjs','worker/market-indicators.mjs','worker/us-quotes.mjs','worker/etf-close.mjs']
+    paths: ['.github/workflows/market-indicator-refresh.yml','scripts/refresh-market-indicators.mjs','scripts/refresh-us-quotes.mjs','shared/market-indicator-quotes.mjs','worker/market-indicators.mjs','worker/us-quotes.mjs','worker/etf-close.mjs','worker/us-close.mjs']
   workflow_dispatch:
 permissions:
   contents: read
