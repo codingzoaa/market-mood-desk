@@ -40,7 +40,9 @@ const etParts=now=>{const f=Object.fromEntries(new Intl.DateTimeFormat('en-US',{
 /** Fetches once per run while the US session (ET 09:25~17:00 on weekdays) is on, or when nothing is stored yet. */
 /** The screener carries the previous close only; live price and volume come from Nasdaq's quote watchlist (20 symbols a call). */
 export const WATCH_URL='https://api.nasdaq.com/api/quote/watchlist?';
-export function applyWatchlist(universe,quotes){const by=new Map();for(const q of quotes||[]){const sym=String(q?.symbol||'').toUpperCase(),price=num(q?.lastSalePrice),prev=Number(q?.previousClosePrice),vol=num(q?.volume),at=Date.parse(q?.lastTradeTimestampDateTime||'');
+/** 장 마감 뒤와 휴장일에는 Nasdaq이 날짜만(자정) 줍니다. 그대로 읽으면 뉴욕 기준 하루 전이 되므로 그날 16시(뉴욕)로 봅니다. */
+const watchAt=v=>Date.parse(String(v||'').replace(/^(\d{4}-\d{2}-\d{2})T00:00:00(\.0+)?$/,'$1T21:00:00Z'));
+export function applyWatchlist(universe,quotes){const by=new Map();for(const q of quotes||[]){const sym=String(q?.symbol||'').toUpperCase(),price=num(q?.lastSalePrice),prev=Number(q?.previousClosePrice),vol=num(q?.volume),at=watchAt(q?.lastTradeTimestampDateTime);
   if(sym&&price>0&&prev>0&&vol>=0&&Number.isFinite(at))by.set(sym,{price,prev,vol,at});}
  return universe.map(u=>{const q=by.get(u.symbol.replace('/','.'));if(!q)return null;return {...u,price:q.price,changePct:Math.round((q.price/q.prev-1)*1e5)/1e3,value:Math.round(q.price*q.vol),at:q.at};}).filter(Boolean);}
 /** Live quotes for the whole universe, 20 symbols a call and four calls at a time; failed calls are skipped. */
@@ -63,7 +65,7 @@ export async function fetchMovers(fetch,now=new Date(),old=null,{minCap=30e9,max
  if(over){const wide=k=>[...L].sort((a,b)=>b[k]-a[k]).slice(0,2*max).map(x=>x.symbol),ends=[...new Set([...cand,...wide('value'),...wide('changePct')])];const c=await batch(ends.map(x=>({id:x,symbol:x.replace('/','-')})),async q=>({id:q.id,...regularClose(await get(fetch,q.symbol,'?interval=1d&range=1d'),q.symbol,date)}));c.ok.forEach(x=>{closes[x.id]=x;yp[x.id]=x.prev;});if(c.ok.length<ends.length*.9)throw Error('MOVERS_CLOSE_SHORT');}
  const fix=over?L.filter(x=>closes[x.symbol]).map(x=>({...x,price:closes[x.symbol].close,changePct:Math.round((closes[x.symbol].close/closes[x.symbol].prev-1)*1e5)/1e3,value:Math.round(x.value/x.price*closes[x.symbol].close)})):yPrevFix(L,yp);
  const top2=k=>[...fix].sort((a,b)=>b[k]-a[k]).slice(0,max).map(({at,...x})=>x);
- return {date,asOf:new Date(last).toISOString(),count:L.length,gainers:top2('changePct'),value:top2('value'),...(over?{final:true}:{}),yprev:{date,v:YPREV_V,map:yp}};}
+ return {date,asOf:new Date(over&&session?session.end:last).toISOString(),count:L.length,gainers:top2('changePct'),value:top2('value'),...(over?{final:true}:{}),yprev:{date,v:YPREV_V,map:yp}};}
 /** 같은 세션 1일 차트의 정규장 종가·전일 종가·정규장 종료 시각. */
 export function regularClose(body,symbol,date){const prev=yPrevFromChart(body,symbol,date),m=body.chart.result[0].meta,close=Number(m.regularMarketPrice),end=Number(m.currentTradingPeriod?.regular?.end)*1000;if(!(close>0)||!(end>0))throw Error('QUOTE_VALUES');return {close,prev,end};}
 /* v2: 5일 일봉의 '세션 전날 종가'는 직전 거래일 종가가 비어 있으면 이틀 전 값이 잡혔다. 같은 세션 날짜의 1일 차트 meta.chartPreviousClose만 쓴다. */
@@ -144,7 +146,7 @@ const okIntra=v=>Array.isArray(v)&&v.length>=2&&v.length<=79&&v.every(x=>Array.i
 const okMover=m=>m&&/^[A-Z][A-Z.\/-]{0,7}$/.test(m.symbol||'')&&[m.price,m.changePct,m.value,m.cap].every(Number.isFinite)?{symbol:m.symbol,name:String(m.name||'').slice(0,40),price:m.price,changePct:m.changePct,value:m.value,cap:m.cap,ko:typeof m.ko==='string'?m.ko.slice(0,40):null}:null;
 export const okMovers=m=>{if(!m||!/^\d{4}-\d{2}-\d{2}$/.test(m.date||'')||!Number.isFinite(Date.parse(m.asOf))||!Array.isArray(m.gainers)||!Array.isArray(m.value))return null;const g=m.gainers.slice(0,10).map(okMover),v=m.value.slice(0,10).map(okMover);if(g.some(x=>!x)||v.some(x=>!x)||!g.length)return null;const yp=m.yprev&&/^\d{4}-\d{2}-\d{2}$/.test(m.yprev.date||'')&&m.yprev.map&&typeof m.yprev.map==='object'?{date:m.yprev.date,...(m.yprev.v?{v:m.yprev.v}:{}),map:Object.fromEntries(Object.entries(m.yprev.map).filter(([k,v])=>/^[A-Z][A-Z.\/-]{0,7}$/.test(k)&&Number.isFinite(v)&&v>0).slice(0,60))}:null;return {date:m.date,asOf:new Date(Date.parse(m.asOf)).toISOString(),count:Number.isFinite(m.count)?m.count:null,gainers:g,value:v,...(m.final===true?{final:true}:{}),...(yp?{yprev:yp}:{})};};
 /** Keeps the previous US session's final lists, for rank changes. */
-export function mergeMovers(old,nm){if(!nm)return old||null;const prev=old&&old.date!==nm.date?{date:old.date,gainers:old.gainers.map(x=>x.symbol),value:old.value.map(x=>x.symbol)}:old?.prev||null;return {...nm,prev};}
+export function mergeMovers(old,nm){if(!nm||old&&nm.date<old.date)return old||null;const prev=old&&old.date!==nm.date?{date:old.date,gainers:old.gainers.map(x=>x.symbol),value:old.value.map(x=>x.symbol)}:old?.prev||null;return {...nm,prev};}
 const okDaily=d=>{if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')||!d.series)return null;const series={};for(const s of dailySources){const rows=d.series[s.id];if(!Array.isArray(rows))continue;const v=rows.filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r?.date||'')&&Number.isFinite(r.close)&&r.close>0).map(r=>({date:r.date,close:r.close}));if(v.length>=120&&v.length<=800)series[s.id]=v;}return Object.keys(series).length?{date:d.date,series}:null;};
 /** Validates and merges a snapshot; keeps the last good quote of any symbol that failed this time. */
 /** 차트 데이터 보관: CNN이 주는 1년치에 그치지 않도록, 저장된 일별 값과 새로 받은 값을 날짜로 합쳐 최대 10년(3,650일)까지 쌓습니다. 같은 날은 새 값이 이깁니다. */

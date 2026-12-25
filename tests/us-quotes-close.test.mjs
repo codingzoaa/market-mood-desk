@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {fetchMovers,okMovers,regularClose} from '../worker/us-quotes.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {applyWatchlist,fetchMovers,mergeMovers,okMovers,regularClose} from '../worker/us-quotes.mjs';
 const sym=i=>'A'+String.fromCharCode(65+Math.floor(i/26))+String.fromCharCode(65+i%26),end=Date.parse('2026-12-24T18:00:00Z')/1000,J=x=>new Response(JSON.stringify(x));
 const rows=Array.from({length:220},(_,i)=>({symbol:sym(i),name:'N'+i,lastsale:'$100',pctchange:'0%',volume:'1000',marketCap:'50000000000',sector:'',industry:''}));
 const net=(fail=false)=>async u=>{u=String(u);if(u.includes('screener'))return J({data:{rows}});
@@ -9,3 +9,7 @@ test('after an early close the list uses the regular-session close, once',async(
 test('without closing prices the previous list is kept',async()=>{await assert.rejects(fetchMovers(net(true),new Date('2026-12-24T21:10:00Z'),null),/MOVERS_CLOSE_SHORT/);});
 test('during the session live prices are used',async()=>{const m=await fetchMovers(net(),new Date('2026-12-24T17:50:00Z'),null);assert.equal(m.final,undefined);assert.equal(m.value[0].price,99);});
 test('regularClose needs the same session',()=>assert.throws(()=>regularClose({chart:{result:[{meta:{symbol:'A',regularMarketTime:end,regularMarketPrice:1,chartPreviousClose:1}}]}},'A','2026-12-23'),/QUOTE_SESSION/));
+test('a date-only timestamp on a holiday keeps the session date',async()=>{const [x]=applyWatchlist([{symbol:'NVDA'}],[{symbol:'NVDA',lastSalePrice:'$141.83',previousClosePrice:140.81,volume:'116,821,247',lastTradeTimestampDateTime:'2026-12-24T00:00:00'}]);assert.equal(new Date(x.at).toISOString(),'2026-12-24T21:00:00.000Z');
+ const inner=net(),holiday=async u=>{const r=await inner(u);if(!String(u).includes('watchlist'))return r;const j=await r.json();j.data.forEach(q=>{q.lastTradeTimestampDateTime='2026-12-24T00:00:00';});return J(j);};
+ const m=await fetchMovers(holiday,new Date('2026-12-25T14:35:00Z'),{movers:{date:'2026-12-24'}});assert.equal(m.date,'2026-12-24');assert.equal(m.final,true);assert.equal(m.asOf,'2026-12-24T18:00:00.000Z');});
+test('an older session never replaces a newer one',()=>{const old={date:'2026-12-24',gainers:[],value:[]};assert.equal(mergeMovers(old,{date:'2026-12-23',gainers:[],value:[]}),old);});
