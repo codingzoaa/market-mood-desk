@@ -1,0 +1,35 @@
+name: Collect calendar events
+# 통합 일정의 산업 행사·정부 정책만 수집합니다. 기존 'Refresh market briefing' 작업과 독립이라 실패해도 브리핑에 영향이 없습니다.
+on:
+  schedule:
+    # 매시간 확인하고, 출처별 주기(산업 하루 1회, 7일 안 행사 3시간, 정책 1시간)는 스크립트가 마지막 성공 시각으로 판단합니다.
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 주기와 관계없이 모든 출처를 지금 확인
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: collect-calendar-events
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Collect official industry and policy dates without sending messages
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          INTERNAL_SIGNING_KEY: ${{ secrets.INTERNAL_SIGNING_KEY }}
+        run: node scripts/collect-calendar-events.mjs ${{ inputs.force && '--force' || '' }}

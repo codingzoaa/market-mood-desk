@@ -1,0 +1,21 @@
+{
+  "note": "통합 일정 확장 수집 출처. enabled가 false인 출처는 '미연동'으로만 기록하며 수집한 것으로 치지 않습니다.",
+  "sources": [
+    {"id": "ces", "group": "industry", "label": "CES 공식", "enabled": true, "hosts": ["www.ces.tech"], "urls": {"dates": "https://www.ces.tech/plan-your-visit/dates-and-hours/", "keynotes": "https://www.ces.tech/attend/keynotes/"}},
+    {"id": "gtc", "group": "industry", "label": "NVIDIA GTC 공식", "enabled": true, "hosts": ["www.nvidia.com"], "urls": {"events": "https://www.nvidia.com/gtc/events/", "main": "https://www.nvidia.com/gtc/"}},
+    {"id": "mwc", "group": "industry", "label": "MWC 바르셀로나 공식", "enabled": true, "hosts": ["www.mwcbarcelona.com"], "urls": {"main": "https://www.mwcbarcelona.com/"}},
+    {"id": "asco", "group": "industry", "label": "ASCO 공식", "enabled": false, "error": "HTTP_403", "hosts": ["www.asco.org"], "urls": {"main": "https://www.asco.org/annual-meeting", "dates": "https://www.asco.org/annual-meeting/dates-know"}},
+    {"id": "korea-press", "group": "policy", "label": "정책브리핑 보도자료", "enabled": false, "error": "CONNECT_TIMEOUT", "hosts": ["www.korea.kr"], "urls": {"list": "https://www.korea.kr/briefing/pressReleaseList.do"}},
+    {"id": "federal-register", "group": "policy", "label": "미국 연방관보", "enabled": true, "hosts": ["www.federalregister.gov"], "urls": {"api": "https://www.federalregister.gov/api/v1/documents.json"}},
+    {"id": "motir", "group": "policy", "label": "산업통상부 보도자료", "enabled": true, "hosts": ["www.motir.go.kr"], "urls": {"list": "https://www.motir.go.kr/kor/article/ATCL3f49a5a8c"}},
+    {"id": "motir-weekly", "group": "policy", "label": "산업통상부 주간 보도계획", "enabled": false, "error": "WEEKLY_PLAN_NOT_FOUND"},
+    {"id": "mofe-api", "group": "policy", "label": "재정경제부 보도자료 API", "enabled": false, "error": "API_KEY_APPROVAL_REQUIRED"},
+    {"id": "assembly", "group": "policy", "label": "국회 본회의", "enabled": false, "error": "ASSEMBLY_API_KEY_REQUIRED"},
+    {"id": "law", "group": "policy", "label": "법제처 공포·시행", "enabled": false, "error": "LAW_API_KEY_REQUIRED"},
+    {"id": "summit", "group": "policy", "label": "외교부·백악관 정상회담", "enabled": false, "error": "NO_STRUCTURED_DATE"},
+    {"id": "ustr", "group": "policy", "label": "USTR 보도자료", "enabled": false, "error": "NO_STRUCTURED_DATE"},
+    {"id": "china", "group": "policy", "label": "중국 국무원·상무부", "enabled": false, "error": "CONNECT_FAILED"},
+    {"id": "meti", "group": "policy", "label": "일본 경제산업성", "enabled": false, "error": "HTTP_403"},
+    {"id": "eu", "group": "policy", "label": "EU 집행위·EUR-Lex", "enabled": false, "error": "NO_STRUCTURED_DATE"}
+  ]
+}
