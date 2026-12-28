@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {offTheme,plain,whyPrompt,pulseClasses,pickThemes,themeNews,parseWhy,collectThemeWhy,readThemeWhy,whyWindow} from '../worker/theme-why.mjs';
+import {offTheme,labelOf,tidyWhy,plain,whyPrompt,pulseClasses,pickThemes,themeNews,parseWhy,collectThemeWhy,readThemeWhy,whyWindow} from '../worker/theme-why.mjs';
 import {memD1} from './helpers/d1.mjs';
 const now=new Date('2026-12-21T01:00:00Z'),day='2026-12-21';
 const flow={date:day,stocks:{'053800':['안랩','Q','사이버보안'],'203650':['드림시큐리티','Q','사이버보안'],'005930':['삼성전자','K','반도체'],'069500':['KODEX 200','K','기타'],'012330':['현대모비스','K','자동차']},
@@ -8,7 +8,7 @@ const news=[{headline:"[특징주] 금융권 잇단 해킹에 보안株 '드림�
 const put=async(env,id,v)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?)').bind(id,JSON.stringify(v)).run();
 async function mk(run){const DB=memD1();await DB.prepare('CREATE TABLE IF NOT EXISTS state(id TEXT PRIMARY KEY,payload TEXT)').run();const env={DB,AI:{run}};await put(env,'theme-flow:v1:'+day,flow).catch(()=>{});await put(env,'stock-news:'+day,{items:news});return env;}
 test('only rising sector themes, no funds or unclassified, news matched by stock name',()=>{const T=pickThemes(flow);assert.deepEqual(T.map(t=>t.n),['반도체','사이버보안']);assert.equal(themeNews(T[1],news).length,2);assert.equal(themeNews(T[0],news).length,0);});
-test('interpretation must be Korean, not a copied headline, without Chinese or Japanese, and with no invented numbers',()=>{const list=[{n:'a',news:[{h:'드림시큐리티, 상한가 진입.. +29.94% ↑'}]},{n:'b',news:[{h:'x'}]},{n:'c',news:[{h:'x'}]},{n:'d',news:[{h:'x'}]}];
+test('interpretation must be Korean, not a copied headline, without Chinese or Japanese, and with no invented numbers',()=>{const list=[{n:'a',news:[{h:'금융권 해킹 잇따르자 드림시큐리티 +29.94% ↑'}]},{n:'b',news:[{h:'x'}]},{n:'c',news:[{h:'x'}]},{n:'d',news:[{h:'x'}]}];
  const out=parseWhy({themes:[{i:1,why:'금융권 해킹 잇따르며 보안주 29.94% 급등'},{i:2,why:'해킹 우려로 보안株 강세가 이어짐'},{i:3,why:'실적 30% 개선 기대에 강세'},{i:4,why:''}]},list);
  assert.equal(out.get(1).why,'금융권 해킹 잇따르며 보안주 29.94% 급등');assert.deepEqual(out.get(1).ids,[1]);assert.equal(out.has(2),false);assert.equal(out.has(3),false);assert.equal(out.get(4),null);});
 test('collects once per 20 minutes, reuses unchanged news without calling the model, and stays inside market hours',async()=>{let calls=0;
@@ -65,3 +65,9 @@ test('테마 낱말이 들어간 사건 기사도 근거로 쓰고, 내리는 �
 test('이유가 비면 세 번까지 다시 묻고, 지난 기사만 근거면 최근으로 표시한다',async()=>{let calls=0;const env=await mk(async()=>{calls++;return {response:{themes:[{i:1,why:'',ids:[]}]}};});
  for(let i=0;i<5;i++)await collectThemeWhy(env,new Date(+now+i*11*60000));assert.equal(calls,3);
  assert.match(whyPrompt([{n:'a',st:[{n:'x'}],news:[{h:'제목',p:'2026-12-23T10:00:00+09:00',old:true}]}]),/\[12\.23\] 제목/);});
+test('테마 이름을 통째로 붙인 말은 짧은 종목군 이름으로 바꾸고, 긴 문장은 꼬리를 떼고, 근거에 없는 내용은 버린다',()=>{
+ assert.equal(labelOf('희토류·비철금속'),'희토류주');assert.equal(labelOf('조선'),'조선주');
+ assert.equal(tidyWhy('중국 보복 우려에 희토류비철금속주 강세','희토류·비철금속'),'중국 보복 우려에 희토류주 강세');
+ assert.equal(tidyWhy('셀트리온 혈액암 치료제 일본 허가와 루닛 이집트 국가 암 검진 사업 공급사 선정에 바이오주 강세','제약·바이오'),'셀트리온 혈액암 치료제 일본 허가와 루닛 이집트 국가 암 검진 사업 공급사 선정');
+ const news=[{h:"삼성전자 주도 '제조 AX' 판 커진다"}];assert.equal(parseWhy({themes:[{i:1,why:'챗GPT와 신약 임상 성공 기대에 AI주 강세',ids:[1]}]},[{n:'AI·소프트웨어',news}]).size,0);
+ assert.equal(parseWhy({themes:[{i:1,why:'삼성전자 제조 AX 확대 기대에 AI주 강세',ids:[1]}]},[{n:'AI·소프트웨어',news}]).size,1);});
