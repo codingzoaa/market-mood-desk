@@ -1,14 +1,30 @@
-// Intraday 5-minute frames of the KRX+NXT top-turnover list, kept per trading day so the
+// Intraday frames (every minute for the last hour, every 5 minutes before that) of the KRX+NXT top-turnover list, kept per trading day so the
 // theme-flow page can replay the session (slider, theme history, first-hit times).
 // One D1 row per day; frames are compact arrays: [symbol, price, changePct*100, turnover(억)].
 const PREFIX = 'theme-flow:v1:';
 const KEEP_DAYS = 15;
+// D1 한 칸과 화면 전송량을 넘지 않게, 최근 60분만 1분 기록을 두고 그 전은 5분에 하나만 남깁니다.
+const FINE_MINUTES = 60;
 
 const kstClock = (iso) => {
   const d = new Date(Date.parse(iso) + 9 * 3600000);
-  const m = Math.floor((d.getUTCHours() * 60 + d.getUTCMinutes()) / 5) * 5;
+  const m = d.getUTCHours() * 60 + d.getUTCMinutes();
   return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 };
+
+const minuteOf = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
+
+// Keep every frame of the last hour; before that keep the first frame of each 5-minute slot.
+export function thinFrames(frames) {
+  if (!frames.length) return frames;
+  const last = minuteOf(frames.at(-1).t), seen = new Set();
+  return frames.filter((f) => {
+    const m = minuteOf(f.t), slot = Math.floor(m / 5);
+    const first = !seen.has(slot);
+    seen.add(slot);
+    return first || last - m <= FINE_MINUTES;
+  });
+}
 
 export function themeFrame(snapshot) {
   const rows = [], meta = {};
@@ -21,14 +37,14 @@ export function themeFrame(snapshot) {
   return { t: kstClock(snapshot.stockAsOf || snapshot.asOf), rows, meta };
 }
 
-// Pure merge so it can be tested: replaces a frame with the same 5-minute slot, keeps order.
+// Pure merge so it can be tested: replaces a frame of the same minute, keeps order.
 export function mergeThemeFlow(old, snapshot) {
   const f = themeFrame(snapshot);
   if (!f.rows.length || f.t < '08:00' || f.t > '16:10') return old || null;
   const base = old && old.date === snapshot.date ? old : { date: snapshot.date, stocks: {}, frames: [] };
   const stocks = { ...base.stocks, ...f.meta };
   const frames = base.frames.filter((x) => x.t !== f.t).concat({ t: f.t, r: f.rows }).sort((a, b) => a.t.localeCompare(b.t));
-  return { date: snapshot.date, asOf: snapshot.stockAsOf || snapshot.asOf, stocks, frames };
+  return { date: snapshot.date, asOf: snapshot.stockAsOf || snapshot.asOf, stocks, frames: thinFrames(frames) };
 }
 
 export async function recordThemeFlow(env, snapshot) {
@@ -44,7 +60,11 @@ export async function recordThemeFlow(env, snapshot) {
   ]);
 }
 
-export async function readThemeFlow(env, date) {
+// since(HH:MM)를 주면 그 시각부터의 기록만 돌려줍니다. 화면이 1분마다 새 기록만 받아 갑니다.
+export async function readThemeFlow(env, date, since = null) {
   const row = await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(PREFIX + date).first();
-  return row ? JSON.parse(row.payload) : { date, stocks: {}, frames: [] };
+  const flow = row ? JSON.parse(row.payload) : { date, stocks: {}, frames: [] };
+  if (!since) return flow;
+  const frames = flow.frames.filter((f) => f.t >= since), used = new Set(frames.flatMap((f) => f.r.map((r) => r[0])));
+  return { ...flow, since, stocks: Object.fromEntries(Object.entries(flow.stocks).filter(([k]) => used.has(k))), frames };
 }
