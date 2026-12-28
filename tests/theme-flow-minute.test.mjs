@@ -20,6 +20,10 @@ test('leaves 5-minute marks, holidays and closed hours alone',async()=>{
  assert.equal(minuteSlot(new Date(DAY+'T01:05:00Z')),false);assert.equal(minuteSlot(new Date(DAY+'T07:30:00Z')),false);assert.equal(minuteSlot(NOW),true);
  const x=setup({trading:false});assert.equal(await collectThemeMinute(x.env,x.opt),'unverified');assert.equal(x.log.opens,0);
 });
+test('rests during the closing auction and collects the close once at 15:31',()=>{
+ const on=t=>minuteSlot(new Date(DAY+'T'+t+':00Z'));
+ assert.deepEqual(['06:19','06:21','06:29','06:31','06:32','06:41'].map(on),[true,false,false,true,false,false]);
+});
 test('waits briefly for the shared LS session and gives up instead of blocking others',async()=>{
  const a=setup({busy:3});assert.equal(await collectThemeMinute(a.env,a.opt),'saved');
  const b=setup({busy:99});assert.equal(await collectThemeMinute(b.env,b.opt),'busy');assert.ok(b.log.opens<=9);assert.equal(frames(b.rows).length,0);

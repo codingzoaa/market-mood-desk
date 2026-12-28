@@ -26,6 +26,15 @@ export function thinFrames(frames) {
   });
 }
 
+// 15:20~15:30은 단일가매매라 체결이 없으므로 기록하지 않고, 15:30 종가 체결 결과를 '15:30' 기록 하나로 남깁니다.
+// 종가 체결은 15:30 정각을 조금 지나 들어오므로 15:39까지의 마지막 값을 씁니다. 그 뒤 값은 애프터마켓 거래가 섞여 15:30 기록이 없을 때만 씁니다.
+const LAST_LIVE = '15:20', CLOSE = '15:30', CLOSE_UNTIL = '15:39';
+export function regularFrames(frames) {
+  const live = frames.filter((f) => f.t <= LAST_LIVE), after = frames.filter((f) => f.t >= CLOSE);
+  const close = after.filter((f) => f.t <= CLOSE_UNTIL).at(-1) || after[0];
+  return close ? live.concat({ ...close, t: CLOSE }) : live;
+}
+
 export function themeFrame(snapshot) {
   const rows = [], meta = {};
   for (const s of snapshot?.stocks || []) {
@@ -44,7 +53,7 @@ export function mergeThemeFlow(old, snapshot) {
   const base = old && old.date === snapshot.date ? old : { date: snapshot.date, stocks: {}, frames: [] };
   const stocks = { ...base.stocks, ...f.meta };
   const frames = base.frames.filter((x) => x.t !== f.t).concat({ t: f.t, r: f.rows }).sort((a, b) => a.t.localeCompare(b.t));
-  return { date: snapshot.date, asOf: snapshot.stockAsOf || snapshot.asOf, stocks, frames: thinFrames(frames) };
+  return { date: snapshot.date, asOf: snapshot.stockAsOf || snapshot.asOf, stocks, frames: thinFrames(regularFrames(frames)) };
 }
 
 export async function recordThemeFlow(env, snapshot) {
@@ -64,6 +73,7 @@ export async function recordThemeFlow(env, snapshot) {
 export async function readThemeFlow(env, date, since = null) {
   const row = await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(PREFIX + date).first();
   const flow = row ? JSON.parse(row.payload) : { date, stocks: {}, frames: [] };
+  flow.frames = regularFrames(flow.frames);// 이 규칙 전에 쌓인 날의 기록도 같은 모양으로 돌려줍니다
   if (!since) return flow;
   const frames = flow.frames.filter((f) => f.t >= since), used = new Set(frames.flatMap((f) => f.r.map((r) => r[0])));
   return { ...flow, since, stocks: Object.fromEntries(Object.entries(flow.stocks).filter(([k]) => used.has(k))), frames };

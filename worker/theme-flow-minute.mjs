@@ -8,8 +8,11 @@ import { accessToken, tr, normalizeStock, kst, collectWindow, collectionFetch, L
 export const MINUTE_CRON = '* 0-7 * * MON-FRI';
 const START_BY_MS = 32000, FINISH_BY_MS = 55000, RETRY_MS = 4000, PER_MARKET = 100;
 
-/** 5분 정각은 정기 수집이 같은 자료를 남기므로 쉽니다. */
-export const minuteSlot = (now) => collectWindow(now) && now.getUTCMinutes() % 5 !== 0;
+/** 5분 정각은 정기 수집이 같은 자료를 남기므로 쉽니다. 15:20부터는 단일가매매라 쉬고, 종가가 체결된 15:31에 한 번만 받습니다. */
+export const minuteSlot = (now) => {
+  const m = (now.getUTCHours() * 60 + now.getUTCMinutes() + 540) % 1440;
+  return collectWindow(now) && m % 5 !== 0 && (m < 920 || m === 931);
+};
 
 async function rankings(request, pause, inTime) {
   const stocks = [], seen = new Set();
