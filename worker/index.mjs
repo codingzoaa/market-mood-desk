@@ -7,6 +7,7 @@ import {readCatalysts} from './catalysts.mjs';
 import {readUSNews} from './us-news.mjs';
 import {runUsLive,readUsLive,legacyItems} from './us-live.mjs';
 import {collectNewsInsight,readNewsInsight} from './news-insight.mjs';
+import {runKrLive,readKrLive} from './kr-live.mjs';
 import {collectThemeWhy,readThemeWhy} from './theme-why.mjs';
 import {recordDataHealth,readDataHealth} from './data-health.mjs';
 import {readDailyInvestor,collectDailyInvestor,handleCollectDailyInvestor} from './investor-daily.mjs';
@@ -186,6 +187,7 @@ export default {
   if(path==='/api/macro-kr'){try{return reply(await readMacroKR(env));}catch{return reply({error:'MACRO_KR_UNAVAILABLE'},503);}}
   if(path==='/api/theme-why'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readThemeWhy(env,date));}catch{return reply({error:'THEME_WHY_UNAVAILABLE'},503);}}
   if(path==='/api/news-insight'){const m=new URL(request.url).searchParams.get('m')||'us';if(!['kr','us'].includes(m))return reply({error:'MARKET'},400);try{return reply(await readNewsInsight(env,m));}catch{return reply({error:'NEWS_INSIGHT_UNAVAILABLE'},503);}}
+  if(path==='/api/kr-news'){try{return reply(await readKrLive(env));}catch{return reply({error:'KR_NEWS_UNAVAILABLE'},503);}}
   if(path==='/api/us-news'){try{if(new URL(request.url).searchParams.get('live')==='1')return reply(await readUsLive(env));const items=await legacyItems(env);if(items.length)return reply({updatedAt:new Date().toISOString(),sources:['CNBC','MarketWatch','Yahoo Finance','Google News'],errors:[],items});return reply(await readUSNews(env));}catch{return reply({error:'US_NEWS_UNAVAILABLE'},503);}}
   if(path==='/api/nq-live'){try{return reply(await readNqLive(env));}catch{return reply({error:'NQ_LIVE_UNAVAILABLE'},503);}}
   if(path==='/api/us-quotes'){try{return reply(await readUSQuotes(env));}catch{return reply({error:'US_QUOTES_UNAVAILABLE'},503);}}
@@ -294,7 +296,7 @@ export default {
   if(env.MARKET_COLLECTION_PAUSED==='1')return;
   ctx.waitUntil(autoClassifyPending(env));
   if(event.cron!=='*/5 * * * *'&&pnotesWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(runPersonalNotes(env).catch(()=>null).then(()=>sendPnoteDigest(env)).catch(()=>null));
-  if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(runUsLive(env,new Date(event.scheduledTime||Date.now())).catch(()=>null).then(()=>collectNewsInsight(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>collectThemeWhy(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null));ctx.waitUntil(collectFinnhub(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
+  if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(runUsLive(env,new Date(event.scheduledTime||Date.now())).catch(()=>null).then(()=>runKrLive(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>collectNewsInsight(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>collectThemeWhy(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null));ctx.waitUntil(collectFinnhub(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
   ctx.waitUntil(collectDailyInvestor(env));
   if(event.cron==='*/5 * * * *'&&env.COLLECTOR)ctx.waitUntil(priceAdjustPending(env).then(due=>due?env.COLLECTOR.get(env.COLLECTOR.idFromName('price-adjust-v1')).fetch('https://collector.internal/price-adjust',{method:'POST'}):null).catch(()=>null));
   if(event.cron==='*/5 * * * *')ctx.waitUntil(collectInvestorTop(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null).then(()=>collectMarketWarnings(env,{now:new Date(event.scheduledTime||Date.now())})).catch(()=>null).then(()=>collectStockThemes(env,{now:new Date(event.scheduledTime||Date.now())})).catch(()=>null));

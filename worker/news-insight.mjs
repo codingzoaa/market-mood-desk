@@ -75,6 +75,7 @@ export async function buildInsight(env,m,now=new Date(),{force=false}={}){
  catch(e){if(!/^INSIGHT_/.test(e?.message||''))await settle(env,res,0,0).catch(()=>{});await write(env,KEY(m),{...(old||{market:m,groups:[]}),checkedAt:now.toISOString(),error:/^INSIGHT_[A-Z]+$/.test(e?.message||'')?e.message:'AI_UNAVAILABLE'});return {status:'failed'};}
  const value={schemaVersion:2,market:m,model:INSIGHT_MODEL,asOf:now.toISOString(),checkedAt:now.toISOString(),sig,count:items.length,groups};
  await write(env,KEY(m),value);return {status:'ready',groups:groups.length};}
-export async function collectNewsInsight(env,now=new Date()){const out={};for(const m of ['kr','us'])out[m]=await buildInsight(env,m,now).catch(()=>null);return out;}
+// 미국 묶음은 화면이 속보 브리핑(us-live)으로 바뀐 뒤 쓰이지 않아 만들지 않습니다. 아낀 AI 사용량은 국내 속보 브리핑(kr-live)이 씁니다.
+export async function collectNewsInsight(env,now=new Date()){const out={};for(const m of ['kr'])out[m]=await buildInsight(env,m,now).catch(()=>null);return out;}
 export async function readNewsInsight(env,m){if(!['kr','us'].includes(m))throw Error('MARKET');const v=await read(env,KEY(m));
  return v?{market:m,asOf:v.asOf||null,model:v.model||INSIGHT_MODEL,count:v.count||0,groups:v.groups||[],error:v.error||null}:{market:m,asOf:null,model:INSIGHT_MODEL,count:0,groups:[],error:null};}
