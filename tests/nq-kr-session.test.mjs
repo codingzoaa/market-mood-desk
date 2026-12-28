@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {SQLiteD1} from './helpers/sqlite-d1.mjs';
 import {globalQuoteSources,normalizeGlobalChart} from '../shared/market-indicator-quotes.mjs';
+import {mergeKrSessions} from '../shared/nq-kr-session.mjs';
 import {collectNqKrSession,readMarketIndicators} from '../worker/market-indicators.mjs';
 const source=globalQuoteSources.find(s=>s.id==='nasdaqFutures'),B=300000;
 // 12/15(화)~17(목): 뉴욕 17~18시 휴장을 뺀 5분봉. 값은 뉴욕 거래일마다 100씩 다릅니다.
@@ -20,7 +21,7 @@ test('정규장 선은 뉴욕 자정(14시)이 지나도 09시부터 이어지�
 test('정산가가 5분봉 종가와 크게 다르면(월물 교체) 5분봉 종가를 기준으로 한다',()=>assert.equal(at(kst('15:00'),19900).krSessions[D].previousClose,20200));
 test('서버는 정규장에만 받고, 새 값을 지표 응답에 합치며, 실패해도 이전 값을 지킨다',async()=>{
  const db=new SQLiteD1();db.sqlite.exec('CREATE TABLE state(id TEXT PRIMARY KEY,payload TEXT)');const env={DB:db};let calls=0;
- const get=now=>async()=>{calls++;return Response.json(chart(now,20201));};
+ const get=now=>async(url,o)=>{calls++;assert.match(o.headers['User-Agent'],/MarketNote/);return Response.json(chart(now,20201));};
  try{
   assert.equal(await collectNqKrSession(env,new Date(kst('08:50')),get(kst('08:50'))),'closed');assert.equal(calls,0);
   assert.equal(await collectNqKrSession(env,new Date(kst('14:30')),get(kst('14:30'))),'saved');
@@ -35,6 +36,10 @@ test('서버는 정규장에만 받고, 새 값을 지표 응답에 합치며, �
   assert.ok(kept.includes(kst('14:15')));assert.equal(kept.at(-1),kst('14:40'));assert.deepEqual(kept,[...kept].sort((x,y)=>x-y));
   const base={schemaVersion:1,observationDate:D,retrievedAt:new Date(kst('14:40')).toISOString(),rows:[{id:'gold'},{id:'nasdaqFutures',asOf:new Date(kst('14:45')).toISOString(),value:1}]};
   await db.prepare('INSERT INTO state(id,payload) VALUES(?,?)').bind('market-indicators:v1:'+D,JSON.stringify(base)).run();
-  const merged=(await readMarketIndicators(env,D)).rows;assert.equal(merged.length,2);assert.equal(merged[1].value,1);assert.ok(merged[1].krSessions[D]);
+  const merged=(await readMarketIndicators(env,D)).rows;assert.equal(merged.length,2);assert.equal(merged[1].value,1);assert.ok(merged[1].krSessions[D].series.length>60);assert.ok(merged[1].krSessions[D]);
  }finally{db.close();}
+});
+test('중간 봉이 빠진 새 자료를 받아도 앞서 받은 값으로 메우고, 겹치는 시각은 새 값을 쓴다',()=>{
+ const full=at(kst('14:30'),20201).krSessions,late=at(kst('15:41'),20201).krSessions,gap={[D]:{...late[D],series:late[D].series.filter(p=>p.at<=kst('11:50')||p.at>=kst('14:05')).map(p=>({...p,value:1}))}};
+ const m=mergeKrSessions(gap,full)[D].series;assert.ok(m.every((p,i)=>!i||p.at-m[i-1].at===B));assert.equal(m.find(p=>p.at===kst('09:30')).value,1);assert.notEqual(m.find(p=>p.at===kst('13:00')).value,1);
 });

@@ -1,4 +1,6 @@
 import { globalQuoteSources, normalizeGlobalChart } from '../shared/market-indicator-quotes.mjs';
+// 야후는 User-Agent가 없는 요청을 429로 거절합니다. Cloudflare Worker의 fetch는 기본값을 붙이지 않습니다.
+export const YAHOO_HEADERS = { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) MarketNote quotes', Accept: 'application/json' };
 export async function collectGlobalQuotes(fetch = globalThis.fetch) {
   const rows = [],
     errors = [];
@@ -9,10 +11,10 @@ export async function collectGlobalQuotes(fetch = globalThis.fetch) {
         if (rateLimited) throw Error('RATE_LIMIT');
         const url = (host) =>
           'https://' + host + '/v8/finance/chart/' + encodeURIComponent(source.symbol) + '?interval=5m&range=' + (source.id === 'nasdaqFutures' ? '5d' : '1d');
-        let r = await fetch(url('query1.finance.yahoo.com'), { redirect: 'error', signal: AbortSignal.timeout(18000) }).catch(() => null);
+        let r = await fetch(url('query1.finance.yahoo.com'), { headers: YAHOO_HEADERS, redirect: 'error', signal: AbortSignal.timeout(18000) }).catch(() => null);
         // query2 serves the same chart API; try it once when query1 fails or rate-limits.
         if (!r || !r.ok)
-          r = await fetch(url('query2.finance.yahoo.com'), { redirect: 'error', signal: AbortSignal.timeout(18000) });
+          r = await fetch(url('query2.finance.yahoo.com'), { headers: YAHOO_HEADERS, redirect: 'error', signal: AbortSignal.timeout(18000) });
         if (r.status === 429) {
           rateLimited = true;
           throw Error('RATE_LIMIT');
