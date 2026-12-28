@@ -75,3 +75,5 @@ test('막연하거나 오른 사실만 적은 문장은 버리고, 버린 까닭
  const news=[{h:'잇단 해킹에 뜨는 보안주'},{h:'로보티즈, 장중 9%대 급등'}],d=new Map();
  const out=parseWhy({themes:[{i:1,why:'해킹에 보안주 강세',ids:[1]},{i:2,why:'로보티즈 급등에 로봇주 강세',ids:[2]}]},[{n:'사이버보안',news},{n:'로봇',news}],d);
  assert.equal(out.size,0);assert.match(d.get(1),/^막연함/);assert.match(d.get(2),/^막연함/);});
+test('무료량이 모자라거나 모델이 멈추면 시도로 세지 않고 다시 묻는다',async()=>{let calls=0;const env=await mk(async()=>{calls++;if(calls<=4)throw Error('down');return {response:'```json\n{"themes":[{"i":1,"why":"금융권 잇단 해킹에 보안 투자 확대 기대로 보안주 강세","ids":[1]}]}\n```'};});
+ for(let i=0;i<5;i++)await collectThemeWhy(env,new Date(+now+i*11*60000));assert.equal(calls,5);});
