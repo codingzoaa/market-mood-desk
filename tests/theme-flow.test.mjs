@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {themeFrame,thinFrames,mergeThemeFlow,recordThemeFlow,readThemeFlow} from '../worker/theme-flow.mjs';
+import {themeFrame,thinFrames,regularFrames,mergeThemeFlow,recordThemeFlow,readThemeFlow} from '../worker/theme-flow.mjs';
 const snap=(asOf,price,ch,amt)=>({date:'2026-12-18',asOf,stocks:[{symbol:'005930',name:'삼성전자',market:'KOSPI',themes:['반도체'],price,changePct:ch,turnoverKRW:amt},{symbol:'0053F0',name:'신규',market:'KOSDAQ',themes:[],price:100,changePct:1,turnoverKRW:5e9},{symbol:'BAD',name:'x',turnoverKRW:1}]});
 test('theme frame keeps compact rows sorted by turnover with a one-minute KST slot',()=>{
  const f=themeFrame(snap('2026-12-18T00:07:30Z',179000,1.234,123456789012));
@@ -41,4 +41,12 @@ test('since returns only new frames and their stocks',async()=>{
 test('news since returns only later headlines',async()=>{
  const {newsSince}=await import('../worker/stock-news.mjs');const n={date:'2026-12-18',items:[{published:'2026-12-18T09:59:59+09:00'},{published:'2026-12-18T10:00:00+09:00'}]};
  assert.equal(newsSince(n,'10:00').items.length,1);assert.equal(newsSince(n,null),n);
+});
+test('stops at 15:20 for the closing auction and keeps one 15:30 closing frame',()=>{
+ const at=(t,v)=>({t,v}),v=a=>regularFrames(a).map(f=>f.t+'='+f.v);
+ assert.deepEqual(v([at('15:19',1),at('15:20',2),at('15:21',3),at('15:29',4)]),['15:19=1','15:20=2']);
+ assert.deepEqual(v([at('15:20',2),at('15:30',5),at('15:31',6),at('15:35',7),at('15:40',8),at('16:10',9)]),['15:20=2','15:30=7']);
+ assert.deepEqual(v([at('15:20',2),at('15:45',8),at('15:50',9)]),['15:20=2','15:30=8']);
+ let d=null;for(const [t,p] of [['06:20',1],['06:25',2],['06:30',3],['06:31',4],['06:35',5],['06:45',6]])d=mergeThemeFlow(d,snap('2026-12-18T'+t+':10Z',p,1,1e9));
+ assert.deepEqual(d.frames.map(f=>[f.t,f.r.find(r=>r[0]==='005930')[1]]),[['15:20',1],['15:30',5]]);
 });
