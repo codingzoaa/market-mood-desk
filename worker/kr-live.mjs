@@ -9,13 +9,13 @@ const ago=(now,h)=>new Date(+now-h*36e5).toISOString();
 const readJ=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
 const writeJ=(env,id,v)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(v)).run();
 // --- 같은 사건 묶기 ---
-const STOP=new Set(['속보','종합','단독','특징주','마켓뷰','오늘','증시','관련','기대','우려','전망','이유','소식','기자','뉴스','브리핑','올해','내년','마감']);
+const STOP=new Set(['속보','종합','단독','특징주','마켓뷰','오늘','증시','관련','기대','우려','전망','이유','소식','기자','뉴스','브리핑','올해','내년','마감','초반','장초반']);
 const words=t=>new Set(String(t).replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g,' ').replace(/[“”"'‘’…·,.!?↑↓%~∼\-–—/|:;]/g,' ').split(/\s+/).map(x=>x.replace(/(으로|에서|에게|까지|부터|은|는|이|가|의|을|를|에|로|와|과|도|만|株|주)$/,'')).filter(x=>x.length>=2&&!STOP.has(x)&&!/^\d+(\.\d+)?$/.test(x)));
 const pairs=t=>{const x=String(t).replace(/\[[^\]]*\]/g,'').replace(/[^가-힣A-Za-z0-9]/g,''),b=new Set();for(let i=0;i<x.length-1;i++)b.add(x.slice(i,i+2));return b;};
-const feat=(title,published)=>({w:words(title),b:pairs(title),at:Date.parse(published),end:/코스피|코스닥/.test(title)&&/마감/.test(title)});
+const feat=(title,published)=>({w:words(title),b:pairs(title),at:Date.parse(published),end:/코스피|코스닥/.test(title)&&/마감/.test(title),up:/강세|급등|들썩|상한가/.test(title),dn:/약세|급락|폭락|하한가/.test(title)});
 const common=(a,b)=>{let n=0;a.forEach(x=>b.has(x)&&n++);return n;};
 // 시황 기사는 하루 종일 제목이 비슷합니다. 5시간 넘게 떨어지거나 한쪽만 마감 기사면 다른 사건으로 봐서, 개장과 마감 브리핑이 따로 나오게 합니다.
-const near=(a,b)=>{if(Math.abs(a.at-b.at)>5*36e5||a.end!==b.end)return false;const k=common(a.w,b.w);return k>=2&&k/Math.max(1,Math.min(a.w.size,b.w.size))>=(k>2?.4:.5)||2*common(a.b,b.b)/(a.b.size+b.b.size||1)>=.5;};
+const near=(a,b)=>{if(Math.abs(a.at-b.at)>5*36e5||a.end!==b.end||a.up&&!a.dn&&b.dn&&!b.up||a.dn&&!a.up&&b.up&&!b.dn)return false;const k=common(a.w,b.w);return k>=2&&k/Math.max(1,Math.min(a.w.size,b.w.size))>=(k>2?.4:.5)||2*common(a.b,b.b)/(a.b.size+b.b.size||1)>=.5;};
 export const sameKr=(a,b)=>near(feat(a.title,a.published),feat(b.title,b.published));
 // --- 분류 (제목 키워드로만, AI 판단 아님) ---
 const SECT=[['시장 전체',/코스피|코스닥|국내 ?증시|뉴욕증시|美 ?증시|개장시황|마감시황/],['금리·환율',/금리|국채|한은|금통위|연준|FOMC|환율|원·달러/],['경제지표',/물가|CPI|PPI|PCE|고용|GDP|수출입|무역수지|소매판매/],['반도체',/반도체|HBM|메모리|D램|낸드|하이닉스|닉스|삼성전자|삼전|엔비디아|파운드리|유리기판|글래스기판/],['2차전지',/2차전지|이차전지|배터리|양극재|음극재|리튬|에코프로|LG에너지솔루션/],['자동차',/자동차|현대차|기아|완성차|전기차|자율주행|테슬라/],['바이오',/바이오|제약|신약|임상|FDA|치료제|셀트리온|의료기기/],['방산·조선',/방산|방위|미사일|한화에어로|LIG|조선(?!비즈)|LNG운반선|HD현대/],['전력·에너지',/전력|전선|변압기|일렉트릭|원전|태양광|에너지|정유|유가/],['로봇',/로봇|휴머노이드/],['AI·인터넷',/인공지능|AI|데이터센터|네이버|카카오|클라우드/i],['건설',/건설|건영|부동산|재건축|분양/],['금융',/은행|증권|보험|금융지주|지주/],['엔터·소비',/엔터|게임|화장품|유통|식품|면세|여행/],['정책',/관세|규제|법안|특별법|정부|수출통제|세제/]];
