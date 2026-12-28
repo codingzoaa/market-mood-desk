@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {pickThemes,themeNews,parseWhy,collectThemeWhy,readThemeWhy,whyWindow} from '../worker/theme-why.mjs';
+import {pulseClasses,pickThemes,themeNews,parseWhy,collectThemeWhy,readThemeWhy,whyWindow} from '../worker/theme-why.mjs';
 import {memD1} from './helpers/d1.mjs';
 const now=new Date('2026-12-21T01:00:00Z'),day='2026-12-21';
 const flow={date:day,stocks:{'053800':['안랩','Q','사이버보안'],'203650':['드림시큐리티','Q','사이버보안'],'005930':['삼성전자','K','반도체'],'069500':['KODEX 200','K','기타'],'012330':['현대모비스','K','자동차']},
@@ -7,7 +7,7 @@ const flow={date:day,stocks:{'053800':['안랩','Q','사이버보안'],'203650':
 const news=[{headline:"[특징주] 금융권 잇단 해킹에 보안株 '드림시큐리티' 강세",published:'2026-12-21T09:10:00+09:00',symbols:['203650']},{headline:'드림시큐리티, 상한가 진입.. +29.94% ↑',published:'2026-12-21T09:19:00+09:00',symbols:['203650']},{headline:'안랩 2026년 3분기 실적 발표',published:'2026-12-21T08:00:00+09:00',symbols:[]}];
 const put=async(env,id,v)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?)').bind(id,JSON.stringify(v)).run();
 async function mk(run){const DB=memD1();await DB.prepare('CREATE TABLE IF NOT EXISTS state(id TEXT PRIMARY KEY,payload TEXT)').run();const env={DB,AI:{run}};await put(env,'theme-flow:v1:'+day,flow).catch(()=>{});await put(env,'stock-news:'+day,{items:news});return env;}
-test('only rising sector themes, no funds or unclassified, news matched by stock name',()=>{const T=pickThemes(flow);assert.deepEqual(T.map(t=>t.n),['반도체','사이버보안']);assert.equal(themeNews(T[1],news).length,3);assert.equal(themeNews(T[0],news).length,0);});
+test('only rising sector themes, no funds or unclassified, news matched by stock name',()=>{const T=pickThemes(flow);assert.deepEqual(T.map(t=>t.n),['반도체','사이버보안']);assert.equal(themeNews(T[1],news).length,2);assert.equal(themeNews(T[0],news).length,0);});
 test('interpretation must be Korean, not a copied headline, without Chinese or Japanese, and with no invented numbers',()=>{const list=[{n:'a',news:[{h:'드림시큐리티, 상한가 진입.. +29.94% ↑'}]},{n:'b',news:[{h:'x'}]},{n:'c',news:[{h:'x'}]},{n:'d',news:[{h:'x'}]}];
  const out=parseWhy({themes:[{i:1,why:'금융권 해킹 잇따르며 보안주 29.94% 급등'},{i:2,why:'해킹 우려로 보안株 강세가 이어짐'},{i:3,why:'실적 30% 개선 기대에 강세'},{i:4,why:''}]},list);
  assert.equal(out.get(1).why,'금융권 해킹 잇따르며 보안주 29.94% 급등');assert.deepEqual(out.get(1).ids,[1]);assert.equal(out.has(2),false);assert.equal(out.has(3),false);assert.equal(out.get(4),null);});
@@ -15,7 +15,7 @@ test('collects once per 20 minutes, reuses unchanged news without calling the mo
  const env=await mk(async(m,inp)=>{calls++;assert.match(inp.messages[1].content,/사이버보안/);assert.doesNotMatch(inp.messages[1].content,/반도체 \(/);return {response:{themes:[{i:1,why:'금융권 잇단 해킹에 보안주 동반 강세'}]},usage:{prompt_tokens:600,completion_tokens:40}};});
  const {readThemeFlow}=await import('../worker/theme-flow.mjs');assert.equal((await readThemeFlow(env,day)).frames.length,1);
  assert.equal((await collectThemeWhy(env,now)).status,'ready');assert.equal(calls,1);
- const r=await readThemeWhy(env,day);assert.equal(r.themes['사이버보안'].why,'금융권 잇단 해킹에 보안주 동반 강세');assert.equal(r.themes['사이버보안'].news,3);assert.equal(r.themes['반도체'].why,null);
+ const r=await readThemeWhy(env,day);assert.equal(r.themes['사이버보안'].why,'금융권 잇단 해킹에 보안주 동반 강세');assert.equal(r.themes['사이버보안'].news,2);assert.equal(r.themes['반도체'].why,null);
  assert.equal(await collectThemeWhy(env,new Date(+now+5*60000)),null);await collectThemeWhy(env,new Date(+now+21*60000));assert.equal(calls,1);
  assert.equal(whyWindow(new Date('2026-12-20T01:00:00Z')),false);assert.equal(whyWindow(new Date('2026-12-21T08:00:00Z')),false);});
 test('briefing feature sectors outside the turnover list are interpreted under the same name',async()=>{let prompt='';const env=await mk(async(m,inp)=>{prompt=inp.messages[1].content;return {response:{themes:[{i:1,why:'금융권 잇단 해킹에 보안주 동반 강세'},{i:2,why:'통신사 요금 정책 기대에 통신주 강세'}]}};});
@@ -25,8 +25,8 @@ test('flow-only reasons are dropped, reasons need a supporting headline, and the
  const list=[{n:'a',news:[{h:'코나아이, 외국인·기관 동반 매수'}]},{n:'b',news:[{h:'AP위성, 위성 통신 단말 공급 계약 체결'},{h:'AP위성 주가 강세'}]},{n:'c',news:[{h:'효성중공업 국제표준 인증 획득'}]}];
  const out=parseWhy({themes:[{i:1,why:'외국인과 기관 순매수에 강세'},{i:2,why:'위성 통신 단말 공급 계약 체결로 우주항공주 강세',ids:[1,9]},{i:3,why:'방산 수출 기대에 관련주가 오름',ids:[1]}]},list);
  assert.equal(out.has(1),false);assert.deepEqual(out.get(2).ids,[1]);assert.equal(out.has(3),false);
- let prompt='';const env=await mk(async(m,inp)=>{prompt=inp.messages[1].content;return {response:{themes:[{i:1,why:'금융권 잇단 해킹에 보안주 동반 강세',ids:[2]}]}};});
- await collectThemeWhy(env,now);assert.match(prompt,/\(2\) \[특징주\]/);const r=await readThemeWhy(env,day);
+ let prompt='';const env=await mk(async(m,inp)=>{prompt=inp.messages[1].content;return {response:{themes:[{i:1,why:'금융권 잇단 해킹에 보안주 동반 강세',ids:[1]}]}};});
+ await collectThemeWhy(env,now);assert.match(prompt,/\(1\) \[특징주\]/);const r=await readThemeWhy(env,day);
  assert.equal(r.themes['사이버보안'].sources.length,1);assert.match(r.themes['사이버보안'].sources[0].headline,/금융권 잇단 해킹/);});
 test('stocks listed within two weeks are left out of theme stocks and news matching',async()=>{
  const fresh=new Set(['드림시큐리티']);const T=pickThemes(flow,fresh);assert.deepEqual(T.find(t=>t.n==='사이버보안').st.map(x=>x.n),['안랩']);
@@ -34,3 +34,14 @@ test('stocks listed within two weeks are left out of theme stocks and news match
  const ev=[{category:'공모',title:'데스틴파워 · 상장 예정',ipo:{name:'데스틴파워',listingDate:'2026-12-22'}},{category:'공모',title:'옛종목 · 신규 상장',ipo:{name:'옛종목',listingDate:'2026-12-01'}},{category:'공모',title:'미래 · 상장 예정',ipo:{name:'미래',listingDate:'2026-12-29'}},{category:'실적',title:'x'}];
  assert.deepEqual([...listedWithin(ev,'2026-12-22')],['데스틴파워']);assert.deepEqual([...listedWithin(ev,'2026-12-15')],['옛종목']);
  const {briefingSectors}=await import('../shared/market-briefing.mjs');assert.ok(briefingSectors);});
+test('화면의 테마 분류로 묶고, 받지 못하면 서버 분류를 쓴다',async()=>{
+ const env=await mk(async()=>({}));env.PULSE_CLASS_URL='https://example.test/c.json';const map=Object.fromEntries(Array.from({length:1600},(_,i)=>[String(100000+i),['로봇','f','','']]));map['053800']=['AI·소프트웨어','f','',''];map['203650']=['스팩','u','',''];
+ const c=await pulseClasses(env,now,async()=>Response.json({etc:['스팩'],map}));assert.equal(c['053800'],'AI·소프트웨어');assert.equal(c['203650'],undefined);
+ assert.deepEqual(pickThemes(flow,new Set(),c).map(t=>t.n),['반도체','AI·소프트웨어','사이버보안']);
+ assert.equal((await pulseClasses(env,new Date(+now+2*3600000),async()=>{throw Error('x')}))['053800'],'AI·소프트웨어');
+ assert.deepEqual(await pulseClasses({DB:env.DB},now),{});});
+test('특징주 기사를 먼저 보고, 봉사·수급 기사는 이유로 쓰지 않는다',()=>{
+ const t={n:'희토류·비철금속',st:[{s:'229640',n:'LS에코에너지',ch:20},{s:'066570',n:'LG전자',ch:-1}]},N=(h,sy,p)=>({headline:h,symbols:['000000',...sy],published:'2026-12-28T'+p+':00+09:00'});
+ const L=themeNews(t,[N('LS에코에너지, 연말 봉사활동 진행',['229640'],'11:00'),N('[장중수급포착] LS에코에너지, 외국인/기관 동시 순매수',['229640'],'10:16'),N('LG전자, 신제품 공개',['066570'],'10:00'),N('LS에코에너지, 베트남 법인 매출 확대',['229640'],'12:00'),N('[특징주] 미중 반도체 갈등에 희토류株 들썩',['000910','229640'],'09:45')]);
+ assert.deepEqual(L.map(x=>x.h),['[특징주] 미중 반도체 갈등에 희토류株 들썩','LS에코에너지, 베트남 법인 매출 확대']);
+ const out=parseWhy({themes:[{i:1,why:'다양한 사회 공헌 활동으로 전자부품주 강세',ids:[1]},{i:2,why:'OCI홀딩스와 LS에코에너지의 수급',ids:[1]}]},[{n:'a',news:[{h:'LG전자 사회 공헌 활동'}]},{n:'b',news:[{h:'OCI홀딩스 수급'}]}]);assert.equal(out.size,0);});
