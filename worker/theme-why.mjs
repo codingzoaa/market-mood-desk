@@ -6,7 +6,7 @@ import {readThemeFlow} from './theme-flow.mjs';
 import {recentListings} from './market-briefing.mjs';
 import {featured} from './catalysts.mjs';
 export const WHY_MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-const KEY=d=>'theme-why:v6:'+d,OLD_KEYS=[d=>'theme-why:v5:'+d,d=>'theme-why:v2:'+d],EVERY=10*60000,REDO=40*60000,TRIES=3,MAX_THEMES=14,MAX_AI=14;
+const KEY=d=>'theme-why:v7:'+d,OLD_KEYS=[d=>'theme-why:v5:'+d,d=>'theme-why:v2:'+d],EVERY=10*60000,REDO=40*60000,TRIES=3,MAX_THEMES=14,MAX_AI=14;
 const FUND=/^(KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|KOSEF|ARIRANG|PLUS|KIWOOM|1Q|TIME|WON|BNK|KoAct|TRUSTON|UNICORN|FOCUS|마이티|에셋플러스|히어로즈|파워|TREX|VITA|KTOP|SMART|N2|QV|TRUE)\s|ETN|ETF|레버리지|인버스|선물/;
 const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결(?:강도|량|가)|주식선물|괴리율|신용잔고|(?:외국인|외인|기관|개인)\S{0,6}\s?(?:순매수|순매도|매수세|매도세)|거래량 급증|\(\d{6}\)\s?\S*\s?(?:상승세|하락세|급등세|급락세|강세|약세)|\d+거래일 연속 (?:상승|하락)|수급포착|신고가 경신|상한가 진입|인기검색|급등세 기록|이 ?사람\]|인터뷰|투자처|TOP ?PICK|유럽 증시|추가상장|상승폭 확대|봉사|기부|나눔|나눴|후원|성금|사회 ?공헌|장학|김장|연탄/;
 export const CJK=/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
@@ -71,7 +71,7 @@ const SYSTEM='너는 한국 주식 시장 해설가다. 주어진 뉴스 제목�
 const HANJA={美:'미국 ',中:'중국 ',日:'일본 ',韓:'한국 ',北:'북한 ',英:'영국 ',獨:'독일 ',佛:'프랑스 ',亞:'아시아 ',株:'주',證:'증권',車:'차',與:'여당 ',野:'야당 ',靑:'청와대 ',新:'신',反:'반',對:'대',前:'전 ',故:'고 ',銀:'은행',藥:'약',社:'사'};
 export const plain=h=>String(h).replace(/[\u4e00-\u9fff]/g,c=>HANJA[c]??'').replace(/\s+(?=[·,.…'’”"\]])/g,'').replace(/\s+/g,' ').trim();
 export function whyPrompt(list){return '오늘 국내 증시에서 오르는 테마와 관련 종목 뉴스 제목이다.\n\n'+list.map((t,i)=>`[${i+1}] ${t.n} (종목군 이름: ${labelOf(t.n)}, 대표 종목: ${t.st.slice(0,3).map(x=>x.n).join(', ')})\n${t.news.map((x,j)=>`- (${j+1}) ${x.old?`[${x.p.slice(5,7)}.${x.p.slice(8,10)}] `:''}`+plain(x.h)).join('\n')}`).join('\n\n')+
- '\n\n테마마다 why를 써라: 제목 여러 개를 종합해 이 테마가 오늘 강한 이유를 한 줄(15~35자)로 짧게. 서로 다른 구체적 재료를 한두 개 골라 "A와 B 기대에 ○○주 강세"처럼 이어 써라. ○○주 자리에는 괄호에 적힌 종목군 이름을 쓴다. 조사 "의"와 회사의 긴 사업 이름은 줄이고, 마침표와 존댓말은 쓰지 않는다. 뉴스 제목을 그대로 옮기지 마라.\n좋은 예(형식만 참고하고 내용은 쓰지 마라): "대형 수주 공시와 선박 가격 상승 기대에 조선주 강세", "신약 임상 성공과 기술수출 기대감에 바이오주 급등"\n나쁜 예: "바이오 관련 허가와 사업"(무슨 일인지 알 수 없음), "신용등급 하향"(내리는 소식은 강세 이유가 아님)\n앞에 [월.일]이 붙은 제목은 지난 기사이니, 오늘 제목에 재료가 있으면 오늘 것을 먼저 써라. 제목에 나오지 않은 사건은 쓰지 마라. 제목끼리 관계가 없으면 가장 많이 반복되는 이슈를 고르라. 외국인·기관 순매수 같은 수급만으로는 이유가 되지 않는다. 봉사·기부 소식도 이유가 되지 않는다. [특징주]나 관련주 기사에 적힌 이유가 있으면 그것을 먼저 써라. 제목 가운데 하나라도 구체적인 사건(계약, 수주, 정책, 규제, 실적, 허가, 인증, 상장 등)이 있으면 그 사건으로 쓰고, 하나도 없을 때만 why를 빈 문자열로 둬라. ids에는 why의 근거가 된 제목 번호를 1~3개 적어라.\n출력 형식: {"themes":[{"i":1,"why":"","ids":[1]}]}';}
+ '\n\n테마마다 why를 써라: 제목 여러 개를 종합해 이 테마가 오늘 강한 이유를 한 줄(25~45자)로. 서로 다른 구체적 재료를 한두 개 골라 "A와 B 기대에 ○○주 강세"처럼 이어 써라. ○○주 자리에는 괄호에 적힌 종목군 이름을 쓴다. 마침표와 존댓말은 쓰지 않는다. 누가 무엇을 했는지 알 수 있게 회사·나라·제품 이름을 넣어라. 뉴스 제목을 그대로 옮기지 마라.\n좋은 예(형식만 참고하고 내용은 쓰지 마라): "대형 수주 공시와 선박 가격 상승 기대에 조선주 강세", "신약 임상 성공과 기술수출 기대감에 바이오주 급등"\n나쁜 예: "바이오 관련 허가와 사업"(무슨 일인지 알 수 없음), "해킹에 보안주 강세"(재료가 하나뿐이고 막연함), "로보티즈 급등에 로봇주 강세"(오른 것은 이유가 아님), "신용등급 하향"(내리는 소식은 강세 이유가 아님)\n앞에 [월.일]이 붙은 제목은 지난 기사이니, 오늘 제목에 재료가 있으면 오늘 것을 먼저 써라. 제목에 나오지 않은 사건은 쓰지 마라. 제목끼리 관계가 없으면 가장 많이 반복되는 이슈를 고르라. 외국인·기관 순매수 같은 수급만으로는 이유가 되지 않는다. 봉사·기부 소식도 이유가 되지 않는다. [특징주]나 관련주 기사에 적힌 이유가 있으면 그것을 먼저 써라. 제목 가운데 하나라도 구체적인 사건(계약, 수주, 정책, 규제, 실적, 허가, 인증, 상장 등)이 있으면 그 사건으로 쓰고, 하나도 없을 때만 why를 빈 문자열로 둬라. ids에는 why의 근거가 된 제목 번호를 1~3개 적어라.\n출력 형식: {"themes":[{"i":1,"why":"","ids":[1]}]}';}
 const SCHEMA={type:'object',properties:{themes:{type:'array',items:{type:'object',properties:{i:{type:'integer'},why:{type:'string'},ids:{type:'array',items:{type:'integer'}}},required:['i','why','ids']}}},required:['themes']};
 /** 모델 답 검사: 한국어 문장, 한자·일본어 없음, 숫자는 제목에 있는 것만. */
 const VAGUE=/관련 (?:허가|사업|이슈|소식|뉴스|기대감?)|다양한|여러 (?:이슈|소식|재료)/;
@@ -80,17 +80,19 @@ const FLOW_ONLY=/^[^,]*(?:외국인|기관|외인)[^,]*(?:순매수|매수세)[^
 const words=s=>String(s).replace(/[^가-힣A-Za-z0-9]+/g,' ').split(' ').filter(x=>x.length>=2).map(x=>x.slice(0,2));
 const FILL=new Set(['강세','상승','급등','기대','따른','대한','인한','관련','동반','소식','부각','수혜','전망','우려','효과']);
 /** 이유 문장의 낱말 가운데 기사 제목에 실제로 나온 비율. 종목군 이름과 '기대·강세' 같은 말은 세지 않습니다. */
-export const grounded=(w,news,name='')=>{const lb=new Set(words(name+' '+labelOf(name))),a=new Set(news.flatMap(x=>words(plain(x.h)))),L=[...new Set(words(w))].filter(x=>!FILL.has(x)&&!lb.has(x)&&!/주$/.test(x));return L.length?L.filter(x=>a.has(x)).length/L.length:1;};
+const facts=(w,name)=>{const lb=new Set(words(name+' '+labelOf(name)));return [...new Set(words(w))].filter(x=>!FILL.has(x)&&!lb.has(x)&&!/주$/.test(x));};
+export const grounded=(w,news,name='')=>{const a=new Set(news.flatMap(x=>words(plain(x.h)))),L=facts(w,name);return L.length?L.filter(x=>a.has(x)).length/L.length:0;};
 /** 이유 문장과 제목이 두 글자 이상 낱말(앞 두 글자 기준)을 하나 이상 함께 쓰는지 */
 export const overlap=(w,h)=>{const a=new Set(words(h));return words(w).some(x=>a.has(x));};
-export function parseWhy(raw,list){let j=raw;if(typeof j==='string'){const s=j.indexOf('{'),e=j.lastIndexOf('}');if(s<0||e<s)throw Error('WHY_SHAPE');try{j=JSON.parse(j.slice(s,e+1));}catch{throw Error('WHY_SHAPE');}}
+export function parseWhy(raw,list,drops=null){let j=raw;if(typeof j==='string'){const s=j.indexOf('{'),e=j.lastIndexOf('}');if(s<0||e<s)throw Error('WHY_SHAPE');try{j=JSON.parse(j.slice(s,e+1));}catch{throw Error('WHY_SHAPE');}}
  if(!j||!Array.isArray(j.themes))throw Error('WHY_SHAPE');const out=new Map();
  for(const r of j.themes){const i=Number(r?.i);if(!Number.isInteger(i)||i<1||i>list.length||out.has(i))continue;const w=tidyWhy(plain(r.why||'').replace(/\s+/g,' ').replace(/^["“]|["”]$/g,'').trim(),list[i-1].n);
   if(!w){out.set(i,null);continue;}const src=new Set(nums(list[i-1].news.map(x=>x.h).join(' ')));
-  if(w.length<8||w.length>90||!/[가-힣]/.test(w)||CJK.test(w)||/[<>]/.test(w)||!nums(w).every(n=>src.has(n))||list[i-1].news.some(x=>x.h.includes(w))||FLOW_ONLY.test(w)||NOT_WHY.test(w)||grounded(w,list[i-1].news,list[i-1].n)<.6||VAGUE.test(w)||BAD.test(w)&&!GOOD.test(w))continue;
+  const T=list[i-1],bad=w.length<8||w.length>90||!/[가-힣]/.test(w)||CJK.test(w)||/[<>]/.test(w)?'모양':!nums(w).every(n=>src.has(n))?'없는 숫자':T.news.some(x=>x.h.includes(w))?'제목 그대로':FLOW_ONLY.test(w)||NOT_WHY.test(w)?'수급·봉사':VAGUE.test(w)||facts(w,T.n).length<2?'막연함':BAD.test(w)&&!GOOD.test(w)?'내리는 소식':grounded(w,T.news,T.n)<.6?'근거에 없음':null;
+  if(bad){drops?.set(i,bad+': '+w.slice(0,90));continue;}
   const N=list[i-1].news,ids=[...new Set((Array.isArray(r.ids)?r.ids:[]).map(Number).filter(k=>Number.isInteger(k)&&k>=1&&k<=N.length))].slice(0,3);
   // 근거 번호가 없거나 틀리면, 이유 문장과 낱말이 겹치는 제목을 근거로 씁니다. 하나도 겹치지 않으면 버립니다.
-  const sup=(ids.length?ids:N.map((_,k)=>k+1)).filter(k=>overlap(w,plain(N[k-1].h)));if(!sup.length)continue;out.set(i,{why:w,ids:sup.slice(0,3)});}
+  const sup=(ids.length?ids:N.map((_,k)=>k+1)).filter(k=>overlap(w,plain(N[k-1].h)));if(!sup.length){drops?.set(i,'근거에 없음: '+w.slice(0,90));continue;}out.set(i,{why:w,ids:sup.slice(0,3)});}
  return out;}
 /** 장중 10분마다: 이유가 없거나 뉴스가 바뀐 테마만 다시 해석합니다. */
 export async function collectThemeWhy(env,now=new Date(),{force=false}={}){
@@ -108,15 +110,15 @@ export async function collectThemeWhy(env,now=new Date(),{force=false}={}){
   if(o&&(o.sig===sig?o.why||(o.tries||0)>=TRIES:o.why&&+now-Date.parse(o.at)<REDO)){next[t.n]=o;continue;}
   next[t.n]={why:null,sig,n:news.length,recent:recent&&news.length>0,at:null,news,tries:(o?.sig===sig?o.tries||0:0)+1};if(news.length&&ask.length<MAX_AI)ask.push({...t,news});}
  let model=null,error=null;
- if(ask.length){const prompt=whyPrompt(ask),outMax=70*ask.length+80,max=neurons(WHY_MODEL,Math.ceil((SYSTEM.length+prompt.length)/2)+80,outMax),res=await reserve(env,'theme-why',max,ask.length,now).catch(()=>null);
+ if(ask.length){const prompt=whyPrompt(ask),outMax=90*ask.length+80,max=neurons(WHY_MODEL,Math.ceil((SYSTEM.length+prompt.length)/2)+80,outMax),res=await reserve(env,'theme-why',max,ask.length,now).catch(()=>null);
   if(!res){error='BUDGET';for(const t of ask)if(keep[t.n]?.why)next[t.n]={...keep[t.n],stale:true};}
   else{try{const r=await env.AI.run(WHY_MODEL,{messages:[{role:'system',content:SYSTEM},{role:'user',content:prompt}],max_tokens:outMax,temperature:0.2,response_format:{type:'json_schema',json_schema:SCHEMA}});
-    const u=usageOf(r),got=parseWhy(r?.response??r?.choices?.[0]?.message?.content??r,ask);let ok=0;
-    ask.forEach((t,i)=>{const w=got.get(i+1);if(w){ok++;next[t.n]={...next[t.n],why:w.why,ids:w.ids,recent:w.ids.every(k=>t.news[k-1]?.old),at:now.toISOString()};}else if(keep[t.n]?.why&&!got.has(i+1))next[t.n]={...keep[t.n],stale:true};else next[t.n]={...next[t.n],done:true};});
+    const u=usageOf(r),drops=new Map(),got=parseWhy(r?.response??r?.choices?.[0]?.message?.content??r,ask,drops);let ok=0;
+    ask.forEach((t,i)=>{const w=got.get(i+1);if(w){ok++;next[t.n]={...next[t.n],why:w.why,ids:w.ids,recent:w.ids.every(k=>t.news[k-1]?.old),at:now.toISOString()};}else if(keep[t.n]?.why&&!got.has(i+1))next[t.n]={...keep[t.n],stale:true};else next[t.n]={...next[t.n],done:true,drop:drops.get(i+1)||(got.has(i+1)?'빈 답':'답 없음')};});
     await settle(env,res,u?neurons(WHY_MODEL,u.in,u.out):max,ok);model=WHY_MODEL;}
    catch(e){error=/^WHY_/.test(e?.message||'')?e.message:'AI_UNAVAILABLE';if(error==='AI_UNAVAILABLE')await settle(env,res,0,0).catch(()=>{});for(const t of ask)if(keep[t.n]?.why)next[t.n]={...keep[t.n],stale:true};}}}
  for(const [n,v] of Object.entries(keep))if(!next[n]&&v.why)next[n]=v;// 순위에서 잠시 빠진 테마의 해석은 그날 유지
  const value={schemaVersion:1,date:day,model:model||old?.model||WHY_MODEL,asOf:ask.length&&!error?now.toISOString():old?.asOf||null,checkedAt:now.toISOString(),error,themes:next};
  await write(env,KEY(day),value);return {status:error?'failed':'ready',asked:ask.length,error};}
 export async function readThemeWhy(env,date){let v=null;for(const k of [KEY,...OLD_KEYS])if(v=await read(env,k(date)))break;
- return {date,model:v?.model||WHY_MODEL,asOf:v?.asOf||null,checkedAt:v?.checkedAt||null,error:v?.error||null,themes:Object.fromEntries(Object.entries(v?.themes||{}).map(([n,t])=>[n,{why:t.why||null,news:t.n||0,recent:!!t.recent,at:t.at||null,noReason:!t.why&&!!t.done,sources:t.why?(t.ids||[]).map(k=>t.news?.[k-1]).filter(Boolean).map(x=>({headline:x.h,published:x.p,source:x.src||'LS증권',id:x.id})):[]}]))};}
+ return {date,model:v?.model||WHY_MODEL,asOf:v?.asOf||null,checkedAt:v?.checkedAt||null,error:v?.error||null,themes:Object.fromEntries(Object.entries(v?.themes||{}).map(([n,t])=>[n,{why:t.why||null,news:t.n||0,recent:!!t.recent,at:t.at||null,noReason:!t.why&&!!t.done,...(!t.why&&t.drop?{drop:t.drop}:{}),sources:t.why?(t.ids||[]).map(k=>t.news?.[k-1]).filter(Boolean).map(x=>({headline:x.h,published:x.p,source:x.src||'LS증권',id:x.id})):[]}]))};}

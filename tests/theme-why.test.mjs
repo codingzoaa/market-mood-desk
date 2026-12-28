@@ -71,3 +71,7 @@ test('테마 이름을 통째로 붙인 말은 짧은 종목군 이름으로 바
  assert.equal(tidyWhy('셀트리온 혈액암 치료제 일본 허가와 루닛 이집트 국가 암 검진 사업 공급사 선정에 바이오주 강세','제약·바이오'),'셀트리온 혈액암 치료제 일본 허가와 루닛 이집트 국가 암 검진 사업 공급사 선정');
  const news=[{h:"삼성전자 주도 '제조 AX' 판 커진다"}];assert.equal(parseWhy({themes:[{i:1,why:'챗GPT와 신약 임상 성공 기대에 AI주 강세',ids:[1]}]},[{n:'AI·소프트웨어',news}]).size,0);
  assert.equal(parseWhy({themes:[{i:1,why:'삼성전자 제조 AX 확대 기대에 AI주 강세',ids:[1]}]},[{n:'AI·소프트웨어',news}]).size,1);});
+test('막연하거나 오른 사실만 적은 문장은 버리고, 버린 까닭을 남긴다',()=>{
+ const news=[{h:'잇단 해킹에 뜨는 보안주'},{h:'로보티즈, 장중 9%대 급등'}],d=new Map();
+ const out=parseWhy({themes:[{i:1,why:'해킹에 보안주 강세',ids:[1]},{i:2,why:'로보티즈 급등에 로봇주 강세',ids:[2]}]},[{n:'사이버보안',news},{n:'로봇',news}],d);
+ assert.equal(out.size,0);assert.match(d.get(1),/^막연함/);assert.match(d.get(2),/^막연함/);});
