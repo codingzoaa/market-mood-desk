@@ -11,7 +11,7 @@ const put=(env,id,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?
 const get=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
 const SKIP=/관리종목|투자주의|투자경고|거래정지|상승률|하락률|거래량|급등주|신규상장|우선주|스팩|코스피200|코스닥150|KRX300/;
 export function themeUniverse(stocks){
- return (stocks||[]).filter(s=>/^\d{5}0$/.test(s.symbol||'')&&['KOSPI','KOSDAQ'].includes(s.market)&&s.marketCap>=1e11&&typeof s.name==='string'&&!/스팩|ETN|ETF/.test(s.name)&&!/(\d?우[A-C]?|우\(전환\))$/.test(s.name))
+ return (stocks||[]).filter(s=>/^\d[0-9A-Z]{4}0$/.test(s.symbol||'')&&['KOSPI','KOSDAQ'].includes(s.market)&&s.marketCap>=1e11&&typeof s.name==='string'&&!/스팩|ETN|ETF/.test(s.name)&&!/(\d?우[A-C]?|우\(전환\))$/.test(s.name))
   .sort((a,b)=>b.marketCap-a.marketCap).map(s=>({symbol:s.symbol,name:s.name.slice(0,40)}));
 }
 export function cleanThemes(rows){
