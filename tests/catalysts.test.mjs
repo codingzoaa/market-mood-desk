@@ -19,3 +19,11 @@ test('same stock and type merge into one item with fresh/continued/expanded tags
  assert.deepEqual(L.find(x=>x.s==='005930').tags,['신선','확장']);assert.equal(L.find(x=>x.s==='005930').sec,'기타');
  assert.ok(!L.some(x=>x.s==='999999'));assert.equal(L[0].s,'005930');
 });
+test('특징주 기사는 함께 걸린 종목 모두의 재료이고, 시황·광고·순위는 재료가 아니다',()=>{
+ const N=new Map([['229640','LS에코에너지'],['047400','유니온머티리얼'],['000910','유니온'],['0091L0','엔키화이트햇']]);
+ const L=buildCatalysts([it('[특징주] 미중 반도체 갈등에 희토류株 들썩',['000910','047400','229640'],'09:45'),it('LS에코에너지, 15%대 급등…공매도 제한·희토류 부각',['229640'],'09:48'),
+  it('◆TOP PICK 수혜주◆ 美 탈중국 공급망 확대? 희토류株 주목!',['229640'],'10:00'),it('오전장 기술적 분석 특징주 A(코스피)',['229640'],'10:38'),it('코스피, 희토류 관련주 강세에도 하락',['229640'],'11:00'),
+  it('엔키화이트햇, 해외 보안업체와 19억원 규모 계약',[],'16:09')],{names:N});
+ assert.deepEqual(L.filter(x=>x.type==='특징주').map(x=>[x.s,x.n]).sort(),[['000910',1],['047400',1],['229640',2]]);
+ assert.equal(L.find(x=>x.s==='0091L0').type,'수주·계약');assert.equal(L.length,4);
+});

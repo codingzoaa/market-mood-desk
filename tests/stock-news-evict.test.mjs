@@ -1,2 +1,3 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {evictKey} from '../worker/stock-news.mjs';
 test('evicts oldest untagged headline before stock-tagged ones',()=>{const m=new Map([['a',{symbols:['005930']}],['b',{symbols:['000000']}],['c',{symbols:[]}]]);assert.equal(evictKey(m),'b');m.delete('b');assert.equal(evictKey(m),'c');m.delete('c');assert.equal(evictKey(m),'a');});
+test('종목이 걸린 기사 중에서는 순위·시황 기사부터 지운다',()=>{const m=new Map([['a',{headline:"안랩, '보안 우수기업' 글로벌 첫 인정",symbols:['053800']}],['b',{headline:'코스피 상승률 상위 50종목',symbols:['229640']}]]);assert.equal(evictKey(m),'b');});
