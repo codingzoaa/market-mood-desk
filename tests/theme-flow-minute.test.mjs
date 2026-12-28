@@ -27,7 +27,7 @@ test('waits briefly for the shared LS session and gives up instead of blocking o
 test('an auth failure closes the session, clears the cached token and stores nothing',async()=>{
  const x=setup({status:401});await assert.rejects(collectThemeMinute(x.env,x.opt),{code:'LS_AUTH_FAILED'});assert.equal(x.log.closed,1);assert.equal(x.log.deleted,1);assert.equal(frames(x.rows).length,0);
 });
-test('the one-minute cron runs only the theme collector',async()=>{
+test('the one-minute cron runs only the theme and Nasdaq futures collectors',async()=>{
  assert.ok(JSON.parse(readFileSync('worker/wrangler.jsonc','utf8')).triggers.crons.includes(MINUTE_CRON));
- const jobs=[];worker.scheduled({cron:MINUTE_CRON,scheduledTime:NOW.getTime()},{},{waitUntil:p=>jobs.push(p)});assert.equal(jobs.length,1);await jobs[0];
+ const jobs=[];worker.scheduled({cron:MINUTE_CRON,scheduledTime:NOW.getTime()},{},{waitUntil:p=>jobs.push(p)});assert.equal(jobs.length,2);await Promise.all(jobs);
 });
