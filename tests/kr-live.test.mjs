@@ -1,0 +1,38 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {memD1} from './helpers/d1.mjs';
+import {storeKrNews,runKrLive,readKrLive,parseKr,sameKr,sameWay,scoreKr,sectorKr,krPrompt} from '../worker/kr-live.mjs';
+import {JOB_CAPS} from '../worker/ai-budget.mjs';
+import {collectNewsInsight} from '../worker/news-insight.mjs';
+const now=new Date('2026-12-28T04:00:00Z'),at=h=>'2026-12-28T'+h+':00Z';
+const N=(headline,source,t,description='')=>({headline,source,published:at(t),description,link:'https://news.example/'+encodeURIComponent(source+t)});
+const LS=[N('LS일렉트릭, 블룸에너지와 ‘AI 전력 동맹’…누적 수주 5억 달러 돌파','이데일리','01:42','LS일렉트릭이 블룸에너지와 전력 기기 공급 계약을 맺었다. 누적 수주는 5억 달러를 넘었다.'),N('LS일렉트릭, 美 블룸에너지와 &quot;AI 전력 동맹&quot;…누적 수주 5억달러 돌파','전자신문','00:42')];
+const answer=t=>({response:t,usage:{prompt_tokens:900,completion_tokens:150}});
+test('stores each article once, decodes entities, drops promos and stale items, and groups the same event',async()=>{const env={DB:memD1()};
+ const old={...N('코스피 이틀 전 기사입니다 오래된','A','01:00'),published:'2026-12-26T01:00:00Z'};
+ assert.equal(await storeKrNews(env,[...LS,old,N('KODEX ETF 분배금 하루 당겨 받는다','B','01:10')],now),2);assert.equal(await storeKrNews(env,LS,now),0);
+ const v=await readKrLive(env,now);assert.equal(v.groups.length,1);assert.equal(v.groups[0].count,2);assert.match(v.groups[0].items[1].headline,/"AI 전력 동맹"/);assert.equal(v.briefs.length,0);});
+test('opening, closing and unrelated stories stay apart',()=>{const t=(title,h)=>({title,published:at(h)});
+ assert.ok(sameKr(t('[특징주] 범양건영, 정리매매 시작… 주가 95%↓','03:03'),t('[특징주] 상장폐지 앞둔 범양건영, 정리매매 첫날 95%↓','01:47')));
+ assert.ok(!sameKr(t('코스피, 외국인 매도에 1% 하락 출발','01:00'),t('코스피, 외국인 매도에 1% 하락 마감','05:00')));
+ assert.ok(!sameKr(t('코스피, 외국인 매도에 1% 하락','00:10'),t('코스피, 외국인 매도에 1% 하락','06:30')));
+ assert.ok(!sameKr(t('[특징주] 미중 반도체 갈등에 희토류株 들썩','00:45'),t('[특징주] 삼전·닉스, 미중 반도체 전운에 장초반 1%대 약세','00:16')));});
+test('forecast columns never become a briefing; real events do',()=>{const x=(title,source='A')=>({title,source});
+ for(const t of ['[굿모닝 증시]코스피 연말 박스권 공방전…5050~5450선 전망','월가, 내년 주도주로 하이퍼스케일러 지목','코스피 어디로 가나?'])assert.equal(scoreKr([x(t)]),0,t);
+ assert.ok(scoreKr([x('SK하이닉스, 세계 최초 HBM4E 양산')])>=7);assert.equal(sectorKr('SK하이닉스, 세계 최초 HBM4E 양산'),'반도체');});
+test('sentences with invented numbers, a flipped direction or hanja are dropped',()=>{
+ const L=[[{title:'코스피, 외국인 매도에 5190선 약세',excerpt:'28일 코스피는 전 거래일보다 1.2% 내린 5190.12에 거래됐다. 외국인이 3500억원을 순매도했다.'}],[{title:'칼럼'}]];
+ const o=parseKr('1|코스피, 외국인 매도에 5190선으로 하락|코스피가 1.2% 내린 5190.12에 거래됐습니다. 외국인은 3500억원을 순매도했습니다. 기관은 9000억원을 샀습니다. 美 증시도 약세입니다. 코스닥은 상승했습니다.\n2|SKIP',L);
+ assert.equal(o.get(1).body,'코스피가 1.2% 내린 5190.12에 거래됐습니다. 외국인은 3500억원을 순매도했습니다.');assert.equal(o.get(2).skip,true);
+ assert.equal(sameWay('외국인 순매수','외국인 팔자에 하락'),false);assert.throws(()=>parseKr('모르겠습니다',L),/LIVE_AI_SHAPE/);});
+test('writes one briefing per event, attaches later articles as sources, and is idle without new articles',async()=>{let n=0,seen='';
+ const env={DB:memD1(),AI:{run:async(m,inp)=>{n++;seen=inp.messages[1].content;return answer('1|LS일렉트릭, 블룸에너지와 전력 기기 공급 계약|LS일렉트릭이 블룸에너지와 전력 기기 공급 계약을 맺었습니다. 누적 수주는 5억 달러를 넘었습니다.');}}};
+ assert.equal((await runKrLive(env,now)).status,'idle');await storeKrNews(env,LS,now);
+ const r=await runKrLive(env,now);assert.equal(r.status,'ready');assert.equal(r.ok,1);assert.match(seen,/ITEM 1\n- LS일렉트릭/);
+ assert.equal((await runKrLive(env,new Date(+now+3e5))).status,'idle');assert.equal(n,1);
+ const t2=new Date(+now+18e5);await storeKrNews(env,[N('LS일렉트릭, 블룸에너지와 전력 동맹…수주 5억 달러 돌파','뉴시스','03:20')],t2);assert.equal((await runKrLive(env,t2)).status,'idle');assert.equal(n,1);
+ const v=await readKrLive(env,t2);assert.equal(v.briefs.length,1);assert.equal(v.briefs[0].sources.length,3);assert.match(v.briefs[0].body,/5억 달러/);});
+test('a broken answer waits an hour and then retries; the budget cap stops calls',async()=>{let n=0;const env={DB:memD1(),AI:{run:async()=>{n++;return answer('nothing');}}};await storeKrNews(env,LS,now);
+ assert.equal((await runKrLive(env,now)).status,'shape');assert.equal((await runKrLive(env,new Date(+now+3e5))).status,'wait');assert.equal((await runKrLive(env,new Date(+now+37e5))).status,'shape');assert.equal(n,2);
+ await env.DB.prepare("UPDATE ai_budget SET neurons=? WHERE job='kr-live'").bind(JOB_CAPS['kr-live']).run();assert.equal((await runKrLive(env,new Date(+now+8e6))).status,'paced');assert.equal(n,2);});
+test('prompt lists at most four articles per event, and the unused US grouping is no longer built',async()=>{
+ assert.equal(krPrompt([Array.from({length:6},(_,i)=>({title:'기사 '+i}))]).match(/^- /gm).length,4);assert.deepEqual(Object.keys(await collectNewsInsight({},now)),['kr']);});
