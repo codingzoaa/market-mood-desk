@@ -78,7 +78,7 @@ const VAGUE=/관련 (?:허가|사업|이슈|소식|뉴스|기대감?)|다양한|
 const NOT_WHY=/봉사|기부|나눔|사회 ?공헌|후원|(?:외국인|기관|외인|개인|의|동반) ?수급/;
 const FLOW_ONLY=/^[^,]*(?:외국인|기관|외인)[^,]*(?:순매수|매수세)[^,]*$/;
 const words=s=>String(s).replace(/[^가-힣A-Za-z0-9]+/g,' ').split(' ').filter(x=>x.length>=2).map(x=>x.slice(0,2));
-const FILL=new Set(['강세','상승','급등','기대','따른','대한','인한','관련','동반','소식','부각','수혜','전망','우려','효과']);
+const FILL=new Set(['강세','상승','급등','기대','따른','대한','인한','관련','동반','소식','부각','수혜','전망','우려','효과','분야','체결']);
 /** 이유 문장의 낱말 가운데 기사 제목에 실제로 나온 비율. 종목군 이름과 '기대·강세' 같은 말은 세지 않습니다. */
 const facts=(w,name)=>{const lb=new Set(words(name+' '+labelOf(name)));return [...new Set(words(w))].filter(x=>!FILL.has(x)&&!lb.has(x)&&!/주$/.test(x));};
 export const grounded=(w,news,name='')=>{const a=new Set(news.flatMap(x=>words(plain(x.h)))),L=facts(w,name);return L.length?L.filter(x=>a.has(x)).length/L.length:0;};
@@ -88,7 +88,7 @@ export function parseWhy(raw,list,drops=null){let j=raw;if(typeof j==='string'){
  if(!j||!Array.isArray(j.themes))throw Error('WHY_SHAPE');const out=new Map();
  for(const r of j.themes){const i=Number(r?.i);if(!Number.isInteger(i)||i<1||i>list.length||out.has(i))continue;const w=tidyWhy(plain(r.why||'').replace(/\s+/g,' ').replace(/^["“]|["”]$/g,'').trim(),list[i-1].n);
   if(!w){out.set(i,null);continue;}const src=new Set(nums(list[i-1].news.map(x=>x.h).join(' ')));
-  const T=list[i-1],bad=w.length<8||w.length>90||!/[가-힣]/.test(w)||CJK.test(w)||/[<>]/.test(w)?'모양':!nums(w).every(n=>src.has(n))?'없는 숫자':T.news.some(x=>x.h.includes(w))?'제목 그대로':FLOW_ONLY.test(w)||NOT_WHY.test(w)?'수급·봉사':VAGUE.test(w)||facts(w,T.n).length<2?'막연함':BAD.test(w)&&!GOOD.test(w)?'내리는 소식':grounded(w,T.news,T.n)<.6?'근거에 없음':null;
+  const T=list[i-1],bad=w.length<8||w.length>90||!/[가-힣]/.test(w)||CJK.test(w)||/[<>]/.test(w)?'모양':!nums(w.split(labelOf(T.n)).join(' ').split(T.n).join(' ')).every(n=>src.has(n))?'없는 숫자':T.news.some(x=>x.h.includes(w))?'제목 그대로':FLOW_ONLY.test(w)||NOT_WHY.test(w)?'수급·봉사':VAGUE.test(w)||facts(w,T.n).length<2?'막연함':BAD.test(w)&&!GOOD.test(w)?'내리는 소식':grounded(w,T.news,T.n)<.6?'근거에 없음':null;
   if(bad){drops?.set(i,bad+': '+w.slice(0,90));continue;}
   const N=list[i-1].news,ids=[...new Set((Array.isArray(r.ids)?r.ids:[]).map(Number).filter(k=>Number.isInteger(k)&&k>=1&&k<=N.length))].slice(0,3);
   // 근거 번호가 없거나 틀리면, 이유 문장과 낱말이 겹치는 제목을 근거로 씁니다. 하나도 겹치지 않으면 버립니다.
