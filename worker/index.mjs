@@ -19,7 +19,7 @@ import {collectStockThemes,readStockThemes} from './stock-themes.mjs';
 import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
 import {handleCalendarEvents,readCalendarEvents,syncBriefingEvents,validMonth} from './calendar-events.mjs';
 import {handleCalendarAlerts,runCalendarAlerts} from './calendar-alerts.mjs';
-import {recoverGlobalFeed,readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
+import {recoverGlobalFeed,collectNqKrSession,readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
 import {collectUSQuotes,readUSQuotes,handleUSQuotes,collectFinnhub} from './us-quotes.mjs';
 import {collectMacroKR,readMacroKR} from './macro-kr.mjs';
 import {readSectorPath} from './sector-path.mjs';
@@ -287,8 +287,8 @@ export default {
   }catch{return reply({error:'STORAGE_UNAVAILABLE'},503);}
  },
  scheduled(event,env,ctx){
-  // 1분 크론은 실시간 주도 테마 시세만 받습니다. 아래의 5분·발송 작업은 건드리지 않습니다.
-  if(event.cron===MINUTE_CRON){if(env.MARKET_COLLECTION_PAUSED!=='1')ctx.waitUntil(collectThemeMinute(env,{now:new Date(event.scheduledTime||Date.now())}).catch(e=>console.warn('THEME_MINUTE_FAILED',e?.code||'COLLECTION_FAILED')));return;}
+  // 1분 크론은 실시간 주도 테마 시세와 나스닥 선물만 받습니다. 아래의 5분·발송 작업은 건드리지 않습니다.
+  if(event.cron===MINUTE_CRON){if(env.MARKET_COLLECTION_PAUSED!=='1'){ctx.waitUntil(collectNqKrSession(env,new Date(event.scheduledTime||Date.now())).catch(e=>console.warn('NQ_KR_SESSION_FAILED',e?.message)));ctx.waitUntil(collectThemeMinute(env,{now:new Date(event.scheduledTime||Date.now())}).catch(e=>console.warn('THEME_MINUTE_FAILED',e?.code||'COLLECTION_FAILED')));}return;}
   if(env.NAMUH_NOTICE&&event.cron==='*/5 * * * *'&&noticeWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(env.NAMUH_NOTICE.get(env.NAMUH_NOTICE.idFromName('namuh-notice-v1')).fetch('https://namuh.internal/wake',{method:'POST'}).catch(()=>null));
   if(event.cron==='*/5 * * * *'&&fillSyncSlot(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(syncFills(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null));
   // 통합 일정 사전 알림: 주말·휴일에도 돌고, 평일 장후 브리핑 발송(DELIVERY_CRONS)과는 별개입니다.
