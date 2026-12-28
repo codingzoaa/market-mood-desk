@@ -15,7 +15,8 @@ test('opening, closing and unrelated stories stay apart',()=>{const t=(title,h)=
  assert.ok(sameKr(t('[특징주] 범양건영, 정리매매 시작… 주가 95%↓','03:03'),t('[특징주] 상장폐지 앞둔 범양건영, 정리매매 첫날 95%↓','01:47')));
  assert.ok(!sameKr(t('코스피, 외국인 매도에 1% 하락 출발','01:00'),t('코스피, 외국인 매도에 1% 하락 마감','05:00')));
  assert.ok(!sameKr(t('코스피, 외국인 매도에 1% 하락','00:10'),t('코스피, 외국인 매도에 1% 하락','06:30')));
- assert.ok(!sameKr(t('[특징주] 미중 반도체 갈등에 희토류株 들썩','00:45'),t('[특징주] 삼전·닉스, 미중 반도체 전운에 장초반 1%대 약세','00:16')));});
+ assert.ok(!sameKr(t('[특징주] 미중 반도체 갈등에 희토류株 들썩','00:45'),t('[특징주] 삼전·닉스, 미중 반도체 전운에 장초반 1%대 약세','00:16')));
+ assert.ok(!sameKr(t('[특징주] 美 반도체 규제에 희토류株, 장 초반 강세','00:34'),t('장 초반 삼전닉스 1%대 약세…반도체 규제·수급 부담','00:28')));});
 test('forecast columns never become a briefing; real events do',()=>{const x=(title,source='A')=>({title,source});
  for(const t of ['[굿모닝 증시]코스피 연말 박스권 공방전…5050~5450선 전망','월가, 내년 주도주로 하이퍼스케일러 지목','코스피 어디로 가나?'])assert.equal(scoreKr([x(t)]),0,t);
  assert.ok(scoreKr([x('SK하이닉스, 세계 최초 HBM4E 양산')])>=7);assert.equal(sectorKr('SK하이닉스, 세계 최초 HBM4E 양산'),'반도체');});
