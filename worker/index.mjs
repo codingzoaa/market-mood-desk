@@ -15,6 +15,8 @@ import {collectInvestorTop,readInvestorTop} from './investor-top.mjs';
 import {collectMarketWarnings,readMarketWarnings} from './market-warnings.mjs';
 import {collectStockThemes,readStockThemes} from './stock-themes.mjs';
 import {readMarketBriefing,handleMarketBriefing,persistBriefingObservation} from './market-briefing.mjs';
+import {handleCalendarEvents,readCalendarEvents,syncBriefingEvents,validMonth} from './calendar-events.mjs';
+import {handleCalendarAlerts,runCalendarAlerts} from './calendar-alerts.mjs';
 import {recoverGlobalFeed,readMarketIndicators,handleMarketIndicators} from './market-indicators.mjs';
 import {collectUSQuotes,readUSQuotes,handleUSQuotes,collectFinnhub} from './us-quotes.mjs';
 import {collectMacroKR,readMacroKR} from './macro-kr.mjs';
@@ -144,7 +146,8 @@ export default {
   if(env.MARKET_COLLECTION_PAUSED==='1'&&new URL(request.url).pathname.startsWith('/internal/'))return Response.json({error:'MARKET_COLLECTION_PAUSED'},{status:503});
   if(new URL(request.url).pathname==='/internal/auto-classification')return handleAutoClassification(request,env);
   if(new URL(request.url).pathname==='/internal/investor-daily')return handleCollectDailyInvestor(request,env);
-  if(new URL(request.url).pathname==='/internal/market-briefing'){const result=await handleMarketBriefing(request,env);if(result.ok)ctx.waitUntil(collectDailyInvestor(env));return result;}
+  if(new URL(request.url).pathname==='/internal/market-briefing'){const result=await handleMarketBriefing(request,env);if(result.ok){ctx.waitUntil(collectDailyInvestor(env));ctx.waitUntil(readMarketBriefing(env,kst().date).then(b=>b.eventsCarried?null:syncBriefingEvents(env,b.events)).catch(()=>null));}return result;}
+  if(new URL(request.url).pathname==='/internal/calendar-events')return handleCalendarEvents(request,env);
   if(new URL(request.url).pathname==='/internal/market-indicators')return handleMarketIndicators(request,env);
   if(new URL(request.url).pathname==='/internal/us-quotes')return handleUSQuotes(request,env);
   if(new URL(request.url).pathname==='/internal/nq-live')return handleNqIngest(request,env);
@@ -159,6 +162,7 @@ export default {
   if(await overLimit(request,env))return reply({error:'RATE_LIMITED'},429);
   if(new URL(request.url).pathname==='/api/pnotes'){try{return await handlePersonalNotes(request,env,reply);}catch{return reply({error:'NOTES_STORAGE_UNAVAILABLE'},503);}}
   if(new URL(request.url).pathname.startsWith('/api/namuh/')){try{return await handleNamuh(request,env,reply);}catch{return reply({error:'NAMUH_UNAVAILABLE'},503);}}
+  if(new URL(request.url).pathname==='/api/calendar-alerts'){try{return await handleCalendarAlerts(request,env,reply);}catch{return reply({error:'ALERTS_UNAVAILABLE'},503);}}
   if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
   const path=new URL(request.url).pathname;
   if(path==='/api/collection-status')return reply({paused:env.MARKET_COLLECTION_PAUSED==='1'});
@@ -172,6 +176,7 @@ export default {
   if(path==='/api/theme-flow'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readThemeFlow(env,date));}catch{return reply({error:'THEME_FLOW_UNAVAILABLE'},503);}}
   if(path==='/api/radar'){const date=new URL(request.url).searchParams.get('date');if(!date||date>kst().date)return reply({error:'DATE'},400);try{return reply(await getRadar(env,date))}catch{return reply({error:'RADAR_UNAVAILABLE'},503)}}
   if(path==='/api/market-briefing'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketBriefing(env,date,new URL(request.url).searchParams.get('history')==='1'));}catch{return reply({error:'BRIEFING_UNAVAILABLE'},503);}}
+  if(path==='/api/calendar-events'){const month=new URL(request.url).searchParams.get('month')||kst().date.slice(0,7);if(!validMonth(month))return reply({error:'MONTH'},400);try{return reply(await readCalendarEvents(env,month));}catch{return reply({error:'CALENDAR_UNAVAILABLE'},503);}}
   if(path==='/api/market-indicators'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketIndicators(env,date));}catch{return reply({error:'MARKET_FEED_UNAVAILABLE'},503);}}
   if(path==='/api/sector-path'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readSectorPath(env,date));}catch{return reply({error:'SECTOR_PATH_UNAVAILABLE'},503);}}
   if(path==='/api/stock-themes'){try{return reply(await readStockThemes(env));}catch{return reply({error:'STOCK_THEMES_UNAVAILABLE'},503);}}
@@ -281,6 +286,8 @@ export default {
  scheduled(event,env,ctx){
   if(env.NAMUH_NOTICE&&event.cron==='*/5 * * * *'&&noticeWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(env.NAMUH_NOTICE.get(env.NAMUH_NOTICE.idFromName('namuh-notice-v1')).fetch('https://namuh.internal/wake',{method:'POST'}).catch(()=>null));
   if(event.cron==='*/5 * * * *'&&fillSyncSlot(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(syncFills(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null));
+  // 통합 일정 사전 알림: 주말·휴일에도 돌고, 평일 장후 브리핑 발송(DELIVERY_CRONS)과는 별개입니다.
+  if(env.CALENDAR_ALERTS_PAUSED!=='1'&&event.cron==='*/5 * * * *')ctx.waitUntil(runCalendarAlerts(env,new Date(event.scheduledTime||Date.now())).catch(()=>console.warn('CALENDAR_ALERTS_UNAVAILABLE')));
   if(env.MARKET_COLLECTION_PAUSED==='1')return;
   ctx.waitUntil(autoClassifyPending(env));
   if(event.cron!=='*/5 * * * *'&&pnotesWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(runPersonalNotes(env).catch(()=>null).then(()=>sendPnoteDigest(env)).catch(()=>null));

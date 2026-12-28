@@ -2,6 +2,7 @@ import {collectMacroValues} from './macro-values.mjs';
 import {collectCalendarSpec} from './calendar-spec.mjs';
 import {collectStockHighlights} from './stock-highlights.mjs';
 import {collectBlsMonths,collectOfficialEvents,usEarnDates} from './event-sources.mjs';
+import {briefingMeta} from '../shared/calendar-model.mjs';
 import {mergeCalendarEvents} from '../shared/event-calendar.mjs';
 import {selectMorningHeadlines} from '../shared/briefing-selection.mjs';
 import fs from 'node:fs';
@@ -28,6 +29,9 @@ if(prior?.events)events=mergeCalendarEvents(events,prior.events.filter(e=>!(e.so
 events=events.filter(e=>!e.id.startsWith('kind-ir-'));
 events=events.map(e=>e.metrics?e:{...e,...(prior?.events?.find(p=>p.id===e.id)?.metrics?{metrics:prior.events.find(p=>p.id===e.id).metrics}:{})});
 const macroValues=await collectMacroValues(events,{now:new Date()});events=macroValues.events;console.log('MACRO_VALUES '+macroValues.status);
+// 지역·신뢰도와 '이번에 실제로 확인한 시각'. 직전 저장분에서 넘어온 일정은 예전 확인 시각을 그대로 둡니다.
+const freshIds=new Set([...blsMonths.events,...official.events,...spec.events].map(e=>e.id)),checkedAt=new Date().toISOString();
+events=events.map(e=>{const {region,confidence}=briefingMeta(e),verifiedAt=freshIds.has(e.id)?checkedAt:prior?.events?.find(p=>p.id===e.id)?.verifiedAt;return {...e,region,confidence,...(verifiedAt?{verifiedAt}:{})};});
 const morning=selectMorningHeadlines([...news,...(prior?.news||[])],date);
 const morningLinks=new Set(morning.map(n=>n.link));
 const merged=[...morning,...news.filter(n=>!morningLinks.has(n.link))].slice(0,80);if(sourceStatus.events!=='ready'&&events.some(e=>Date.parse(e.at)>=+now))sourceStatus.events='ready';

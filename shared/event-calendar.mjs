@@ -1,6 +1,7 @@
+import {NEW_CATEGORIES} from './calendar-model.mjs';
 import {briefingDay,safeLink} from './market-briefing.mjs';
 export const calendarCategories=['전체','종목이슈','공모','경제지표','실적'];
-export function calendarCategory(e){return /실적|earnings/i.test(e.category)?'실적':/공모|청약|IPO/.test(e.category)?'공모':/경제|통화|금리|정책/.test(e.category)?'경제지표':'종목이슈';}
+export function calendarCategory(e){if(NEW_CATEGORIES.includes(e.category))return e.category;return /실적|earnings/i.test(e.category)?'실적':/공모|청약|IPO/.test(e.category)?'공모':/경제|통화|금리|정책/.test(e.category)?'경제지표':'종목이슈';}
 export function calendarEventAllowed(e){
  if(calendarCategory(e)!=='경제지표')return true;
  const korean=/한국|KRX|KOSIS|국가데이터처/i.test(e.source||'')||/한국|국내/.test(e.title||'')||/bok\.or\.kr|kosis\.kr|krx\.co\.kr/.test(e.sourceUrl||'');
