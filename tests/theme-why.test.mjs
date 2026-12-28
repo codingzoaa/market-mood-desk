@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {plain,whyPrompt,pulseClasses,pickThemes,themeNews,parseWhy,collectThemeWhy,readThemeWhy,whyWindow} from '../worker/theme-why.mjs';
+import {offTheme,plain,whyPrompt,pulseClasses,pickThemes,themeNews,parseWhy,collectThemeWhy,readThemeWhy,whyWindow} from '../worker/theme-why.mjs';
 import {memD1} from './helpers/d1.mjs';
 const now=new Date('2026-12-21T01:00:00Z'),day='2026-12-21';
 const flow={date:day,stocks:{'053800':['안랩','Q','사이버보안'],'203650':['드림시큐리티','Q','사이버보안'],'005930':['삼성전자','K','반도체'],'069500':['KODEX 200','K','기타'],'012330':['현대모비스','K','자동차']},
@@ -49,3 +49,10 @@ test('제목의 한자 줄임말은 한글로 풀어 보내고, 답에 섞여도
  const h='[특징주] 美 반도체 규제에 희토류株, 장 초반 강세';assert.equal(plain(h),'[특징주] 미국 반도체 규제에 희토류주, 장 초반 강세');assert.equal(plain('美·中 갈등'),'미국·중국 갈등');
  assert.doesNotMatch(whyPrompt([{n:'희토류',st:[{n:'유니온'}],news:[{h}]}]),/[\u4e00-\u9fff]/);
  assert.equal(parseWhy({themes:[{i:1,why:'美 반도체 규제에 중국 보복 우려로 희토류株 상승',ids:[1]}]},[{n:'희토류',news:[{h}]}]).get(1).why,'미국 반도체 규제에 중국 보복 우려로 희토류주 상승');});
+test('다른 테마의 강세 기사와 담보·계약 해지 공시는 이유로 쓰지 않는다',()=>{
+ const names=['전력기기','희토류·비철금속','제약·바이오','바이오','사이버보안'],h='[특징주] 美 반도체 수출통제 강화에 희토류주 급등…LS에코에너지 16%↑',st=[{s:'229640',n:'LS에코에너지',ch:22}],N=h=>({headline:h,symbols:['229640'],published:'2026-12-28T09:11:00+09:00'});
+ assert.deepEqual(themeNews({n:'전력기기',st},[N(h)],names),[]);assert.equal(themeNews({n:'희토류·비철금속',st},[N(h)],names).length,1);
+ assert.equal(themeNews({n:'전력기기',st},[N('희토류주 급등에 전력기기주도 강세…LS에코에너지 상승')],names).length,1);assert.equal(themeNews({n:'전력기기',st},[N('LS에코에너지, 희토류 주요 공급 계약 체결')],names).length,1);
+ assert.deepEqual(themeNews({n:'전력기기',st},[N('LS에코에너지, 15%대 급등…공매도 제한·희토류 부각')],names),[]);
+ assert.equal(offTheme('바이오',names)('제약주 강세'),false);assert.equal(offTheme('사이버보안',names)('보안주 강세'),false);
+ for(const x of ['LS에코에너지, 최대주주 변경 수반 주식 담보제공 계약 해제ㆍ취소','LS에코에너지, 자사주 취득 신탁계약 해지 결정','LS에코에너지, 전환사채 만기 전 취득 결정'])assert.deepEqual(themeNews({n:'전력기기',st},[N(x)],names),[]);});

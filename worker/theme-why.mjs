@@ -10,6 +10,14 @@ const KEY=d=>'theme-why:v4:'+d,OLD_KEY=d=>'theme-why:v2:'+d,EVERY=20*60000,MAX_T
 const FUND=/^(KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|KOSEF|ARIRANG|PLUS|KIWOOM|1Q|TIME|WON|BNK|KoAct|TRUSTON|UNICORN|FOCUS|마이티|에셋플러스|히어로즈|파워|TREX|VITA|KTOP|SMART|N2|QV|TRUE)\s|ETN|ETF|레버리지|인버스|선물/;
 const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결(?:강도|량|가)|주식선물|괴리율|신용잔고|(?:외국인|외인|기관|개인)\S{0,6}\s?(?:순매수|순매도|매수세|매도세)|거래량 급증|\(\d{6}\)\s?\S*\s?(?:상승세|하락세|급등세|급락세|강세|약세)|\d+거래일 연속 (?:상승|하락)|수급포착|신고가 경신|상한가 진입|인기검색|봉사|기부|나눔|나눴|후원|성금|사회 ?공헌|장학|김장|연탄/;
 export const CJK=/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
+// 주가가 오른 까닭으로 보기 어려운 공시: 담보제공, 계약 해제·해지, 사채 만기 전 취득, 조회공시 등
+const NOT_REASON=/담보 ?제공|계약 ?(?:의 )?(?:해제|해지|취소)|만기 ?전 ?(?:사채 ?)?취득|조회공시|설 부인|불성실공시|횡령|배임|장내 ?매[도수]|온정|자원봉사/;
+const wordsOf=n=>String(n).split(/[·\/ ]/).filter(k=>k.length>=2);
+/** '희토류주 급등'처럼 다른 테마의 강세를 적은 제목인지 가려냅니다. names는 알려진 테마 이름 전체입니다. */
+export function offTheme(name,names){const mine=wordsOf(name),own=new Set(mine),other=new Set();for(const n of names){const w=wordsOf(n);if(w.some(k=>mine.includes(k)))w.forEach(k=>own.add(k));}
+ for(const n of names)for(const k of wordsOf(n))if(!own.has(k))other.add(k);if(!other.size)return ()=>false;
+ const re=new RegExp('(?:'+[...other].map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+') ?(?:관련 ?주|테마주|株|부각|주(?![가-힣A-Za-z0-9]))'),keep=[...own];
+ return h=>re.test(h)&&!keep.some(k=>h.includes(k));}
 const kstParts=now=>{const f=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));return {date:f.year+'-'+f.month+'-'+f.day,wd:f.weekday,t:+f.hour*60+ +f.minute};};
 export const whyWindow=now=>{const k=kstParts(now);return !['Sat','Sun'].includes(k.wd)&&k.t>=510&&k.t<960;};
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);};
@@ -30,8 +38,8 @@ export function pickThemes(flow,fresh=new Set(),cls={}){const f=flow?.frames?.at
   const t=T.get(th)||{n:th,amt:0,w:0,st:[]};t.amt+=amt;t.w+=ch100/100*amt;t.st.push({s,n:m[0],ch:ch100/100,amt});T.set(th,t);}
  return [...T.values()].map(t=>({n:t.n,amt:t.amt,ch:t.amt?t.w/t.amt:0,st:t.st.sort((a,b)=>b.amt-a.amt).slice(0,6)})).filter(t=>t.ch>0).sort((a,b)=>b.amt-a.amt).slice(0,MAX_THEMES);}
 /** 오른 이유를 적은 특징주·관련주 기사가 먼저, 그다음 테마 종목 이름이 제목에 따로 들어간 뉴스, 없으면 종목코드가 걸리고 테마 이름이 들어간 뉴스. 최신 6건. */
-export function themeNews(t,items){const up=t.st.filter(x=>x.ch>0),st=up.length?up:t.st,sy=new Set(st.map(x=>x.s)),kw=String(t.n).split(/[·\/ ]/).filter(k=>k.length>=2),seen=new Set(),out=[];
- const sc=x=>{const h=x?.headline;if(!h||PRICE_LIST.test(h)||NOISE.test(h))return 0;const hit=(x.symbols||[]).filter(c=>c!=='000000'),me=hit.some(c=>sy.has(c));if(featured(h)&&(st.some(s=>nameIn(h,s.n))||me&&hit.length<=6&&kw.some(k=>h.includes(k))))return 3;if(st.some(s=>nameIn(h,s.n)))return 2;return me&&kw.some(k=>h.includes(k))?1:0;};
+export function themeNews(t,items,names=[]){const off=offTheme(t.n,names),up=t.st.filter(x=>x.ch>0),st=up.length?up:t.st,sy=new Set(st.map(x=>x.s)),kw=String(t.n).split(/[·\/ ]/).filter(k=>k.length>=2),seen=new Set(),out=[];
+ const sc=x=>{const h=x?.headline;if(!h||PRICE_LIST.test(h)||NOISE.test(h)||NOT_REASON.test(h)||off(h))return 0;const hit=(x.symbols||[]).filter(c=>c!=='000000'),me=hit.some(c=>sy.has(c));if(featured(h)&&(st.some(s=>nameIn(h,s.n))||me&&hit.length<=6&&kw.some(k=>h.includes(k))))return 3;if(st.some(s=>nameIn(h,s.n)))return 2;return me&&kw.some(k=>h.includes(k))?1:0;};
  for(const [k,x] of (items||[]).map(x=>[sc(x),x]).filter(a=>a[0]).sort((a,b)=>b[0]-a[0]||String(b[1].published).localeCompare(String(a[1].published)))){
   const key=x.headline.replace(/\s+/g,'').slice(0,18);if(seen.has(key))continue;seen.add(key);out.push({h:x.headline.slice(0,160),p:String(x.published||''),id:String(x.id||''),src:String(x.source||'')});if(out.length>=6)break;}
  return out;}
@@ -61,14 +69,14 @@ export function parseWhy(raw,list){let j=raw;if(typeof j==='string'){const s=j.i
 export async function collectThemeWhy(env,now=new Date(),{force=false}={}){
  if(!env.DB||!env.AI)return null;if(!force&&!whyWindow(now))return null;const day=kstParts(now).date,old=await read(env,KEY(day));
  if(!force&&old&&+now-Date.parse(old.checkedAt)<EVERY-30000)return null;
- const fresh=await recentListings(env,day).catch(()=>new Set()),flow=await readThemeFlow(env,day),themes=pickThemes(flow,fresh,await pulseClasses(env,now));
+ const fresh=await recentListings(env,day).catch(()=>new Set()),flow=await readThemeFlow(env,day),cls=await pulseClasses(env,now),themes=pickThemes(flow,fresh,cls);
  // 오늘의 시장 '특징 테마'(브리핑 관측 섹터)도 같은 이름으로 해석해 둡니다
  const ob=(await read(env,'market-briefing:v1:observation:'+day))?.current;for(const q of (ob?.sectors||[]).slice(0,6)){if(!q?.name||themes.some(t=>t.n===q.name)||!(q.change>0))continue;const st=(q.leaders||[]).filter(l=>l?.name&&!fresh.has(l.name)).slice(0,6).map(l=>({s:String(l.symbol||''),n:l.name,ch:+l.changePct||0,amt:0}));if(st.length)themes.push({n:q.name,amt:+q.turnover||0,ch:+q.change,st});}
  if(!themes.length)return null;
  const today=(await read(env,'stock-news:'+day))?.items||[];let prev=null;
  const prevItems=async()=>{if(prev)return prev;prev=[];const d0=Date.parse(day+'T00:00:00Z');for(let o=1,n=0;n<3&&o<8;o++){const d=new Date(d0-o*864e5),w=d.getUTCDay();if(!w||w===6)continue;n++;prev.push(...(((await read(env,'stock-news:'+d.toISOString().slice(0,10)))?.items)||[]));}return prev;};
- const keep=old?.themes||{},next={},ask=[];
- for(const t of themes){let news=themeNews(t,today),recent=false;if(!news.length){news=themeNews(t,await prevItems());recent=news.length>0;}
+ const keep=old?.themes||{},next={},ask=[],names=[...new Set([...Object.values(cls),...themes.map(t=>t.n)])];
+ for(const t of themes){let news=themeNews(t,today,names),recent=false;if(!news.length){news=themeNews(t,await prevItems(),names);recent=news.length>0;}
   const sig=hash(news.map(x=>x.h).join('|')),o=keep[t.n];
   if(o&&o.sig===sig){next[t.n]=o;continue;}
   next[t.n]={why:null,sig,n:news.length,recent,at:null,news};if(news.length&&ask.length<MAX_AI)ask.push({...t,news});}
