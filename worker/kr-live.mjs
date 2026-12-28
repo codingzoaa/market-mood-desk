@@ -1,10 +1,12 @@
-// 국내 뉴스 속보 브리핑: 30분마다 받는 네이버 뉴스 제목·소개문을 24시간치 쌓고, 중요한 사건만 Workers AI로 짧게 요약합니다.
+// 국내 뉴스 속보 브리핑: 네이버 뉴스 제목·소개문을 24시간치 쌓고, 중요한 사건만 Workers AI로 짧게 요약합니다.
 // 구성은 해외 뉴스 속보 브리핑(us-live.mjs)과 같습니다. 웹 요청은 저장된 결과만 읽습니다 (조회로 모델을 부르지 않음).
 // 기사 본문은 가져오지 않으므로 제목과 소개문에 없는 내용은 쓰지 않습니다.
 import {LIVE_MODEL,CJK,hash,text,grounded,aiShape} from './us-live.mjs';
 import {NEWS_JUNK} from './news-insight.mjs';
+import {parseNaverNews,mergeSectorNews} from '../shared/naver-news.mjs';
+import {marketNewsRelevant,briefingDay} from '../shared/market-briefing.mjs';
 import {reserve,settle,usageOf,neurons,budgetStatus} from './ai-budget.mjs';
-const JOB='kr-live',KEEP_H=24,BATCH=4,BRIEF_MIN=7,MAX_ROWS=400;
+const JOB='kr-live',KEEP_H=24,BATCH=4,BRIEF_MIN=8,MAX_ROWS=400;
 const ago=(now,h)=>new Date(+now-h*36e5).toISOString();
 const readJ=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
 const writeJ=(env,id,v)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(v)).run();
@@ -29,9 +31,10 @@ export async function ensureKrTables(env){if(ready.has(env.DB))return;
  ready.add(env.DB);}
 /** 새 기사만 저장하고, 먼저 저장된 기사와 같은 사건이면 같은 event_key를 붙입니다. */
 export async function storeKrNews(env,items,now=new Date()){await ensureKrTables(env);
- const since=ago(now,KEEP_H),old=(await env.DB.prepare('SELECT id,title,published,event_key FROM kr_live_news WHERE published>? ORDER BY published LIMIT 1000').bind(since).all()).results||[];
+ const since=ago(now,KEEP_H),old=((await env.DB.prepare('SELECT id,title,published,event_key FROM kr_live_news WHERE published>? ORDER BY published DESC LIMIT 2000').bind(since).all()).results||[]).reverse();
  const have=new Set(old.map(r=>r.id)),titles=new Set(old.map(r=>r.title.replace(/\s+/g,''))),leads=new Map();
- for(const r of old)if(!leads.has(r.event_key))leads.set(r.event_key,feat(r.title,r.published));
+ // 5시간 넘게 떨어진 기사는 어차피 다른 사건이므로, 최근 기사만 견줍니다.
+ for(const r of old)if(r.published>ago(now,7)&&!leads.has(r.event_key))leads.set(r.event_key,feat(r.title,r.published));
  const add=[];
  for(const x of [...(items||[])].sort((a,b)=>Date.parse(a.published)-Date.parse(b.published))){
   const t=Date.parse(x?.published);if(!Number.isFinite(t)||t>+now+6e5||t<Date.parse(since))continue;
@@ -41,7 +44,29 @@ export async function storeKrNews(env,items,now=new Date()){await ensureKrTables
   add.push(env.DB.prepare('INSERT OR IGNORE INTO kr_live_news(id,source,link,title,excerpt,published,fetched_at,event_key,sector) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,String(x.source||'').slice(0,40),x.link,title,ex||null,published,now.toISOString(),key,sectorKr(title)));}
  for(let i=0;i<add.length;i+=50)await env.DB.batch(add.slice(i,i+50));
  await env.DB.prepare('DELETE FROM kr_live_news WHERE published<?').bind(ago(now,72)).run();await env.DB.prepare('DELETE FROM kr_live_brief WHERE published<?').bind(ago(now,72)).run();
- await writeJ(env,'kr-live:checked',{at:now.toISOString(),added:add.length});return add.length;}
+ const prev=await readJ(env,'kr-live:checked');await writeJ(env,'kr-live:checked',{at:now.toISOString(),added:add.length,rev:add.length?now.toISOString():prev?.rev||prev?.at||null});return add.length;}
+// --- 네이버 뉴스 직접 수집 ---
+// GitHub 예약 실행은 한두 시간씩 늦거나 빠지는 일이 잦아, 서버 크론(5분)이 검색어를 반씩 번갈아 받아 검색어마다 10분 간격을 맞춥니다.
+// 하루 약 900회로 네이버 검색 API 한도(25,000회)의 4% 안쪽입니다. 막히면 스스로 쉬고, GitHub 수집분은 계속 함께 쌓입니다.
+export const KR_QUERIES=['특징주','코스피','공급계약','반도체 주가','코스닥','수주 계약','영업이익 실적','금리 환율'];
+const FEED='kr-live:naver',HM=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',weekday:'short',hour:'2-digit',hourCycle:'h23'});
+/** 평일 06~24시는 5분마다, 새벽과 주말은 한 시간에 두 번만 받습니다. */
+export const krDue=now=>{const f=Object.fromEntries(HM.formatToParts(now).map(x=>[x.type,x.value]));return !['Sat','Sun'].includes(f.weekday)&&+f.hour>=6||now.getUTCMinutes()<10;};
+export async function collectKrNews(env,now=new Date(),fetch=globalThis.fetch){
+ const id=String(env.NAVER_CLIENT_ID||'').trim(),secret=String(env.NAVER_CLIENT_SECRET||'').trim();
+ if(!env.DB||!id||!secret||String(env.KR_NAVER_DIRECT||'1')==='0')return {status:'off'};if(!krDue(now))return {status:'rest'};
+ const st=(await readJ(env,FEED))||{fails:0};if(st.next>+now)return {status:'wait'};
+ const half=KR_QUERIES.length/2,slot=Math.floor(+now/3e5)%2,today=briefingDay(now),days=[...new Set([today,briefingDay(new Date(+now-36e5))])];
+ const got=await Promise.all(KR_QUERIES.slice(slot*half,(slot+1)*half).map(async query=>{
+  const url=new URL('https://openapi.naver.com/v1/search/news.xml');url.searchParams.set('query',query);url.searchParams.set('display','100');url.searchParams.set('sort','date');
+  try{const r=await fetch(url,{redirect:'error',headers:{'X-Naver-Client-Id':id,'X-Naver-Client-Secret':secret},signal:AbortSignal.timeout(12000)});
+   if(!r.ok){await r.body?.cancel();return {error:'HTTP_'+r.status};}const xml=await r.text();return {rows:days.flatMap(d=>parseNaverNews(xml,d))};
+  }catch{return {error:'UNAVAILABLE'};}}));// 요청 정보나 응답 본문은 남기지 않습니다.
+ const ok=got.filter(x=>x.rows),error=got.find(x=>x.error)?.error||null;
+ if(!ok.length){const fails=st.fails+1,rest=/HTTP_(401|403)/.test(error)?6*36e5:error==='HTTP_429'?36e5:Math.min(36e5,3e5*2**Math.min(fails,4));
+  await writeJ(env,FEED,{...st,lastTry:now.toISOString(),status:error,fails,next:+now+rest-3e4});return {status:'failed',error};}
+ const rows=mergeSectorNews(ok.flatMap(x=>x.rows)).filter(marketNewsRelevant),added=await storeKrNews(env,rows,now);
+ await writeJ(env,FEED,{lastTry:now.toISOString(),lastOk:now.toISOString(),status:error||'ok',fails:0,count:rows.length,added});return {status:'ready',count:rows.length,added};}
 // --- 중요도 ---
 const KW=[[/속보|단독/,1],[/특징주/,2],[/(코스피|코스닥|증시).*(출발|마감|급락|급등|하락|상승|약세|강세)/,2],[/수주|공급계약|인수|합병|상장폐지|정리매매|거래정지|유상증자|자사주|영업이익|실적|양산|승인|허가|임상|공시/,2],[/금리|한은|금통위|연준|FOMC|환율|관세|수출 ?통제|규제|특별법|법안/,2],[/삼성전자|하이닉스|삼전|현대차|LG에너지|엔비디아|한화|네이버|카카오|셀트리온/,2],[/급등|급락|폭락|상한가|하한가|신고가|신저가|최초|최대|돌파/,2]];
 // 전망·칼럼·일정 안내·홍보성 기사는 속보가 아닙니다.
@@ -72,9 +97,9 @@ const byKey=rows=>{const g=new Map();for(const r of rows){if(!g.has(r.event_key)
 /** 아직 다루지 않은 주요 사건을 최대 4개 골라 브리핑을 만듭니다. 새 기사가 없으면 바로 끝냅니다. */
 export async function runKrLive(env,now=new Date()){
  if(!env.DB||!env.AI||String(env.KR_BRIEF||'1')==='0')return {status:'off'};await ensureKrTables(env);
- const last=await readJ(env,'kr-live:last'),checked=await readJ(env,'kr-live:checked');if(!checked||last&&!last.more&&last.seen===checked.at)return {status:'idle'};
+ const last=await readJ(env,'kr-live:last'),checked=await readJ(env,'kr-live:checked');if(!checked||last&&!last.more&&last.seen===(checked.rev||checked.at))return {status:'idle'};
  if(last?.until>+now)return {status:'wait'};
- const done=async(status,x={})=>{await writeJ(env,'kr-live:last',{at:now.toISOString(),seen:checked.at,more:false,status,...x});return {status,...x};};
+ const done=async(status,x={})=>{await writeJ(env,'kr-live:last',{at:now.toISOString(),seen:checked.rev||checked.at,more:false,status,...x});return {status,...x};};
  const rows=await recent(env,now),B=new Map(((await env.DB.prepare('SELECT id,status,tries,published FROM kr_live_brief WHERE published>?').bind(ago(now,48)).all()).results||[]).map(b=>[b.id,b]));
  const g=byKey(rows),written=[...g].filter(([k])=>B.get(k)?.status==='done').map(([k,it])=>[k,it.map(x=>feat(x.title,x.published))]),pick=[],merge=[];let more=false;
  for(const [key,all] of g){const b=B.get(key);if(b&&b.status!=='retry'||scoreKr(all)<BRIEF_MIN)continue;
@@ -99,9 +124,11 @@ export async function runKrLive(env,now=new Date()){
  await env.DB.batch(q);await settle(env,res,used,ok);return done('ready',{more:more||retry,ok,tried:L.length,neurons:Math.round(used*10)/10});}
 /** /api/kr-news : 저장된 최근 24시간 브리핑과 기사 묶음 (모델 호출 없음). */
 export async function readKrLive(env,now=new Date()){await ensureKrTables(env);
- const g=byKey(await recent(env,now)),item=x=>({headline:x.title,source:x.source,link:x.link,published:x.published});
+ const rows=await recent(env,now),g=byKey(rows),item=x=>({headline:x.title,source:x.source,link:x.link,published:x.published});
  const B=(await env.DB.prepare("SELECT id,published,title,body FROM kr_live_brief WHERE status='done' AND published>? ORDER BY published DESC LIMIT 60").bind(ago(now,KEEP_H)).all()).results||[];
- const briefs=B.filter(b=>g.has(b.id)).map(b=>({id:b.id,published:b.published,title:b.title,body:b.body,sources:order(g.get(b.id)).slice(0,8).map(item)}));
+ // 기사가 많은 날에는 오래된 브리핑의 근거 기사가 목록 한도 밖으로 밀리므로 따로 읽습니다.
+ const src=B.length?byKey((await env.DB.prepare('SELECT source,link,title,excerpt,published,event_key FROM kr_live_news WHERE event_key IN ('+B.map(()=>'?').join(',')+')').bind(...B.map(b=>b.id)).all()).results||[]):new Map();
+ const briefs=B.filter(b=>src.has(b.id)).map(b=>({id:b.id,published:b.published,title:b.title,body:b.body,sources:order(src.get(b.id)).slice(0,8).map(item)}));
  const groups=[...g].map(([key,it])=>({key,sector:it[0].sector,count:it.length,items:it.slice(0,6).map(item)}));
- const checked=await readJ(env,'kr-live:checked'),run=await readJ(env,'kr-live:last');
- return {schemaVersion:1,checkedAt:checked?.at||null,model:LIVE_MODEL,briefRun:run?{at:run.at,status:run.status,ok:run.ok??null,tried:run.tried??null}:null,revision:hash(JSON.stringify([groups.map(x=>[x.key,x.count]),briefs.map(b=>[b.id,b.title])])+(checked?.at||'')),briefs,groups};}
+ const checked=await readJ(env,'kr-live:checked'),nv=await readJ(env,FEED),run=await readJ(env,'kr-live:last');
+ return {schemaVersion:1,checkedAt:checked?.at||null,model:LIVE_MODEL,naver:nv?{status:nv.status,lastOk:nv.lastOk||null,lastTry:nv.lastTry}:null,briefRun:run?{at:run.at,status:run.status,ok:run.ok??null,tried:run.tried??null}:null,revision:hash(JSON.stringify([groups.map(x=>[x.key,x.count]),briefs.map(b=>[b.id,b.title])])+(checked?.at||'')),briefs,groups};}
