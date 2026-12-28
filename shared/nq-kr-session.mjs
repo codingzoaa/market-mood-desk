@@ -40,3 +40,14 @@ export function cleanKrSessions(input,retrieved){
  }
  return Object.keys(out).length?out:null;
 }
+/** 야후는 같은 요청에도 중간 5분봉이 빠진 자료를 줄 때가 있습니다. 새 자료를 우선하고, 빈 시각만 앞서 받은 값으로 메웁니다. */
+export function mergeKrSessions(fresh,prior){
+ if(!fresh||!prior)return fresh||prior||null;
+ const out={...prior,...fresh};
+ for(const date of Object.keys(fresh))if(prior[date]){
+  const series=[...fresh[date].series];
+  for(const p of prior[date].series)if(series.every(q=>Math.abs(q.at-p.at)>=BAR))series.push(p);
+  out[date]={...fresh[date],series:series.sort((a,b)=>a.at-b.at)};
+ }
+ return Object.fromEntries(Object.entries(out).sort(([a],[b])=>a<b?-1:1).slice(-KEEP_DAYS));
+}

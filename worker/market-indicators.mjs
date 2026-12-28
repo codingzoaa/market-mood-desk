@@ -1,9 +1,9 @@
 import {verifyAny,signingKeys} from './signing-keys.mjs';
 import {validateUSClose} from '../shared/us-market.mjs';
-import {collectGlobalQuotes} from '../shared/global-fetch.mjs';
+import {collectGlobalQuotes,YAHOO_HEADERS} from '../shared/global-fetch.mjs';
 import {recordDataHealth} from './data-health.mjs';
 import {globalQuoteSources,normalizeGlobalChart} from '../shared/market-indicator-quotes.mjs';
-import {cleanKrSessions} from '../shared/nq-kr-session.mjs';
+import {cleanKrSessions,mergeKrSessions} from '../shared/nq-kr-session.mjs';
 const PREFIX='market-indicators:v1:',NQ_PREFIX='nq-kr-session:v1:',encoder=new TextEncoder();
 const read=async(env,key)=>{const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(key).first();return row?JSON.parse(row.payload):null;};
 const key=s=>crypto.subtle.importKey('raw',encoder.encode(s),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
@@ -14,7 +14,7 @@ const readBase=async(env,date)=>await read(env,PREFIX+date)||{schemaVersion:1,ob
 export async function readMarketIndicators(env,date){
  const base=await readBase(env,date),nq=await read(env,NQ_PREFIX+date).catch(()=>null);if(!nq)return base;
  const old=base.rows.find(r=>r.id==='nasdaqFutures'),newer=!old||Date.parse(nq.asOf)>Date.parse(old.asOf);
- const row=newer?nq:{...old,krSessions:old.krSessions||nq.krSessions};
+ const row={...(newer?nq:old),krSessions:newer?mergeKrSessions(nq.krSessions,old?.krSessions):mergeKrSessions(old.krSessions,nq.krSessions)};
  return {...base,rows:old?base.rows.map(r=>r===old?row:r):[...base.rows,row]};
 }
 export async function handleMarketIndicators(request,env,now=new Date()){
@@ -48,7 +48,7 @@ async function storeIndicators(env,data,now,reply,reserve){
  }
  if(reserve&&!await reserve())return reply({error:"REPLAY"},409);
  const id=PREFIX+today,old=await read(env,id);if(old&&Date.parse(old.retrievedAt)>=retrieved)return reply({status:'already-newer'});
- const merged=new Map((old?.rows||[]).map(r=>[r.id,{...r,collectionError:true}]));for(const r of rows){const prior=merged.get(r.id);merged.set(r.id,prior&&Date.parse(prior.asOf)>Date.parse(r.asOf)?{...prior,collectionError:false}:r);}
+ const merged=new Map((old?.rows||[]).map(r=>[r.id,{...r,collectionError:true}]));for(const r of rows){const prior=merged.get(r.id);merged.set(r.id,prior&&Date.parse(prior.asOf)>Date.parse(r.asOf)?{...prior,collectionError:false}:prior?.krSessions?{...r,krSessions:mergeKrSessions(r.krSessions,prior.krSessions)}:r);}
  const value={usClose:usClose||old?.usClose,schemaVersion:1,observationDate:today,retrievedAt:new Date(retrieved).toISOString(),provider:'Yahoo Finance',automatic:true,targetIntervalMinutes:15,status:rows.length===globalQuoteSources.length?'ready':'partial',rows:[...merged.values()]};
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload WHERE json_extract(state.payload,\'$.retrievedAt\')<json_extract(excluded.payload,\'$.retrievedAt\')').bind(id,JSON.stringify(value)).run();
  await recordDataHealth(env,'global',rows.length===globalQuoteSources.length?'success':'failure','PARTIAL_DATA');
@@ -78,15 +78,15 @@ export async function collectNqKrSession(env,now=new Date(),fetch=globalThis.fet
  const id=NQ_PREFIX+date,old=await read(env,id);if(old&&+now-Date.parse(old.collectedAt)<100000)return 'fresh';
  const source=globalQuoteSources.find(s=>s.id==='nasdaqFutures');let r;
  for(const host of ['query1','query2']){
-  r=await fetch('https://'+host+'.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(source.symbol)+'?interval=5m&range=5d',{redirect:'error',signal:AbortSignal.timeout(12000)}).catch(()=>null);
+  r=await fetch('https://'+host+'.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(source.symbol)+'?interval=5m&range=5d',{headers:YAHOO_HEADERS,redirect:'error',signal:AbortSignal.timeout(12000)}).catch(()=>null);
   if(r?.ok)break;
  }
  if(!r?.ok)throw Error('NQ_HTTP_'+(r?.status||'FAILED'));
  const row=normalizeGlobalChart(await r.json(),source,now.toISOString());if(old&&Date.parse(old.asOf)>Date.parse(row.asOf))return 'older';
- // 미국 단축 거래일에는 야후 5분봉이 비기도 합니다. 그동안 받아 둔 값과 현재가로 빈 시각만 메웁니다.
+ // 미국 단축 거래일처럼 5분봉이 비는 때는 현재가로 잇습니다.
  const today=row.krSessions?.[date];
- if(today)for(const p of [...(old?.krSessions?.[date]?.series||[]),{at:Date.parse(row.asOf),value:row.value}])if(today.series.every(q=>Math.abs(q.at-p.at)>=300000))today.series.push(p);
- row.krSessions=cleanKrSessions(row.krSessions,+now);
+ if(today)row.krSessions[date]=mergeKrSessions({[date]:today},{[date]:{series:[{at:Date.parse(row.asOf),value:row.value}]}})[date];
+ row.krSessions=cleanKrSessions(mergeKrSessions(row.krSessions,old?.krSessions),+now);
  await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(row)).run();
  return 'saved';
 }
