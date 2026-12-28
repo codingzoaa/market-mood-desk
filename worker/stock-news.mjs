@@ -17,6 +17,8 @@ export const newsErrorCode=e=>NEWS_ERRORS.has(e?.code)?e.code:NEWS_ERRORS.has(e?
 const read=async(env,key)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(key).first();return r?JSON.parse(r.payload):null;};
 const write=(env,key,value)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(key,JSON.stringify(value)).run();
 export async function readStockNews(env,date,id){const row=await read(env,'stock-news:'+date);const items=row?.items||[];return {date,provider:'LS증권 종목뉴스',coverage:'실시간 수신 표본 · 연결 공백 및 수집 시작 전 기사는 포함하지 않음',status:row?.status||'not_collected',error:row?.error||null,checkedAt:row?.checkedAt||null,items:id?items.filter(x=>x.id===id):items};}
+// since(HH:MM)를 주면 그 시각 이후에 나온 기사만 돌려줍니다. 화면이 1분마다 새 기사만 받아 갑니다.
+export const newsSince=(news,since)=>since?{...news,since,items:news.items.filter(x=>String(x.published).slice(11,16)>=since)}:news;
 // Over the cap, drop the oldest item that names no listed stock first, so stock-tagged headlines survive the whole day.
 // 하루 보관 한도. 넘치면 종목이 안 걸린 오래된 뉴스부터 지웁니다.
 export const NEWS_CAP=3000;

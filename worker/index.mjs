@@ -2,6 +2,7 @@ import {dedicatedSigningKey} from './signing-keys.mjs';
 import {handleNqIngest,readNqLive} from './nq-live.mjs';
 import {recordRadar,getRadar} from './radar.mjs';
 import {recordThemeFlow,readThemeFlow} from './theme-flow.mjs';
+import {collectThemeMinute,MINUTE_CRON} from './theme-flow-minute.mjs';
 import {readCatalysts} from './catalysts.mjs';
 import {readUSNews} from './us-news.mjs';
 import {runUsLive,readUsLive,legacyItems} from './us-live.mjs';
@@ -22,7 +23,7 @@ import {collectUSQuotes,readUSQuotes,handleUSQuotes,collectFinnhub} from './us-q
 import {collectMacroKR,readMacroKR} from './macro-kr.mjs';
 import {readSectorPath} from './sector-path.mjs';
 import {readLSSessionUsage} from './ls-session-usage.mjs';
-import {stockNewsWindow,collectStockNews,readStockNews} from './stock-news.mjs';
+import {stockNewsWindow,collectStockNews,readStockNews,newsSince} from './stock-news.mjs';
 import {handleLSSessionLock} from './ls-session-lock.mjs';
 import {recoverPreviousIntraday} from './previous-intraday-recovery.mjs';
 import {handleSessionRecovery} from './session-recovery.mjs';
@@ -173,7 +174,7 @@ export default {
   if(path==='/api/intraday-backfill-status'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('previous-intraday-recovery:'+date).first();return reply(row?JSON.parse(row.payload):{checkedOn:date,status:'NOT_ATTEMPTED'});}
   if(path==='/api/investor-daily'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readDailyInvestor(env,date));}catch{return reply({error:'DAILY_FLOW_UNAVAILABLE'},503);}}
   if(path==='/api/catalysts'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readCatalysts(env,date));}catch{return reply({error:'CATALYSTS_UNAVAILABLE'},503);}}
-  if(path==='/api/theme-flow'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readThemeFlow(env,date));}catch{return reply({error:'THEME_FLOW_UNAVAILABLE'},503);}}
+  if(path==='/api/theme-flow'){const q=new URL(request.url).searchParams,date=q.get('date')||kst().date,since=q.get('since');if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readThemeFlow(env,date,/^\d{2}:\d{2}$/.test(since||'')?since:null));}catch{return reply({error:'THEME_FLOW_UNAVAILABLE'},503);}}
   if(path==='/api/radar'){const date=new URL(request.url).searchParams.get('date');if(!date||date>kst().date)return reply({error:'DATE'},400);try{return reply(await getRadar(env,date))}catch{return reply({error:'RADAR_UNAVAILABLE'},503)}}
   if(path==='/api/market-briefing'){const date=new URL(request.url).searchParams.get('date')||kst().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>kst().date)return reply({error:'DATE'},400);try{return reply(await readMarketBriefing(env,date,new URL(request.url).searchParams.get('history')==='1'));}catch{return reply({error:'BRIEFING_UNAVAILABLE'},503);}}
   if(path==='/api/calendar-events'){const month=new URL(request.url).searchParams.get('month')||kst().date.slice(0,7);if(!validMonth(month))return reply({error:'MONTH'},400);try{return reply(await readCalendarEvents(env,month));}catch{return reply({error:'CALENDAR_UNAVAILABLE'},503);}}
@@ -190,7 +191,7 @@ export default {
   if(path==='/api/us-quotes'){try{return reply(await readUSQuotes(env));}catch{return reply({error:'US_QUOTES_UNAVAILABLE'},503);}}
   if(path==='/api/ls-capacity'){try{return reply(await readLSSessionUsage(env));}catch{return reply({status:'unavailable'},503);}}
   if(path==='/health')return reply({service:'market-note-ls',status:READY(env)?'configured':'setup_required'});
-  if(path==='/api/sector-stock-news'){const date=new URL(request.url).searchParams.get('date'),id=new URL(request.url).searchParams.get('id');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||(id&&!/^[a-zA-Z0-9]{24}$/.test(id)))return reply({error:'INVALID_NEWS_QUERY'},400);try{return reply(await readStockNews(env,date,id));}catch{return reply({error:'NEWS_STORAGE_UNAVAILABLE'},503);}}
+  if(path==='/api/sector-stock-news'){const date=new URL(request.url).searchParams.get('date'),id=new URL(request.url).searchParams.get('id'),since=new URL(request.url).searchParams.get('since');if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||(since&&!/^\d{2}:\d{2}$/.test(since))||(id&&!/^[a-zA-Z0-9]{24}$/.test(id)))return reply({error:'INVALID_NEWS_QUERY'},400);try{return reply(newsSince(await readStockNews(env,date,id),since));}catch{return reply({error:'NEWS_STORAGE_UNAVAILABLE'},503);}}
   if(!['/api/drawdown','/api/stock-search','/api/breadth-close','/api/stock-stats','/api/put-kospi-daily','/api/stock-map','/api/dashboard','/api/sector-stock-news','/api/status','/api/market-details','/api/correlation','/api/sector-etfs','/api/etf-holdings','/api/pension-kospi-daily','/api/telegram-delivery-status','/api/investor-flow-venues'].includes(path))return reply({error:'NOT_FOUND'},404);
   if(!READY(env))return reply({error:'LS_KEYS_REQUIRED'},503);
   try{
@@ -284,6 +285,8 @@ export default {
   }catch{return reply({error:'STORAGE_UNAVAILABLE'},503);}
  },
  scheduled(event,env,ctx){
+  // 1분 크론은 실시간 주도 테마 시세만 받습니다. 아래의 5분·발송 작업은 건드리지 않습니다.
+  if(event.cron===MINUTE_CRON){if(env.MARKET_COLLECTION_PAUSED!=='1')ctx.waitUntil(collectThemeMinute(env,{now:new Date(event.scheduledTime||Date.now())}).catch(e=>console.warn('THEME_MINUTE_FAILED',e?.code||'COLLECTION_FAILED')));return;}
   if(env.NAMUH_NOTICE&&event.cron==='*/5 * * * *'&&noticeWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(env.NAMUH_NOTICE.get(env.NAMUH_NOTICE.idFromName('namuh-notice-v1')).fetch('https://namuh.internal/wake',{method:'POST'}).catch(()=>null));
   if(event.cron==='*/5 * * * *'&&fillSyncSlot(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(syncFills(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null));
   // 통합 일정 사전 알림: 주말·휴일에도 돌고, 평일 장후 브리핑 발송(DELIVERY_CRONS)과는 별개입니다.

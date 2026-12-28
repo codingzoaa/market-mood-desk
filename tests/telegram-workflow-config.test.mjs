@@ -10,7 +10,7 @@ test('Cloudflare owns scheduled dual briefings and Github does not schedule deli
  assert.ok(yaml.includes('  workflow_dispatch:'));
  assert.ok(config.triggers.crons.includes('*/5 7 * * MON-FRI'));
  assert.ok(config.triggers.crons.includes('*/5 8-14 * * MON-FRI'));
- assert.equal(config.triggers.crons.length,3);
+ assert.equal(config.triggers.crons.length,4);// 5분·발송 크론 3개 + 실시간 주도 테마 1분 크론
  assert.ok(src.includes('deliverScheduled(event,env)'));
  assert.ok(src.includes('DELIVERY_CRONS.includes(event.cron)'));
  assert.ok(src.includes('ctx.waitUntil(deliverScheduled(event,env))'));
