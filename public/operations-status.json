@@ -1,70 +1,70 @@
 {
   "version": 1,
-  "observedAt": "2026-12-28T05:08:29.055Z",
+  "observedAt": "2026-12-28T05:09:08.524Z",
   "repository": "codingzoaa/market-mood-desk",
   "runs": [
     {
-      "publicationStatus": null,
+      "publicationStatus": "waiting",
       "id": 52229155816,
       "name": "Publish verified sector calendar at 17 KST",
       "event": "workflow_run",
       "branch": "main",
       "sha": "ade17da2b8d9c6aae7b3597421a4eaf31360a005",
-      "status": "in_progress",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "createdAt": "2026-12-28T05:07:59Z",
       "startedAt": "2026-12-28T05:07:59Z",
-      "completedAt": null,
+      "completedAt": "2026-12-28T05:08:27Z",
       "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/52229155816",
       "jobs": [
         {
           "name": "publish",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "startedAt": "2026-12-28T05:08:18Z",
-          "completedAt": null,
+          "completedAt": "2026-12-28T05:08:26Z",
           "stages": [
             {
               "name": "Generate same-day evidence-gated editorial review",
-              "status": "in_progress",
-              "conclusion": null,
+              "status": "completed",
+              "conclusion": "success",
               "startedAt": "2026-12-28T05:08:22Z",
-              "completedAt": null
+              "completedAt": "2026-12-28T05:08:22Z"
             },
             {
               "name": "Validate review or status-only update with full test, type check and build",
-              "status": "pending",
-              "conclusion": null,
-              "startedAt": null,
-              "completedAt": null
+              "status": "completed",
+              "conclusion": "skipped",
+              "startedAt": "2026-12-28T05:08:22Z",
+              "completedAt": "2026-12-28T05:08:22Z"
             },
             {
               "name": "Create reviewed calendar PR",
-              "status": "pending",
-              "conclusion": null,
-              "startedAt": null,
-              "completedAt": null
+              "status": "completed",
+              "conclusion": "skipped",
+              "startedAt": "2026-12-28T05:08:22Z",
+              "completedAt": "2026-12-28T05:08:22Z"
             },
             {
               "name": "Run independent calendar CI",
-              "status": "pending",
-              "conclusion": null,
-              "startedAt": null,
-              "completedAt": null
+              "status": "completed",
+              "conclusion": "skipped",
+              "startedAt": "2026-12-28T05:08:22Z",
+              "completedAt": "2026-12-28T05:08:22Z"
             },
             {
               "name": "Merge verified calendar PR",
-              "status": "pending",
-              "conclusion": null,
-              "startedAt": null,
-              "completedAt": null
+              "status": "completed",
+              "conclusion": "skipped",
+              "startedAt": "2026-12-28T05:08:22Z",
+              "completedAt": "2026-12-28T05:08:22Z"
             },
             {
               "name": "Deploy verified calendar to Pages",
-              "status": "pending",
-              "conclusion": null,
-              "startedAt": null,
-              "completedAt": null
+              "status": "completed",
+              "conclusion": "skipped",
+              "startedAt": "2026-12-28T05:08:22Z",
+              "completedAt": "2026-12-28T05:08:22Z"
             }
           ],
           "steps": []
@@ -580,6 +580,21 @@
     },
     {
       "publicationStatus": null,
+      "id": 52229225553,
+      "name": "Build and deploy dashboard",
+      "event": "workflow_dispatch",
+      "branch": "main",
+      "sha": "088b5bf25fb193f9a9171447e17112b3a8ccb544",
+      "status": "pending",
+      "conclusion": null,
+      "createdAt": "2026-12-28T05:08:32Z",
+      "startedAt": "2026-12-28T05:08:32Z",
+      "completedAt": null,
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/52229225553",
+      "jobs": []
+    },
+    {
+      "publicationStatus": null,
       "id": 52229080658,
       "name": "Build and deploy dashboard",
       "event": "push",
@@ -594,10 +609,10 @@
       "jobs": [
         {
           "name": "build",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "startedAt": "2026-12-28T05:07:28Z",
-          "completedAt": null,
+          "completedAt": "2026-12-28T05:09:07Z",
           "stages": [
             {
               "name": "Check TypeScript",
@@ -608,55 +623,14 @@
             }
           ],
           "steps": []
-        }
-      ]
-    },
-    {
-      "publicationStatus": null,
-      "id": 52228658636,
-      "name": "Build and deploy dashboard",
-      "event": "workflow_dispatch",
-      "branch": "main",
-      "sha": "253c2d261bd5462a5c1bb5a1446e6f5fba8446fa",
-      "status": "completed",
-      "conclusion": "success",
-      "createdAt": "2026-12-28T05:03:55Z",
-      "startedAt": "2026-12-28T05:03:55Z",
-      "completedAt": "2026-12-28T05:07:14Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/52228658636",
-      "jobs": [
-        {
-          "name": "build",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-28T05:04:54Z",
-          "completedAt": "2026-12-28T05:06:47Z",
-          "stages": [
-            {
-              "name": "Check TypeScript",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2026-12-28T05:05:27Z",
-              "completedAt": "2026-12-28T05:05:33Z"
-            }
-          ],
-          "steps": []
         },
         {
           "name": "deploy",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2026-12-28T05:07:02Z",
-          "completedAt": "2026-12-28T05:07:13Z",
-          "stages": [
-            {
-              "name": "Deploy dashboard",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2026-12-28T05:07:05Z",
-              "completedAt": "2026-12-28T05:07:12Z"
-            }
-          ],
+          "status": "queued",
+          "conclusion": null,
+          "startedAt": "2026-12-28T05:09:07Z",
+          "completedAt": null,
+          "stages": [],
           "steps": []
         }
       ]
