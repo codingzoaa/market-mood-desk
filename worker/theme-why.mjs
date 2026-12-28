@@ -5,8 +5,9 @@ import {reserve,settle,usageOf,neurons} from './ai-budget.mjs';
 import {readThemeFlow} from './theme-flow.mjs';
 import {recentListings} from './market-briefing.mjs';
 import {featured} from './catalysts.mjs';
-export const WHY_MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-const KEY=d=>'theme-why:v7:'+d,OLD_KEYS=[d=>'theme-why:v5:'+d,d=>'theme-why:v2:'+d],EVERY=10*60000,REDO=40*60000,TRIES=3,MAX_THEMES=14,MAX_AI=14;
+// 국내 뉴스 브리핑(kr-live)과 같은 모델입니다. 70B 모델보다 같은 일에 드는 무료량이 5분의 1쯤이라 장중 내내 새로 쓸 수 있습니다.
+export const WHY_MODEL='@cf/google/gemma-4-26b-a4b-it';
+const KEY=d=>'theme-why:v8:'+d,OLD_KEYS=[d=>'theme-why:v5:'+d,d=>'theme-why:v2:'+d],EVERY=10*60000,REDO=40*60000,TRIES=3,MAX_THEMES=14,MAX_AI=14;
 const FUND=/^(KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|KOSEF|ARIRANG|PLUS|KIWOOM|1Q|TIME|WON|BNK|KoAct|TRUSTON|UNICORN|FOCUS|마이티|에셋플러스|히어로즈|파워|TREX|VITA|KTOP|SMART|N2|QV|TRUE)\s|ETN|ETF|레버리지|인버스|선물/;
 const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결(?:강도|량|가)|주식선물|괴리율|신용잔고|(?:외국인|외인|기관|개인)\S{0,6}\s?(?:순매수|순매도|매수세|매도세)|거래량 급증|\(\d{6}\)\s?\S*\s?(?:상승세|하락세|급등세|급락세|강세|약세)|\d+거래일 연속 (?:상승|하락)|수급포착|신고가 경신|상한가 진입|인기검색|급등세 기록|이 ?사람\]|인터뷰|투자처|TOP ?PICK|유럽 증시|추가상장|상승폭 확대|봉사|기부|나눔|나눴|후원|성금|사회 ?공헌|장학|김장|연탄/;
 export const CJK=/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
@@ -72,7 +73,6 @@ const HANJA={美:'미국 ',中:'중국 ',日:'일본 ',韓:'한국 ',北:'북한
 export const plain=h=>String(h).replace(/[\u4e00-\u9fff]/g,c=>HANJA[c]??'').replace(/\s+(?=[·,.…'’”"\]])/g,'').replace(/\s+/g,' ').trim();
 export function whyPrompt(list){return '오늘 국내 증시에서 오르는 테마와 관련 종목 뉴스 제목이다.\n\n'+list.map((t,i)=>`[${i+1}] ${t.n} (종목군 이름: ${labelOf(t.n)}, 대표 종목: ${t.st.slice(0,3).map(x=>x.n).join(', ')})\n${t.news.map((x,j)=>`- (${j+1}) ${x.old?`[${x.p.slice(5,7)}.${x.p.slice(8,10)}] `:''}`+plain(x.h)).join('\n')}`).join('\n\n')+
  '\n\n테마마다 why를 써라: 제목 여러 개를 종합해 이 테마가 오늘 강한 이유를 한 줄(25~45자)로. 서로 다른 구체적 재료를 한두 개 골라 "A와 B 기대에 ○○주 강세"처럼 이어 써라. ○○주 자리에는 괄호에 적힌 종목군 이름을 쓴다. 마침표와 존댓말은 쓰지 않는다. 누가 무엇을 했는지 알 수 있게 회사·나라·제품 이름을 넣어라. 뉴스 제목을 그대로 옮기지 마라.\n좋은 예(형식만 참고하고 내용은 쓰지 마라): "대형 수주 공시와 선박 가격 상승 기대에 조선주 강세", "신약 임상 성공과 기술수출 기대감에 바이오주 급등"\n나쁜 예: "바이오 관련 허가와 사업"(무슨 일인지 알 수 없음), "해킹에 보안주 강세"(재료가 하나뿐이고 막연함), "로보티즈 급등에 로봇주 강세"(오른 것은 이유가 아님), "신용등급 하향"(내리는 소식은 강세 이유가 아님)\n앞에 [월.일]이 붙은 제목은 지난 기사이니, 오늘 제목에 재료가 있으면 오늘 것을 먼저 써라. 제목에 나오지 않은 사건은 쓰지 마라. 제목끼리 관계가 없으면 가장 많이 반복되는 이슈를 고르라. 외국인·기관 순매수 같은 수급만으로는 이유가 되지 않는다. 봉사·기부 소식도 이유가 되지 않는다. [특징주]나 관련주 기사에 적힌 이유가 있으면 그것을 먼저 써라. 제목 가운데 하나라도 구체적인 사건(계약, 수주, 정책, 규제, 실적, 허가, 인증, 상장 등)이 있으면 그 사건으로 쓰고, 하나도 없을 때만 why를 빈 문자열로 둬라. ids에는 why의 근거가 된 제목 번호를 1~3개 적어라.\n출력 형식: {"themes":[{"i":1,"why":"","ids":[1]}]}';}
-const SCHEMA={type:'object',properties:{themes:{type:'array',items:{type:'object',properties:{i:{type:'integer'},why:{type:'string'},ids:{type:'array',items:{type:'integer'}}},required:['i','why','ids']}}},required:['themes']};
 /** 모델 답 검사: 한국어 문장, 한자·일본어 없음, 숫자는 제목에 있는 것만. */
 const VAGUE=/관련 (?:허가|사업|이슈|소식|뉴스|기대감?)|다양한|여러 (?:이슈|소식|재료)/;
 const NOT_WHY=/봉사|기부|나눔|사회 ?공헌|후원|(?:외국인|기관|외인|개인|의|동반) ?수급/;
@@ -110,13 +110,14 @@ export async function collectThemeWhy(env,now=new Date(),{force=false}={}){
   if(o&&(o.sig===sig?o.why||(o.tries||0)>=TRIES:o.why&&+now-Date.parse(o.at)<REDO)){next[t.n]=o;continue;}
   next[t.n]={why:null,sig,n:news.length,recent:recent&&news.length>0,at:null,news,tries:(o?.sig===sig?o.tries||0:0)+1};if(news.length&&ask.length<MAX_AI)ask.push({...t,news});}
  let model=null,error=null;
- if(ask.length){const prompt=whyPrompt(ask),outMax=90*ask.length+80,max=neurons(WHY_MODEL,Math.ceil((SYSTEM.length+prompt.length)/2)+80,outMax),res=await reserve(env,'theme-why',max,ask.length,now).catch(()=>null);
-  if(!res){error='BUDGET';for(const t of ask)if(keep[t.n]?.why)next[t.n]={...keep[t.n],stale:true};}
-  else{try{const r=await env.AI.run(WHY_MODEL,{messages:[{role:'system',content:SYSTEM},{role:'user',content:prompt}],max_tokens:outMax,temperature:0.2,response_format:{type:'json_schema',json_schema:SCHEMA}});
+ if(ask.length){const prompt=whyPrompt(ask),outMax=90*ask.length+80,max=neurons(WHY_MODEL,Math.ceil((SYSTEM.length+prompt.length)/1.3)+50,outMax),res=await reserve(env,'theme-why',max,ask.length,now).catch(()=>null);
+  const undo=()=>{for(const t of ask)next[t.n]={...next[t.n],tries:next[t.n].tries-1};};// 한도나 장애로 묻지 못한 것은 시도로 세지 않습니다
+  if(!res){error='BUDGET';undo();for(const t of ask)if(keep[t.n]?.why)next[t.n]={...keep[t.n],stale:true};}
+  else{try{const r=await env.AI.run(WHY_MODEL,{messages:[{role:'system',content:SYSTEM},{role:'user',content:prompt}],max_tokens:outMax,temperature:0.2,chat_template_kwargs:{enable_thinking:false}});
     const u=usageOf(r),drops=new Map(),got=parseWhy(r?.response??r?.choices?.[0]?.message?.content??r,ask,drops);let ok=0;
     ask.forEach((t,i)=>{const w=got.get(i+1);if(w){ok++;next[t.n]={...next[t.n],why:w.why,ids:w.ids,recent:w.ids.every(k=>t.news[k-1]?.old),at:now.toISOString()};}else if(keep[t.n]?.why&&!got.has(i+1))next[t.n]={...keep[t.n],stale:true};else next[t.n]={...next[t.n],done:true,drop:drops.get(i+1)||(got.has(i+1)?'빈 답':'답 없음')};});
     await settle(env,res,u?neurons(WHY_MODEL,u.in,u.out):max,ok);model=WHY_MODEL;}
-   catch(e){error=/^WHY_/.test(e?.message||'')?e.message:'AI_UNAVAILABLE';if(error==='AI_UNAVAILABLE')await settle(env,res,0,0).catch(()=>{});for(const t of ask)if(keep[t.n]?.why)next[t.n]={...keep[t.n],stale:true};}}}
+   catch(e){error=/^WHY_/.test(e?.message||'')?e.message:'AI_UNAVAILABLE';if(error==='AI_UNAVAILABLE'){undo();await settle(env,res,0,0).catch(()=>{});}for(const t of ask)if(keep[t.n]?.why)next[t.n]={...keep[t.n],stale:true};}}}
  for(const [n,v] of Object.entries(keep))if(!next[n]&&v.why)next[n]=v;// 순위에서 잠시 빠진 테마의 해석은 그날 유지
  const value={schemaVersion:1,date:day,model:model||old?.model||WHY_MODEL,asOf:ask.length&&!error?now.toISOString():old?.asOf||null,checkedAt:now.toISOString(),error,themes:next};
  await write(env,KEY(day),value);return {status:error?'failed':'ready',asked:ask.length,error};}

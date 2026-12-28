@@ -24,7 +24,7 @@ test('세션은 d2를 등록하고 통보를 날짜별로 암호화 저장한 �
  const ws={send:m=>sent.push(JSON.parse(m)),close:()=>{closed=true;},addEventListener:(k,f)=>{L[k]=f;}};
  const now=Date.parse('2026-12-22T00:35:12Z');
  const p=runNoticeSession(env,{open:async()=>ws,until:now+50,now:()=>now});
- await new Promise(r=>setTimeout(r,5));
+ for(let i=0;i<200&&!L.message;i++)await new Promise(r=>setTimeout(r,5));// 느린 컴퓨터에서도 세션이 듣기 시작한 뒤에 보냅니다
  L.message({data:JSON.stringify({header:{tr_cd:'d2',tr_type:'1',rsp_cd:'00000',rsp_msg:'정상'},body:{}})});
  L.message({data:JSON.stringify(d2({orderno:'55',issuecd:'005930',slbygb:'2',concqty:'3',concprc:'170000',conctime:'093511'}))});
  L.message({data:JSON.stringify(d2({orderno:'55',issuecd:'005930',slbygb:'2',concqty:'3',concprc:'170000',conctime:'093511'}))});
