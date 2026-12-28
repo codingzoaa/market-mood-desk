@@ -77,3 +77,6 @@ test('막연하거나 오른 사실만 적은 문장은 버리고, 버린 까닭
  assert.equal(out.size,0);assert.match(d.get(1),/^막연함/);assert.match(d.get(2),/^막연함/);});
 test('무료량이 모자라거나 모델이 멈추면 시도로 세지 않고 다시 묻는다',async()=>{let calls=0;const env=await mk(async()=>{calls++;if(calls<=4)throw Error('down');return {response:'```json\n{"themes":[{"i":1,"why":"금융권 잇단 해킹에 보안 투자 확대 기대로 보안주 강세","ids":[1]}]}\n```'};});
  for(let i=0;i<5;i++)await collectThemeWhy(env,new Date(+now+i*11*60000));assert.equal(calls,5);});
+test('2차전지처럼 이름에 숫자가 든 테마도 문장을 쓸 수 있다',()=>{
+ const news=[{h:'유럽, 中배터리 통제'},{h:'K배터리 3사 ESS 수주 순항'}],f=w=>parseWhy({themes:[{i:1,why:w,ids:[1,2]}]},[{n:'2차전지',news}]).size;
+ assert.equal(f('유럽의 중국 배터리 통제와 K배터리 ESS 수주 순항에 2차전지주 강세'),1);assert.equal(f('유럽의 중국 배터리 통제와 ESS 수주 50% 증가에 2차전지주 강세'),0);});
