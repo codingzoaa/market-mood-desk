@@ -6,7 +6,7 @@ import {readThemeFlow} from './theme-flow.mjs';
 import {recentListings} from './market-briefing.mjs';
 import {featured} from './catalysts.mjs';
 export const WHY_MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-const KEY=d=>'theme-why:v3:'+d,OLD_KEY=d=>'theme-why:v2:'+d,EVERY=20*60000,MAX_THEMES=12,MAX_AI=12;
+const KEY=d=>'theme-why:v4:'+d,OLD_KEY=d=>'theme-why:v2:'+d,EVERY=20*60000,MAX_THEMES=12,MAX_AI=12;
 const FUND=/^(KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|KOSEF|ARIRANG|PLUS|KIWOOM|1Q|TIME|WON|BNK|KoAct|TRUSTON|UNICORN|FOCUS|마이티|에셋플러스|히어로즈|파워|TREX|VITA|KTOP|SMART|N2|QV|TRUE)\s|ETN|ETF|레버리지|인버스|선물/;
 const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결(?:강도|량|가)|주식선물|괴리율|신용잔고|(?:외국인|외인|기관|개인)\S{0,6}\s?(?:순매수|순매도|매수세|매도세)|거래량 급증|\(\d{6}\)\s?\S*\s?(?:상승세|하락세|급등세|급락세|강세|약세)|\d+거래일 연속 (?:상승|하락)|수급포착|신고가 경신|상한가 진입|인기검색|봉사|기부|나눔|나눴|후원|성금|사회 ?공헌|장학|김장|연탄/;
 export const CJK=/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
@@ -36,8 +36,11 @@ export function themeNews(t,items){const up=t.st.filter(x=>x.ch>0),st=up.length?
   const key=x.headline.replace(/\s+/g,'').slice(0,18);if(seen.has(key))continue;seen.add(key);out.push({h:x.headline.slice(0,160),p:String(x.published||''),id:String(x.id||''),src:String(x.source||'')});if(out.length>=6)break;}
  return out;}
 const SYSTEM='너는 한국 주식 시장 해설가다. 주어진 뉴스 제목만 근거로 테마가 왜 강한지 한국어로 설명한다. 제목에 없는 사실, 숫자, 회사를 지어내지 않는다. 투자 권유나 매수·매도 지시는 하지 않는다. 한자나 일본어를 쓰지 않는다. 지정한 JSON만 출력한다.';
-export function whyPrompt(list){return '오늘 국내 증시에서 오르는 테마와 관련 종목 뉴스 제목이다.\n\n'+list.map((t,i)=>`[${i+1}] ${t.n} (대표 종목: ${t.st.slice(0,3).map(x=>x.n).join(', ')})\n${t.news.map((x,j)=>`- (${j+1}) `+x.h).join('\n')}`).join('\n\n')+
- '\n\n테마마다 why를 써라: 제목 여러 개를 종합해 이 테마가 오늘 강한 이유를 한 문장(25~60자)으로. 뉴스 제목을 그대로 옮기지 말고, 제목들에 나온 원인과 흐름을 "무엇 때문에 어떤 종목군이 오르는지" 형태로 해석하라. 제목에 나오지 않은 사건은 쓰지 마라. 제목끼리 관계가 없으면 가장 많이 반복되는 이슈를 고르라. 외국인·기관 순매수 같은 수급만으로는 이유가 되지 않는다. 봉사·기부 같은 회사 소식이나 테마와 관계없는 다른 사업 이야기도 이유가 되지 않는다. 제목이 구체적인 사건(계약, 수주, 정책, 실적, 인증, 상장 등)을 말해 주지 않으면 why를 빈 문자열로 둬라. ids에는 why의 근거가 된 제목 번호를 1~3개 적어라.\n출력 형식: {"themes":[{"i":1,"why":"","ids":[1]}]}';}
+// 기사 제목의 한자 줄임말을 한글로 풉니다. 모델이 한자를 그대로 옮기면 답 검사에서 버려져 이유가 비기 때문입니다.
+const HANJA={美:'미국 ',中:'중국 ',日:'일본 ',韓:'한국 ',北:'북한 ',英:'영국 ',獨:'독일 ',佛:'프랑스 ',亞:'아시아 ',株:'주',證:'증권',車:'차',與:'여당 ',野:'야당 ',靑:'청와대 ',新:'신',反:'반',對:'대',前:'전 ',故:'고 ',銀:'은행',藥:'약',社:'사'};
+export const plain=h=>String(h).replace(/[\u4e00-\u9fff]/g,c=>HANJA[c]??'').replace(/\s+(?=[·,.…'’”"\]])/g,'').replace(/\s+/g,' ').trim();
+export function whyPrompt(list){return '오늘 국내 증시에서 오르는 테마와 관련 종목 뉴스 제목이다.\n\n'+list.map((t,i)=>`[${i+1}] ${t.n} (대표 종목: ${t.st.slice(0,3).map(x=>x.n).join(', ')})\n${t.news.map((x,j)=>`- (${j+1}) `+plain(x.h)).join('\n')}`).join('\n\n')+
+ '\n\n테마마다 why를 써라: 제목 여러 개를 종합해 이 테마가 오늘 강한 이유를 한 문장(25~60자)으로. 뉴스 제목을 그대로 옮기지 말고, 제목들에 나온 원인과 흐름을 "무엇 때문에 어떤 종목군이 오르는지" 형태로 해석하라. 제목에 나오지 않은 사건은 쓰지 마라. 제목끼리 관계가 없으면 가장 많이 반복되는 이슈를 고르라. 외국인·기관 순매수 같은 수급만으로는 이유가 되지 않는다. 봉사·기부 소식도 이유가 되지 않는다. [특징주]나 관련주 기사에 적힌 이유가 있으면 그것을 먼저 써라. 제목 가운데 하나라도 구체적인 사건(계약, 수주, 정책, 규제, 실적, 허가, 인증, 상장 등)이 있으면 그 사건으로 쓰고, 하나도 없을 때만 why를 빈 문자열로 둬라. ids에는 why의 근거가 된 제목 번호를 1~3개 적어라.\n출력 형식: {"themes":[{"i":1,"why":"","ids":[1]}]}';}
 const SCHEMA={type:'object',properties:{themes:{type:'array',items:{type:'object',properties:{i:{type:'integer'},why:{type:'string'},ids:{type:'array',items:{type:'integer'}}},required:['i','why','ids']}}},required:['themes']};
 /** 모델 답 검사: 한국어 문장, 한자·일본어 없음, 숫자는 제목에 있는 것만. */
 const NOT_WHY=/봉사|기부|나눔|사회 ?공헌|후원|(?:외국인|기관|외인|개인|의|동반) ?수급/;
@@ -47,12 +50,12 @@ const words=s=>String(s).replace(/[^가-힣A-Za-z0-9]+/g,' ').split(' ').filter(
 export const overlap=(w,h)=>{const a=new Set(words(h));return words(w).some(x=>a.has(x));};
 export function parseWhy(raw,list){let j=raw;if(typeof j==='string'){const s=j.indexOf('{'),e=j.lastIndexOf('}');if(s<0||e<s)throw Error('WHY_SHAPE');try{j=JSON.parse(j.slice(s,e+1));}catch{throw Error('WHY_SHAPE');}}
  if(!j||!Array.isArray(j.themes))throw Error('WHY_SHAPE');const out=new Map();
- for(const r of j.themes){const i=Number(r?.i);if(!Number.isInteger(i)||i<1||i>list.length||out.has(i))continue;const w=String(r.why||'').replace(/\s+/g,' ').replace(/^["“]|["”]$/g,'').trim();
+ for(const r of j.themes){const i=Number(r?.i);if(!Number.isInteger(i)||i<1||i>list.length||out.has(i))continue;const w=plain(r.why||'').replace(/\s+/g,' ').replace(/^["“]|["”]$/g,'').trim();
   if(!w){out.set(i,null);continue;}const src=new Set(nums(list[i-1].news.map(x=>x.h).join(' ')));
   if(w.length<8||w.length>90||!/[가-힣]/.test(w)||CJK.test(w)||/[<>]/.test(w)||!nums(w).every(n=>src.has(n))||list[i-1].news.some(x=>x.h.includes(w))||FLOW_ONLY.test(w)||NOT_WHY.test(w))continue;
   const N=list[i-1].news,ids=[...new Set((Array.isArray(r.ids)?r.ids:[]).map(Number).filter(k=>Number.isInteger(k)&&k>=1&&k<=N.length))].slice(0,3);
   // 근거 번호가 없거나 틀리면, 이유 문장과 낱말이 겹치는 제목을 근거로 씁니다. 하나도 겹치지 않으면 버립니다.
-  const sup=(ids.length?ids:N.map((_,k)=>k+1)).filter(k=>overlap(w,N[k-1].h));if(!sup.length)continue;out.set(i,{why:w,ids:sup.slice(0,3)});}
+  const sup=(ids.length?ids:N.map((_,k)=>k+1)).filter(k=>overlap(w,plain(N[k-1].h)));if(!sup.length)continue;out.set(i,{why:w,ids:sup.slice(0,3)});}
  return out;}
 /** 장중 20분마다: 뉴스가 바뀐 테마만 다시 해석합니다. */
 export async function collectThemeWhy(env,now=new Date(),{force=false}={}){

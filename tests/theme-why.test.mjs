@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {pulseClasses,pickThemes,themeNews,parseWhy,collectThemeWhy,readThemeWhy,whyWindow} from '../worker/theme-why.mjs';
+import {plain,whyPrompt,pulseClasses,pickThemes,themeNews,parseWhy,collectThemeWhy,readThemeWhy,whyWindow} from '../worker/theme-why.mjs';
 import {memD1} from './helpers/d1.mjs';
 const now=new Date('2026-12-21T01:00:00Z'),day='2026-12-21';
 const flow={date:day,stocks:{'053800':['안랩','Q','사이버보안'],'203650':['드림시큐리티','Q','사이버보안'],'005930':['삼성전자','K','반도체'],'069500':['KODEX 200','K','기타'],'012330':['현대모비스','K','자동차']},
@@ -45,3 +45,7 @@ test('특징주 기사를 먼저 보고, 봉사·수급 기사는 이유로 쓰�
  const L=themeNews(t,[N('LS에코에너지, 연말 봉사활동 진행',['229640'],'11:00'),N('[장중수급포착] LS에코에너지, 외국인/기관 동시 순매수',['229640'],'10:16'),N('LG전자, 신제품 공개',['066570'],'10:00'),N('LS에코에너지, 베트남 법인 매출 확대',['229640'],'12:00'),N('[특징주] 미중 반도체 갈등에 희토류株 들썩',['000910','229640'],'09:45')]);
  assert.deepEqual(L.map(x=>x.h),['[특징주] 미중 반도체 갈등에 희토류株 들썩','LS에코에너지, 베트남 법인 매출 확대']);
  const out=parseWhy({themes:[{i:1,why:'다양한 사회 공헌 활동으로 전자부품주 강세',ids:[1]},{i:2,why:'OCI홀딩스와 LS에코에너지의 수급',ids:[1]}]},[{n:'a',news:[{h:'LG전자 사회 공헌 활동'}]},{n:'b',news:[{h:'OCI홀딩스 수급'}]}]);assert.equal(out.size,0);});
+test('제목의 한자 줄임말은 한글로 풀어 보내고, 답에 섞여도 풀어서 받는다',()=>{
+ const h='[특징주] 美 반도체 규제에 희토류株, 장 초반 강세';assert.equal(plain(h),'[특징주] 미국 반도체 규제에 희토류주, 장 초반 강세');assert.equal(plain('美·中 갈등'),'미국·중국 갈등');
+ assert.doesNotMatch(whyPrompt([{n:'희토류',st:[{n:'유니온'}],news:[{h}]}]),/[\u4e00-\u9fff]/);
+ assert.equal(parseWhy({themes:[{i:1,why:'美 반도체 규제에 중국 보복 우려로 희토류株 상승',ids:[1]}]},[{n:'희토류',news:[{h}]}]).get(1).why,'미국 반도체 규제에 중국 보복 우려로 희토류주 상승');});
