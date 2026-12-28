@@ -56,3 +56,12 @@ test('다른 테마의 강세 기사와 담보·계약 해지 공시는 이유�
  assert.deepEqual(themeNews({n:'전력기기',st},[N('LS에코에너지, 15%대 급등…공매도 제한·희토류 부각')],names),[]);
  assert.equal(offTheme('바이오',names)('제약주 강세'),false);assert.equal(offTheme('사이버보안',names)('보안주 강세'),false);
  for(const x of ['LS에코에너지, 최대주주 변경 수반 주식 담보제공 계약 해제ㆍ취소','LS에코에너지, 자사주 취득 신탁계약 해지 결정','LS에코에너지, 전환사채 만기 전 취득 결정'])assert.deepEqual(themeNews({n:'전력기기',st},[N(x)],names),[]);});
+test('테마 낱말이 들어간 사건 기사도 근거로 쓰고, 내리는 소식·모호한 문장은 버린다',()=>{
+ const N=(h,sy=[],p='2026-12-28T09:00:00+09:00')=>({headline:h,symbols:sy,published:p}),t={n:'로봇',st:[{s:'108490',n:'로보티즈',ch:7}]};
+ const L=themeNews(t,[N('테슬라 휴머노이드 양산 기대에 부품주 급등'),N('로보티즈, 신용등급 하향',['108490']),N('로보티즈 [투자주의]투자경고종목 지정예고',['108490']),N('증시 마감 시황')],['로봇'],['휴머노이드']);
+ assert.deepEqual(L.map(x=>x.h),['테슬라 휴머노이드 양산 기대에 부품주 급등']);
+ const list=[1,2,3].map(()=>({n:'로봇',news:[{h:'테슬라 휴머노이드 양산 기대에 로봇 관련 사업 신용등급 하향'}]}));
+ const out=parseWhy({themes:[{i:1,why:'테슬라 휴머노이드 양산 기대에 로봇주 강세',ids:[1]},{i:2,why:'로봇 관련 사업 소식에 강세',ids:[1]},{i:3,why:'로봇 회사의 신용등급 하향',ids:[1]}]},list);assert.deepEqual([...out.keys()],[1]);});
+test('이유가 비면 세 번까지 다시 묻고, 지난 기사만 근거면 최근으로 표시한다',async()=>{let calls=0;const env=await mk(async()=>{calls++;return {response:{themes:[{i:1,why:'',ids:[]}]}};});
+ for(let i=0;i<5;i++)await collectThemeWhy(env,new Date(+now+i*11*60000));assert.equal(calls,3);
+ assert.match(whyPrompt([{n:'a',st:[{n:'x'}],news:[{h:'제목',p:'2026-12-23T10:00:00+09:00',old:true}]}]),/\[12\.23\] 제목/);});
