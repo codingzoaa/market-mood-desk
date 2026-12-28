@@ -83,9 +83,11 @@ export const krPrompt=L=>'정확히 '+L.length+'줄만 답하고 다른 말은 �
 // 방향이 뒤집힌 문장을 막습니다: 요약에 나온 방향은 기사에도 있어야 합니다.
 const DIR=[[/상승|급등|강세|올랐|오름|반등/,/상승|급등|강세|오르|올라|올랐|오름|반등|↑|뛰|껑충|훈풍|들썩|상한가|돌파|최고/],[/하락|급락|약세|내렸|내림|폭락/,/하락|급락|약세|내리|내려|내렸|내림|폭락|↓|추락|밀려|밀린|하회|하한가|주춤|최저/],[/매수/,/매수|사자|사들|담/],[/매도/,/매도|팔자|팔아|던/]];
 export const sameWay=(ko,src)=>DIR.every(([a,b])=>!a.test(ko)||b.test(src));
+// 모델이 다음 답을 줄바꿈 없이 이어 쓰는 일이 있어 "번호|" 앞에서 줄을 나눕니다.
+const NEXT=/\s+(?=(?:ITEM\s*)?\d{1,2}\s*\|)/;
 /** "번호|제목|본문" 줄을 읽고, 기사에 없는 숫자나 방향이 든 문장은 버립니다. */
 export function parseKr(raw,L){const out=new Map();if(typeof raw!=='string')throw Error('LIVE_AI_SHAPE');
- for(const l of raw.replace(/<think>[\s\S]*?<\/think>/g,'').split('\n')){const m=l.match(/^\s*(?:ITEM\s*)?(\d{1,2})\s*\|\s*([^|]+?)\s*(?:\|\s*(.+?)\s*)?$/),i=m?+m[1]:0;if(!i||i>L.length||out.has(i))continue;
+ for(const l of raw.replace(/<think>[\s\S]*?<\/think>/g,'').split('\n').flatMap(l=>l.split(NEXT))){const m=l.match(/^\s*(?:ITEM\s*)?(\d{1,2})\s*\|\s*([^|]+?)\s*(?:\|\s*([^|]+?)\s*)?$/),i=m?+m[1]:0;if(!i||i>L.length||out.has(i))continue;
   if(/^SKIP\b/i.test(m[2])){out.set(i,{skip:true});continue;}
   const src=L[i-1].slice(0,4).map(x=>x.title+' \n '+(x.excerpt||'')).join(' \n '),ok=t=>/[가-힣]/.test(t)&&!CJK.test(t)&&!/[<>]/.test(t)&&grounded(t,src)&&sameWay(t,src),title=m[2].replace(/\s+/g,' ').replace(/\.$/,'');
   const body=(m[3]||'').replace(/\s+/g,' ').split(/(?<=[다요]\.)\s+/).filter(t=>/[다요]\.$/.test(t)&&ok(t)).slice(0,3).join(' ');
@@ -128,7 +130,7 @@ export async function readKrLive(env,now=new Date()){await ensureKrTables(env);
  const B=(await env.DB.prepare("SELECT id,published,title,body FROM kr_live_brief WHERE status='done' AND published>? ORDER BY published DESC LIMIT 60").bind(ago(now,KEEP_H)).all()).results||[];
  // 기사가 많은 날에는 오래된 브리핑의 근거 기사가 목록 한도 밖으로 밀리므로 따로 읽습니다.
  const src=B.length?byKey((await env.DB.prepare('SELECT source,link,title,excerpt,published,event_key FROM kr_live_news WHERE event_key IN ('+B.map(()=>'?').join(',')+')').bind(...B.map(b=>b.id)).all()).results||[]):new Map();
- const briefs=B.filter(b=>src.has(b.id)).map(b=>({id:b.id,published:b.published,title:b.title,body:b.body,sources:order(src.get(b.id)).slice(0,8).map(item)}));
+ const briefs=B.filter(b=>src.has(b.id)).map(b=>({id:b.id,published:b.published,title:b.title,body:b.body.split(NEXT)[0],sources:order(src.get(b.id)).slice(0,8).map(item)}));
  const groups=[...g].map(([key,it])=>({key,sector:it[0].sector,count:it.length,items:it.slice(0,6).map(item)}));
  const checked=await readJ(env,'kr-live:checked'),nv=await readJ(env,FEED),run=await readJ(env,'kr-live:last');
  return {schemaVersion:1,checkedAt:checked?.at||null,model:LIVE_MODEL,naver:nv?{status:nv.status,lastOk:nv.lastOk||null,lastTry:nv.lastTry}:null,briefRun:run?{at:run.at,status:run.status,ok:run.ok??null,tried:run.tried??null}:null,revision:hash(JSON.stringify([groups.map(x=>[x.key,x.count]),briefs.map(b=>[b.id,b.title])])+(checked?.at||'')),briefs,groups};}

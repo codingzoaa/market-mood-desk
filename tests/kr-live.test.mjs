@@ -50,3 +50,8 @@ test('weekday daytime runs every five minutes; nights and weekends twice an hour
 test('a busy day keeps old briefings with their sources',async()=>{const env={DB:memD1()};await storeKrNews(env,LS,now);const k=(await readKrLive(env,now)).groups[0].key;
  await env.DB.prepare("INSERT INTO kr_live_brief(id,published,status,title,body,at) VALUES(?,?,'done','제목','본문','x')").bind(k,at('01:42')).run();
  await storeKrNews(env,Array.from({length:450},(_,i)=>N('기업'+i+'번 '+(i*7919).toString(36)+' 실적 발표 소식','S'+i,'03:30')),now);const v=await readKrLive(env,now);assert.equal(v.briefs.length,1);assert.equal(v.briefs[0].sources.length,2);});
+test('two answers run together on one line are read as two, and an already stored one is cut when read',async()=>{
+ const L=[[{title:'중국 증시 하락, 상하이 0.08%↓'}],[{title:'희토류 관련주 급등'}]],a='1|중국 증시, 상하이 0.08% 하락|상하이 지수가 0.08% 하락했습니다. 2|희토류 관련주 급등|희토류 관련주가 일제히 급등했습니다.';
+ const o=parseKr(a,L);assert.equal(o.get(1).body,'상하이 지수가 0.08% 하락했습니다.');assert.equal(o.get(2).title,'희토류 관련주 급등');assert.equal(parseKr(a,[L[0]]).get(1).body,'상하이 지수가 0.08% 하락했습니다.');
+ const env={DB:memD1()};await storeKrNews(env,LS,now);const k=(await readKrLive(env,now)).groups[0].key;await env.DB.prepare("INSERT INTO kr_live_brief(id,published,status,title,body,at) VALUES(?,?,'done','제목',?,'x')").bind(k,at('01:42'),'하락했습니다. 2|희토류|급등했습니다.').run();
+ assert.equal((await readKrLive(env,now)).briefs[0].body,'하락했습니다.');});
