@@ -6,9 +6,9 @@ import {readThemeFlow} from './theme-flow.mjs';
 import {recentListings} from './market-briefing.mjs';
 import {featured} from './catalysts.mjs';
 export const WHY_MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-const KEY=d=>'theme-why:v5:'+d,OLD_KEY=d=>'theme-why:v2:'+d,EVERY=10*60000,REDO=40*60000,TRIES=3,MAX_THEMES=14,MAX_AI=14;
+const KEY=d=>'theme-why:v6:'+d,OLD_KEYS=[d=>'theme-why:v5:'+d,d=>'theme-why:v2:'+d],EVERY=10*60000,REDO=40*60000,TRIES=3,MAX_THEMES=14,MAX_AI=14;
 const FUND=/^(KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|KOSEF|ARIRANG|PLUS|KIWOOM|1Q|TIME|WON|BNK|KoAct|TRUSTON|UNICORN|FOCUS|마이티|에셋플러스|히어로즈|파워|TREX|VITA|KTOP|SMART|N2|QV|TRUE)\s|ETN|ETF|레버리지|인버스|선물/;
-const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결(?:강도|량|가)|주식선물|괴리율|신용잔고|(?:외국인|외인|기관|개인)\S{0,6}\s?(?:순매수|순매도|매수세|매도세)|거래량 급증|\(\d{6}\)\s?\S*\s?(?:상승세|하락세|급등세|급락세|강세|약세)|\d+거래일 연속 (?:상승|하락)|수급포착|신고가 경신|상한가 진입|인기검색|급등세 기록|TOP ?PICK|유럽 증시|추가상장|상승폭 확대|봉사|기부|나눔|나눴|후원|성금|사회 ?공헌|장학|김장|연탄/;
+const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결(?:강도|량|가)|주식선물|괴리율|신용잔고|(?:외국인|외인|기관|개인)\S{0,6}\s?(?:순매수|순매도|매수세|매도세)|거래량 급증|\(\d{6}\)\s?\S*\s?(?:상승세|하락세|급등세|급락세|강세|약세)|\d+거래일 연속 (?:상승|하락)|수급포착|신고가 경신|상한가 진입|인기검색|급등세 기록|이 ?사람\]|인터뷰|투자처|TOP ?PICK|유럽 증시|추가상장|상승폭 확대|봉사|기부|나눔|나눴|후원|성금|사회 ?공헌|장학|김장|연탄/;
 export const CJK=/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
 // 주가가 오른 까닭으로 보기 어려운 공시: 담보제공, 계약 해제·해지, 사채 만기 전 취득, 조회공시 등
 const NOT_REASON=/담보 ?제공|계약 ?(?:의 )?(?:해제|해지|취소)|만기 ?전 ?(?:사채 ?)?취득|조회공시|설 부인|불성실공시|횡령|배임|지분 ?[\d.]+%|신규 ?보유|대량 ?보유|소유주식수|(?:자사주|자기주식) 처분|투자주의|투자경고|단기과열|지정 ?예고|기업설명회|주주명부|기준일|의혹|압수수색|기술유출|장내 ?매[도수]|온정|자원봉사/;
@@ -49,33 +49,45 @@ export function pickThemes(flow,fresh=new Set(),cls={}){const f=flow?.frames?.at
 const EVENT=/수주|계약|납품|공급|실적|영업익|영업이익|매출|흑자|수출|임상|허가|승인|FDA|인증|특허|기술이전|국산화|세계 최초|국내 최초|상용화|협약|협력|맞손|파트너|제휴|공동개발|투자|증설|공장|양산|착공|인수|합병|자사주|배당|출시|공개|신제품|정부|정책|제도|규제|통제|법안|예산|수혜|탑재|선정|개발|진출|확대|발사|상장|부각|관세|해킹|기대|우려|효과|호재|훈풍|급등|강세|CES/;
 const BAD=/하향|강등|급락|폭락|약세|하락|내림|신저가|적자|손실|소송|제재|유상증자|리콜|파업|부채|빚투|반납/,GOOD=/급등|강세|상한가|상승|반등|수혜|급반등/;
 /** 테마마다 이유가 될 만한 제목을 고릅니다. 특징주·관련주 기사, 테마 종목의 사건 기사, 테마 낱말(kws)이 들어간 사건 기사, 종목 이름만 나온 기사 순이고 같은 순위면 최신이 먼저입니다. */
-export function themeNews(t,items,names=[],kws=[],max=8){const off=offTheme(t.n,names),up=t.st.filter(x=>x.ch>0),st=up.length?up:t.st,sy=new Set(st.map(x=>x.s)),kw=wordsOf(t.n),all=[...new Set([...kw,...kws])],group=new RegExp('(?:'+all.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+') ?(?:관련 ?주|테마주|株|주(?![가-힣A-Za-z0-9]))'),seen=new Set(),out=[];
+export function themeNews(t,items,names=[],kws=[],max=8){const off=offTheme(t.n,names),up=t.st.filter(x=>x.ch>0),st=up.length?up:t.st,sy=new Set(st.map(x=>x.s)),kw=wordsOf(t.n),all=[...new Set([...kw,...kws])],group=new RegExp('(?:'+all.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+') ?(?:관련 ?주|테마주|株|주(?![가-힣A-Za-z0-9]))'),seen=new Set(),picked=[],out=[];
  const has=(h,strict)=>all.some(k=>strict&&/^[A-Za-z]{2}$/.test(k)?false:/^[\x20-\x7e]+$/.test(k)?new RegExp('(?<![A-Za-z0-9])'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Za-z0-9])').test(h):h.includes(k));
  const sc=x=>{const h=x?.headline;if(!h||PRICE_LIST.test(h)||NOISE.test(h)||NOT_REASON.test(h)||BAD.test(h)&&!GOOD.test(h)||off(h))return 0;
   const hit=(x.symbols||[]).filter(c=>c!=='000000'),me=hit.some(c=>sy.has(c)),named=st.some(s=>nameIn(h,s.n)),k=has(h),ev=EVENT.test(h),wide=k&&!has(h,1);
-  if(featured(h)&&(named||me&&hit.length<=6&&k))return 5;if(named&&ev)return 4;if(k&&ev&&me&&hit.length<=8)return 3;if(k&&!wide&&ev&&GOOD.test(h)&&(!hit.length||group.test(h)))return 2;return named||me&&k?1:0;};
+  if(featured(h)&&(named||me&&hit.length<=6&&k))return 5;if(named&&ev)return 4;if(wide)return named?1:0;if(k&&ev&&me&&hit.length<=8)return 3;if(k&&ev&&GOOD.test(h)&&(!hit.length||group.test(h)))return 2;return named||me&&k?1:0;};
  for(const [,x] of (items||[]).map(x=>[sc(x),x]).filter(a=>a[0]).sort((a,b)=>b[0]-a[0]||String(b[1].published).localeCompare(String(a[1].published)))){
-  const key=x.headline.replace(/\s+/g,'').slice(0,18);if(seen.has(key))continue;seen.add(key);out.push({h:x.headline.slice(0,160),p:String(x.published||''),id:String(x.id||''),src:String(x.source||'')});if(out.length>=max)break;}
+  const key=x.headline.replace(/\s+/g,'').slice(0,18);if(seen.has(key))continue;const ws=[...new Set(words(plain(x.headline)))];if(picked.some(p=>ws.filter(v=>p.has(v)).length>=Math.min(ws.length,p.size)*.6))continue;// 같은 소식을 되풀이한 제목은 하나만
+  seen.add(key);picked.push(new Set(ws));out.push({h:x.headline.slice(0,160),p:String(x.published||''),id:String(x.id||''),src:String(x.source||'')});if(out.length>=max)break;}
  return out;}
+// 문장 끝에 쓰는 종목군 이름. 적어 두지 않은 테마는 이름의 첫 낱말을 씁니다(조선 → 조선주).
+const LABELS={'사이버보안':'보안주','희토류·비철금속':'희토류주','제약·바이오':'바이오주','AI·소프트웨어':'AI주','의료AI·원격진료':'원격의료주','디스플레이·폴더블':'디스플레이주','엔터·콘텐츠':'엔터주','스마트폰 부품':'스마트폰 부품주','광통신·통신장비':'통신장비주','전력설비·전선':'전력설비주','신규상장':'새내기주'};
+export const labelOf=n=>LABELS[n]||String(n).split(/[·\/(]/)[0].trim().replace(/주$/,'')+'주';
+const LONG=40;
+/** 테마 이름을 통째로 붙인 말(희토류비철금속주)을 짧은 이름으로 바꾸고, 긴 문장은 끝의 'OO주 강세'를 떼어 두 줄 안에 들어가게 합니다. */
+export function tidyWhy(w,name){const full=String(name).replace(/[·\/\s]/g,''),lb=labelOf(name),e=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ w=w.replace(new RegExp('(?:'+e(String(name))+'|'+e(full)+')(?:주|株)','g'),lb).replace(/[.。]$/,'').trim();
+ return w.length>LONG?w.replace(/(?:에|으로|로)\s+\S*(?:\s?부품)?주(?:가|들이)?\s?(?:동반 )?(?:강세|상승|급등|오름세)$/,''):w;}
 const SYSTEM='너는 한국 주식 시장 해설가다. 주어진 뉴스 제목만 근거로 테마가 왜 강한지 한국어로 설명한다. 제목에 없는 사실, 숫자, 회사를 지어내지 않는다. 투자 권유나 매수·매도 지시는 하지 않는다. 한자나 일본어를 쓰지 않는다. 지정한 JSON만 출력한다.';
 // 기사 제목의 한자 줄임말을 한글로 풉니다. 모델이 한자를 그대로 옮기면 답 검사에서 버려져 이유가 비기 때문입니다.
 const HANJA={美:'미국 ',中:'중국 ',日:'일본 ',韓:'한국 ',北:'북한 ',英:'영국 ',獨:'독일 ',佛:'프랑스 ',亞:'아시아 ',株:'주',證:'증권',車:'차',與:'여당 ',野:'야당 ',靑:'청와대 ',新:'신',反:'반',對:'대',前:'전 ',故:'고 ',銀:'은행',藥:'약',社:'사'};
 export const plain=h=>String(h).replace(/[\u4e00-\u9fff]/g,c=>HANJA[c]??'').replace(/\s+(?=[·,.…'’”"\]])/g,'').replace(/\s+/g,' ').trim();
-export function whyPrompt(list){return '오늘 국내 증시에서 오르는 테마와 관련 종목 뉴스 제목이다.\n\n'+list.map((t,i)=>`[${i+1}] ${t.n} (대표 종목: ${t.st.slice(0,3).map(x=>x.n).join(', ')})\n${t.news.map((x,j)=>`- (${j+1}) ${x.old?`[${x.p.slice(5,7)}.${x.p.slice(8,10)}] `:''}`+plain(x.h)).join('\n')}`).join('\n\n')+
- '\n\n테마마다 why를 써라: 제목 여러 개를 종합해 이 테마가 오늘 강한 이유를 한 줄(18~45자)로. 서로 다른 구체적 재료를 한두 개 골라 "A와 B 기대에 ○○주 강세"처럼 이어 써라. 마침표와 존댓말은 쓰지 않는다. 뉴스 제목을 그대로 옮기지 마라.\n좋은 예(형식만 참고하고 내용은 쓰지 마라): "대형 수주 공시와 선박 가격 상승 기대에 조선주 강세", "신약 임상 성공과 기술수출 기대감에 바이오주 급등"\n나쁜 예: "바이오 관련 허가와 사업"(무슨 일인지 알 수 없음), "신용등급 하향"(내리는 소식은 강세 이유가 아님)\n앞에 [월.일]이 붙은 제목은 지난 기사이니, 오늘 제목에 재료가 있으면 오늘 것을 먼저 써라. 제목에 나오지 않은 사건은 쓰지 마라. 제목끼리 관계가 없으면 가장 많이 반복되는 이슈를 고르라. 외국인·기관 순매수 같은 수급만으로는 이유가 되지 않는다. 봉사·기부 소식도 이유가 되지 않는다. [특징주]나 관련주 기사에 적힌 이유가 있으면 그것을 먼저 써라. 제목 가운데 하나라도 구체적인 사건(계약, 수주, 정책, 규제, 실적, 허가, 인증, 상장 등)이 있으면 그 사건으로 쓰고, 하나도 없을 때만 why를 빈 문자열로 둬라. ids에는 why의 근거가 된 제목 번호를 1~3개 적어라.\n출력 형식: {"themes":[{"i":1,"why":"","ids":[1]}]}';}
+export function whyPrompt(list){return '오늘 국내 증시에서 오르는 테마와 관련 종목 뉴스 제목이다.\n\n'+list.map((t,i)=>`[${i+1}] ${t.n} (종목군 이름: ${labelOf(t.n)}, 대표 종목: ${t.st.slice(0,3).map(x=>x.n).join(', ')})\n${t.news.map((x,j)=>`- (${j+1}) ${x.old?`[${x.p.slice(5,7)}.${x.p.slice(8,10)}] `:''}`+plain(x.h)).join('\n')}`).join('\n\n')+
+ '\n\n테마마다 why를 써라: 제목 여러 개를 종합해 이 테마가 오늘 강한 이유를 한 줄(15~35자)로 짧게. 서로 다른 구체적 재료를 한두 개 골라 "A와 B 기대에 ○○주 강세"처럼 이어 써라. ○○주 자리에는 괄호에 적힌 종목군 이름을 쓴다. 조사 "의"와 회사의 긴 사업 이름은 줄이고, 마침표와 존댓말은 쓰지 않는다. 뉴스 제목을 그대로 옮기지 마라.\n좋은 예(형식만 참고하고 내용은 쓰지 마라): "대형 수주 공시와 선박 가격 상승 기대에 조선주 강세", "신약 임상 성공과 기술수출 기대감에 바이오주 급등"\n나쁜 예: "바이오 관련 허가와 사업"(무슨 일인지 알 수 없음), "신용등급 하향"(내리는 소식은 강세 이유가 아님)\n앞에 [월.일]이 붙은 제목은 지난 기사이니, 오늘 제목에 재료가 있으면 오늘 것을 먼저 써라. 제목에 나오지 않은 사건은 쓰지 마라. 제목끼리 관계가 없으면 가장 많이 반복되는 이슈를 고르라. 외국인·기관 순매수 같은 수급만으로는 이유가 되지 않는다. 봉사·기부 소식도 이유가 되지 않는다. [특징주]나 관련주 기사에 적힌 이유가 있으면 그것을 먼저 써라. 제목 가운데 하나라도 구체적인 사건(계약, 수주, 정책, 규제, 실적, 허가, 인증, 상장 등)이 있으면 그 사건으로 쓰고, 하나도 없을 때만 why를 빈 문자열로 둬라. ids에는 why의 근거가 된 제목 번호를 1~3개 적어라.\n출력 형식: {"themes":[{"i":1,"why":"","ids":[1]}]}';}
 const SCHEMA={type:'object',properties:{themes:{type:'array',items:{type:'object',properties:{i:{type:'integer'},why:{type:'string'},ids:{type:'array',items:{type:'integer'}}},required:['i','why','ids']}}},required:['themes']};
 /** 모델 답 검사: 한국어 문장, 한자·일본어 없음, 숫자는 제목에 있는 것만. */
 const VAGUE=/관련 (?:허가|사업|이슈|소식|뉴스|기대감?)|다양한|여러 (?:이슈|소식|재료)/;
 const NOT_WHY=/봉사|기부|나눔|사회 ?공헌|후원|(?:외국인|기관|외인|개인|의|동반) ?수급/;
 const FLOW_ONLY=/^[^,]*(?:외국인|기관|외인)[^,]*(?:순매수|매수세)[^,]*$/;
 const words=s=>String(s).replace(/[^가-힣A-Za-z0-9]+/g,' ').split(' ').filter(x=>x.length>=2).map(x=>x.slice(0,2));
+const FILL=new Set(['강세','상승','급등','기대','따른','대한','인한','관련','동반','소식','부각','수혜','전망','우려','효과']);
+/** 이유 문장의 낱말 가운데 기사 제목에 실제로 나온 비율. 종목군 이름과 '기대·강세' 같은 말은 세지 않습니다. */
+export const grounded=(w,news,name='')=>{const lb=new Set(words(name+' '+labelOf(name))),a=new Set(news.flatMap(x=>words(plain(x.h)))),L=[...new Set(words(w))].filter(x=>!FILL.has(x)&&!lb.has(x)&&!/주$/.test(x));return L.length?L.filter(x=>a.has(x)).length/L.length:1;};
 /** 이유 문장과 제목이 두 글자 이상 낱말(앞 두 글자 기준)을 하나 이상 함께 쓰는지 */
 export const overlap=(w,h)=>{const a=new Set(words(h));return words(w).some(x=>a.has(x));};
 export function parseWhy(raw,list){let j=raw;if(typeof j==='string'){const s=j.indexOf('{'),e=j.lastIndexOf('}');if(s<0||e<s)throw Error('WHY_SHAPE');try{j=JSON.parse(j.slice(s,e+1));}catch{throw Error('WHY_SHAPE');}}
  if(!j||!Array.isArray(j.themes))throw Error('WHY_SHAPE');const out=new Map();
- for(const r of j.themes){const i=Number(r?.i);if(!Number.isInteger(i)||i<1||i>list.length||out.has(i))continue;const w=plain(r.why||'').replace(/\s+/g,' ').replace(/^["“]|["”]$/g,'').trim();
+ for(const r of j.themes){const i=Number(r?.i);if(!Number.isInteger(i)||i<1||i>list.length||out.has(i))continue;const w=tidyWhy(plain(r.why||'').replace(/\s+/g,' ').replace(/^["“]|["”]$/g,'').trim(),list[i-1].n);
   if(!w){out.set(i,null);continue;}const src=new Set(nums(list[i-1].news.map(x=>x.h).join(' ')));
-  if(w.length<8||w.length>90||!/[가-힣]/.test(w)||CJK.test(w)||/[<>]/.test(w)||!nums(w).every(n=>src.has(n))||list[i-1].news.some(x=>x.h.includes(w))||FLOW_ONLY.test(w)||NOT_WHY.test(w)||VAGUE.test(w)||BAD.test(w)&&!GOOD.test(w))continue;
+  if(w.length<8||w.length>90||!/[가-힣]/.test(w)||CJK.test(w)||/[<>]/.test(w)||!nums(w).every(n=>src.has(n))||list[i-1].news.some(x=>x.h.includes(w))||FLOW_ONLY.test(w)||NOT_WHY.test(w)||grounded(w,list[i-1].news,list[i-1].n)<.6||VAGUE.test(w)||BAD.test(w)&&!GOOD.test(w))continue;
   const N=list[i-1].news,ids=[...new Set((Array.isArray(r.ids)?r.ids:[]).map(Number).filter(k=>Number.isInteger(k)&&k>=1&&k<=N.length))].slice(0,3);
   // 근거 번호가 없거나 틀리면, 이유 문장과 낱말이 겹치는 제목을 근거로 씁니다. 하나도 겹치지 않으면 버립니다.
   const sup=(ids.length?ids:N.map((_,k)=>k+1)).filter(k=>overlap(w,plain(N[k-1].h)));if(!sup.length)continue;out.set(i,{why:w,ids:sup.slice(0,3)});}
@@ -106,5 +118,5 @@ export async function collectThemeWhy(env,now=new Date(),{force=false}={}){
  for(const [n,v] of Object.entries(keep))if(!next[n]&&v.why)next[n]=v;// 순위에서 잠시 빠진 테마의 해석은 그날 유지
  const value={schemaVersion:1,date:day,model:model||old?.model||WHY_MODEL,asOf:ask.length&&!error?now.toISOString():old?.asOf||null,checkedAt:now.toISOString(),error,themes:next};
  await write(env,KEY(day),value);return {status:error?'failed':'ready',asked:ask.length,error};}
-export async function readThemeWhy(env,date){const v=await read(env,KEY(date))||await read(env,OLD_KEY(date));
+export async function readThemeWhy(env,date){let v=null;for(const k of [KEY,...OLD_KEYS])if(v=await read(env,k(date)))break;
  return {date,model:v?.model||WHY_MODEL,asOf:v?.asOf||null,checkedAt:v?.checkedAt||null,error:v?.error||null,themes:Object.fromEntries(Object.entries(v?.themes||{}).map(([n,t])=>[n,{why:t.why||null,news:t.n||0,recent:!!t.recent,at:t.at||null,noReason:!t.why&&!!t.done,sources:t.why?(t.ids||[]).map(k=>t.news?.[k-1]).filter(Boolean).map(x=>({headline:x.h,published:x.p,source:x.src||'LS증권',id:x.id})):[]}]))};}
