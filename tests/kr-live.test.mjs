@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {memD1} from './helpers/d1.mjs';
-import {storeKrNews,runKrLive,readKrLive,parseKr,sameKr,sameWay,scoreKr,sectorKr,krPrompt} from '../worker/kr-live.mjs';
+import {collectKrNews,krDue,KR_QUERIES,storeKrNews,runKrLive,readKrLive,parseKr,sameKr,sameWay,scoreKr,sectorKr,krPrompt} from '../worker/kr-live.mjs';
 import {JOB_CAPS} from '../worker/ai-budget.mjs';
 import {collectNewsInsight} from '../worker/news-insight.mjs';
 const now=new Date('2026-12-28T04:00:00Z'),at=h=>'2026-12-28T'+h+':00Z';
@@ -19,7 +19,7 @@ test('opening, closing and unrelated stories stay apart',()=>{const t=(title,h)=
  assert.ok(!sameKr(t('[특징주] 美 반도체 규제에 희토류株, 장 초반 강세','00:34'),t('장 초반 삼전닉스 1%대 약세…반도체 규제·수급 부담','00:28')));});
 test('forecast columns never become a briefing; real events do',()=>{const x=(title,source='A')=>({title,source});
  for(const t of ['[굿모닝 증시]코스피 연말 박스권 공방전…5050~5450선 전망','월가, 내년 주도주로 하이퍼스케일러 지목','코스피 어디로 가나?'])assert.equal(scoreKr([x(t)]),0,t);
- assert.ok(scoreKr([x('SK하이닉스, 세계 최초 HBM4E 양산')])>=7);assert.equal(sectorKr('SK하이닉스, 세계 최초 HBM4E 양산'),'반도체');});
+ assert.ok(scoreKr([x('SK하이닉스, 세계 최초 HBM4E 양산')])>=8);assert.equal(sectorKr('SK하이닉스, 세계 최초 HBM4E 양산'),'반도체');});
 test('sentences with invented numbers, a flipped direction or hanja are dropped',()=>{
  const L=[[{title:'코스피, 외국인 매도에 5190선 약세',excerpt:'28일 코스피는 전 거래일보다 1.2% 내린 5190.12에 거래됐다. 외국인이 3500억원을 순매도했다.'}],[{title:'칼럼'}]];
  const o=parseKr('1|코스피, 외국인 매도에 5190선으로 하락|코스피가 1.2% 내린 5190.12에 거래됐습니다. 외국인은 3500억원을 순매도했습니다. 기관은 9000억원을 샀습니다. 美 증시도 약세입니다. 코스닥은 상승했습니다.\n2|SKIP',L);
@@ -37,3 +37,16 @@ test('a broken answer waits an hour and then retries; the budget cap stops calls
  await env.DB.prepare("UPDATE ai_budget SET neurons=? WHERE job='kr-live'").bind(JOB_CAPS['kr-live']).run();assert.equal((await runKrLive(env,new Date(+now+8e6))).status,'paced');assert.equal(n,2);});
 test('prompt lists at most four articles per event, and the unused US grouping is no longer built',async()=>{
  assert.equal(krPrompt([Array.from({length:6},(_,i)=>({title:'기사 '+i}))]).match(/^- /gm).length,4);assert.deepEqual(Object.keys(await collectNewsInsight({},now)),['kr']);});
+
+const xml=(t,l,d)=>`<rss><channel><item><title>${t}</title><originallink>${l}</originallink><description>${d}</description><pubDate>Mon, 28 Dec 2026 12:50:00 +0900</pubDate></item></channel></rss>`;
+test('collects Naver directly, half of the queries each run, and never re-stores the same article',async()=>{const env={DB:memD1(),NAVER_CLIENT_ID:'i',NAVER_CLIENT_SECRET:'s'},q=[];
+ const fetch=async u=>{q.push(u.searchParams.get('query'));return new Response(xml('LS일렉트릭 공급계약 &amp;quot;5억 달러&amp;quot; 돌파','https://www.yna.co.kr/a','LS일렉트릭이 블룸에너지와 전력 기기 공급 계약을 맺었다고 밝혔다.'));};
+ assert.deepEqual(await collectKrNews(env,now,fetch),{status:'ready',count:1,added:1});assert.equal((await collectKrNews(env,new Date(+now+3e5),fetch)).added,0);
+ assert.deepEqual([...q].sort(),[...KR_QUERIES].sort());const v=await readKrLive(env,now);assert.equal(v.naver.status,'ok');assert.match(v.groups[0].items[0].headline,/"5억 달러"/);});
+test('a refused Naver call rests instead of repeating, and stored articles stay',async()=>{const env={DB:memD1(),NAVER_CLIENT_ID:'i',NAVER_CLIENT_SECRET:'s'};let n=0;const no=async()=>{n++;return new Response('',{status:403});};await storeKrNews(env,LS,now);
+ assert.equal((await collectKrNews(env,now,no)).error,'HTTP_403');assert.equal((await collectKrNews(env,new Date(+now+36e5),no)).status,'wait');assert.equal(n,4);assert.equal((await readKrLive(env,now)).groups.length,1);
+ assert.equal((await collectKrNews({DB:memD1()},now,no)).status,'off');});
+test('weekday daytime runs every five minutes; nights and weekends twice an hour',()=>{assert.ok(krDue(new Date('2026-12-28T04:35:00Z')));assert.ok(!krDue(new Date('2026-12-27T04:35:00Z')));assert.ok(krDue(new Date('2026-12-27T04:05:00Z')));assert.ok(!krDue(new Date('2026-12-28T17:35:00Z')));});
+test('a busy day keeps old briefings with their sources',async()=>{const env={DB:memD1()};await storeKrNews(env,LS,now);const k=(await readKrLive(env,now)).groups[0].key;
+ await env.DB.prepare("INSERT INTO kr_live_brief(id,published,status,title,body,at) VALUES(?,?,'done','제목','본문','x')").bind(k,at('01:42')).run();
+ await storeKrNews(env,Array.from({length:450},(_,i)=>N('기업'+i+'번 '+(i*7919).toString(36)+' 실적 발표 소식','S'+i,'03:30')),now);const v=await readKrLive(env,now);assert.equal(v.briefs.length,1);assert.equal(v.briefs[0].sources.length,2);});

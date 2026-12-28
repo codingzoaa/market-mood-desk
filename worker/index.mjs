@@ -7,7 +7,7 @@ import {readCatalysts} from './catalysts.mjs';
 import {readUSNews} from './us-news.mjs';
 import {runUsLive,readUsLive,legacyItems} from './us-live.mjs';
 import {collectNewsInsight,readNewsInsight} from './news-insight.mjs';
-import {runKrLive,readKrLive} from './kr-live.mjs';
+import {collectKrNews,runKrLive,readKrLive} from './kr-live.mjs';
 import {collectThemeWhy,readThemeWhy} from './theme-why.mjs';
 import {recordDataHealth,readDataHealth} from './data-health.mjs';
 import {readDailyInvestor,collectDailyInvestor,handleCollectDailyInvestor} from './investor-daily.mjs';
@@ -296,7 +296,7 @@ export default {
   if(env.MARKET_COLLECTION_PAUSED==='1')return;
   ctx.waitUntil(autoClassifyPending(env));
   if(event.cron!=='*/5 * * * *'&&pnotesWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(runPersonalNotes(env).catch(()=>null).then(()=>sendPnoteDigest(env)).catch(()=>null));
-  if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(runUsLive(env,new Date(event.scheduledTime||Date.now())).catch(()=>null).then(()=>runKrLive(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>collectNewsInsight(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>collectThemeWhy(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null));ctx.waitUntil(collectFinnhub(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
+  if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(runUsLive(env,new Date(event.scheduledTime||Date.now())).catch(()=>null).then(()=>collectKrNews(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>runKrLive(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>collectNewsInsight(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>collectThemeWhy(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null));ctx.waitUntil(collectFinnhub(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
   ctx.waitUntil(collectDailyInvestor(env));
   if(event.cron==='*/5 * * * *'&&env.COLLECTOR)ctx.waitUntil(priceAdjustPending(env).then(due=>due?env.COLLECTOR.get(env.COLLECTOR.idFromName('price-adjust-v1')).fetch('https://collector.internal/price-adjust',{method:'POST'}):null).catch(()=>null));
   if(event.cron==='*/5 * * * *')ctx.waitUntil(collectInvestorTop(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null).then(()=>collectMarketWarnings(env,{now:new Date(event.scheduledTime||Date.now())})).catch(()=>null).then(()=>collectStockThemes(env,{now:new Date(event.scheduledTime||Date.now())})).catch(()=>null));
