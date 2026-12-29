@@ -219,7 +219,7 @@ export default {
      const state=row?.payload?JSON.parse(row.payload):null;
      reports[kind]=state?{status:state.status,attempts:state.attempts||0,at:state.at||null,error:state.error||null}:{status:'not_attempted',attempts:0,at:null,error:null};
     }
-    const closeBriefs={};for(const kind of ['kr','us']){const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('close-brief:v1:'+date+':'+kind).first(),s=row?.payload?JSON.parse(row.payload):null;closeBriefs[kind]=s?{status:s.status,mode:s.mode||null,tries:s.tries||0,at:s.at||null,error:s.error||null}:{status:'not_attempted'};}
+    const closeBriefs={};for(const kind of ['kr','us']){const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('close-brief:v2:'+date+':'+kind).first(),s=row?.payload?JSON.parse(row.payload):null;closeBriefs[kind]=s?{status:s.status,mode:s.mode||null,tries:s.tries||0,at:s.at||null,error:s.error||null}:{status:'not_attempted'};}
     return reply({date,reports,closeBriefs,sectorNews:{provider:'NAVER_NEWS_SEARCH_XML',mode:'GITHUB_RELAY',configured:Boolean(env.NAVER_CLIENT_ID&&env.NAVER_CLIENT_SECRET),relay:await relayNewsStatus(env,date)},internalSigning:{dedicatedKey:dedicatedSigningKey(env)},source:'Cloudflare D1 / Telegram API'});
    }
    if(path==='/api/breadth-close')return reply(await breadthCloseFeed(env));

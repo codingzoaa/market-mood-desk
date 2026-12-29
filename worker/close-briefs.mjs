@@ -79,7 +79,7 @@ const sendText=(env,text,fetcher)=>telegram(env,'sendMessage',{headers:{'Content
 export async function runCloseBriefs(env,now=new Date(),{fetcher=fetch,quotes,sleep}={}){
  if(env.CLOSE_BRIEFS_PAUSED!=='0'||!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_CHAT_ID)return {status:'off'};
  const brief=await dueBrief(env,now,quotes?{quotes}:{});if(!brief)return {status:'not-due'};
- const id=`close-brief:v1:${brief.date}:${brief.kind}`,at=+now,done=(status,x={})=>env.DB.prepare('UPDATE state SET payload=? WHERE id=?').bind(JSON.stringify({status,at:now.toISOString(),...x}),id).run();
+ const id=`close-brief:v2:${brief.date}:${brief.kind}`,at=+now,done=(status,x={})=>env.DB.prepare('UPDATE state SET payload=? WHERE id=?').bind(JSON.stringify({status,at:now.toISOString(),...x}),id).run();
  await env.DB.prepare('INSERT OR IGNORE INTO state(id,payload) VALUES(?,?)').bind(id,JSON.stringify({status:'pending',tries:0})).run();
  const claim=await env.DB.prepare("UPDATE state SET payload=json_set(payload,'$.status','sending','$.until',?) WHERE id=? AND json_extract(payload,'$.status') IN ('pending','sending','retry') AND COALESCE(json_extract(payload,'$.until'),0)<=? RETURNING payload").bind(at+LEASE,id,at).first();
  if(!claim)return {status:'already'};
