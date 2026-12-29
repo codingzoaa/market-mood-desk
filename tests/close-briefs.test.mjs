@@ -49,3 +49,7 @@ test('텔레그램 응답을 못 받으면 두 번 보내지 않는다',async()=
 });
 test('일시중지 값이 0이 아니면 아무것도 하지 않는다',async()=>{const {env,opt,sent}=setup(kr);env.CLOSE_BRIEFS_PAUSED='1';assert.equal((await runCloseBriefs(env,at('17:30'),opt)).status,'off');assert.equal(sent.length,0);});
 test('설명 글은 앨범 설명 길이 안이다',()=>{assert.ok(krCaption(D,details).length<1024);assert.match(usCaption('2026-12-28',us.usClose),/S&P 500 7,418\.97 \(-0\.16%\)/);assert.ok(usCaption('2026-12-28',null));});
+test('예외로 정한 날짜만 밤에도 국내 브리핑을 한 번 보낸다',async()=>{
+ const {env,opt,sent}=setup(kr);assert.equal(await dueBrief(env,at('23:05')),null);env.CLOSE_BRIEF_ONCE='2026-12-28';assert.equal(await dueBrief(env,at('23:05')),null);
+ env.CLOSE_BRIEF_ONCE=D;assert.equal((await runCloseBriefs(env,at('23:05'),opt)).status,'sent');assert.equal((await runCloseBriefs(env,at('23:10'),opt)).status,'already');assert.equal(sent.length,1);
+});

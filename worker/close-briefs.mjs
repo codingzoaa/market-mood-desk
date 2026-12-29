@@ -19,7 +19,8 @@ const read=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM sta
 /** 보낼 때가 된 브리핑과 날짜. 국내는 신고가 집계(17:30쯤)가 끝나면, 늦어도 18:30부터. 미국은 07:00부터, 늦어도 08:00부터 일부 자료가 없어도 보냅니다. */
 export async function dueBrief(env,now=new Date(),{quotes=readUSQuotes}={}){
  const k=kst(now);
- if(k.time>='1700'&&k.time<'2000'&&krxDayStatus(k.date)==='trading'){
+ // CLOSE_BRIEF_ONCE: 이 날짜의 국내 브리핑만 밤 23:50까지 보냅니다(첫날 예외 발송). 중복 방지는 평소와 같습니다.
+ if(k.time>='1700'&&k.time<(env.CLOSE_BRIEF_ONCE===k.date?'2350':'2000')&&krxDayStatus(k.date)==='trading'){
   const d=await read(env,'details:'+k.date),close=minutes(marketSession(k.date).close);
   const closed=['KOSPI','KOSDAQ'].every(m=>{const x=d?.indices?.[m],t=x?.asOf&&kst(new Date(x.asOf));return x&&valid(x.value)&&valid(x.changePct)&&t.date===k.date&&minutes(t.time)>=close;});
   if(!closed)return null;
