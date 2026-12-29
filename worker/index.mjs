@@ -35,6 +35,7 @@ import {stockSearch,drawdownFeed,collectDrawdown,validSymbol} from './drawdown.m
 import {collectProgramFlow,programWindow} from './program-flow.mjs';
 import {probeVenueFlows} from './flow-venue-probe.mjs';
 import {deliverScheduled,DELIVERY_CRONS} from './telegram-delivery.mjs';
+import {runCloseBriefs} from './close-briefs.mjs';
 import {safeCollectNaverHeatmap,readNaverHeatmap,naverHeatmapWindow} from './naver-heatmap.mjs';
 import {collectPriceAdjust,priceAdjustPending,priceAdjustStatus} from './price-adjust.mjs';
 import {collectBreadthClose,breadthCloseFeed,breadthCloseWindow,stockStatsFeed} from './breadth-close.mjs';
@@ -218,7 +219,8 @@ export default {
      const state=row?.payload?JSON.parse(row.payload):null;
      reports[kind]=state?{status:state.status,attempts:state.attempts||0,at:state.at||null,error:state.error||null}:{status:'not_attempted',attempts:0,at:null,error:null};
     }
-    return reply({date,reports,sectorNews:{provider:'NAVER_NEWS_SEARCH_XML',mode:'GITHUB_RELAY',configured:Boolean(env.NAVER_CLIENT_ID&&env.NAVER_CLIENT_SECRET),relay:await relayNewsStatus(env,date)},internalSigning:{dedicatedKey:dedicatedSigningKey(env)},source:'Cloudflare D1 / Telegram API'});
+    const closeBriefs={};for(const kind of ['kr','us']){const row=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('close-brief:v1:'+date+':'+kind).first(),s=row?.payload?JSON.parse(row.payload):null;closeBriefs[kind]=s?{status:s.status,mode:s.mode||null,tries:s.tries||0,at:s.at||null,error:s.error||null}:{status:'not_attempted'};}
+    return reply({date,reports,closeBriefs,sectorNews:{provider:'NAVER_NEWS_SEARCH_XML',mode:'GITHUB_RELAY',configured:Boolean(env.NAVER_CLIENT_ID&&env.NAVER_CLIENT_SECRET),relay:await relayNewsStatus(env,date)},internalSigning:{dedicatedKey:dedicatedSigningKey(env)},source:'Cloudflare D1 / Telegram API'});
    }
    if(path==='/api/breadth-close')return reply(await breadthCloseFeed(env));
    if(path==='/api/stock-stats')return reply({...await stockStatsFeed(env),adjustRun:await priceAdjustStatus(env)});
@@ -293,6 +295,8 @@ export default {
   if(event.cron==='*/5 * * * *'&&fillSyncSlot(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(syncFills(env,{now:new Date(event.scheduledTime||Date.now())}).catch(()=>null));
   // 통합 일정 사전 알림: 주말·휴일에도 돌고, 평일 장후 브리핑 발송(DELIVERY_CRONS)과는 별개입니다.
   if(env.CALENDAR_ALERTS_PAUSED!=='1'&&event.cron==='*/5 * * * *')ctx.waitUntil(runCalendarAlerts(env,new Date(event.scheduledTime||Date.now())).catch(()=>console.warn('CALENDAR_ALERTS_UNAVAILABLE')));
+  // 마감 브리핑 카드뉴스(국내 17:30쯤, 미국 07:00쯤). 보낼 때가 아니면 바로 끝납니다.
+  if(env.CLOSE_BRIEFS_PAUSED==='0'&&event.cron==='*/5 * * * *')ctx.waitUntil(runCloseBriefs(env,new Date(event.scheduledTime||Date.now())).catch(()=>console.warn('CLOSE_BRIEFS_UNAVAILABLE')));
   if(env.MARKET_COLLECTION_PAUSED==='1')return;
   ctx.waitUntil(autoClassifyPending(env));
   if(event.cron!=='*/5 * * * *'&&pnotesWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(runPersonalNotes(env).catch(()=>null).then(()=>sendPnoteDigest(env)).catch(()=>null));
