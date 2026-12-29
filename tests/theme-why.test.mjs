@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {offTheme,labelOf,tidyWhy,plain,whyPrompt,pulseClasses,pickThemes,themeNews,parseWhy,collectThemeWhy,readThemeWhy,whyWindow} from '../worker/theme-why.mjs';
+import {offTheme,labelOf,tidyWhy,plain,whyPrompt,pulseClasses,pickThemes,themeNews,nameIn,withHome,parseWhy,collectThemeWhy,readThemeWhy,whyWindow} from '../worker/theme-why.mjs';
 import {memD1} from './helpers/d1.mjs';
 const now=new Date('2026-12-21T01:00:00Z'),day='2026-12-21';
 const flow={date:day,stocks:{'053800':['안랩','Q','사이버보안'],'203650':['드림시큐리티','Q','사이버보안'],'005930':['삼성전자','K','반도체'],'069500':['KODEX 200','K','기타'],'012330':['현대모비스','K','자동차']},
@@ -80,3 +80,12 @@ test('무료량이 모자라거나 모델이 멈추면 시도로 세지 않고 �
 test('2차전지처럼 이름에 숫자가 든 테마도 문장을 쓸 수 있다',()=>{
  const news=[{h:'유럽, 中배터리 통제'},{h:'K배터리 3사 ESS 수주 순항'}],f=w=>parseWhy({themes:[{i:1,why:w,ids:[1,2]}]},[{n:'2차전지',news}]).size;
  assert.equal(f('유럽의 중국 배터리 통제와 K배터리 ESS 수주 순항에 2차전지주 강세'),1);assert.equal(f('유럽의 중국 배터리 통제와 ESS 수주 50% 증가에 2차전지주 강세'),0);});
+test('이름이 비슷한 회사, 다른 사업, 다른 테마로 분류된 종목의 소식은 근거로 쓰지 않는다',()=>{
+ for(const [h,n,ok] of [['두산로보틱스, CES서 로봇 공개','두산',0],['두산, 동박적층판 증설','두산',1],['두산로 몰린 기대','두산',1],['삼성, SK와 상용화 경쟁','SK',1],['LG전자에서도 채택','LG전자',1],['"서진시스템, 병목 해소 적임자"-SK','SK',0],['현대차그룹 로봇 투자','현대차',0]])assert.equal(nameIn(h,n),!!ok,h);
+ const N=(h,s)=>({headline:h,symbols:[s],published:'2026-12-29T09:00:00+09:00'}),hs=(t,...a)=>themeNews(t,a,['원전','태양광·풍력','희토류·비철금속','전력기기'],t.n==='원전'?['원전','체코']:[]).map(x=>x.h);
+ const doosan={n:'원전',st:[{s:'034020',n:'두산에너빌리티',ch:1}]},D=h=>N(h,'034020');
+ assert.deepEqual(hs(doosan,D('제주 바다로 가는 국산 10㎿ 터빈…두산에너빌리티 6195억 수주'),D('두산에너빌리티, 제주 해상풍력 시공 계약'),D('두산에너빌리티(주) 단일판매ㆍ공급계약체결')),[]);
+ assert.equal(hs(doosan,D('체코 원전 EU 승인…두산에너빌리티 급등')).length,1);assert.equal(hs(doosan,D('두산에너빌리티, 원전·풍력 동시 수주')).length,1);
+ const cls={'229640':'희토류·비철금속','298040':'전력설비·전선'},t=withHome({n:'전력기기',st:[{s:'229640',n:'LS에코에너지',ch:21},{s:'298040',n:'효성중공업',ch:2}]},cls),L=h=>N(h,'229640');
+ assert.deepEqual(hs(t,L('[특징주] 中 희토류 수출 통제 우려에 LS에코에너지 급등')),[]);assert.equal(hs(t,L('LS에코에너지, 해저케이블 공급 계약')).length,1);assert.equal(hs(t,L('희토류 우려에도 LS에코에너지·효성중공업 수주 확대')).length,1);
+ assert.equal(hs(withHome({n:'희토류·비철금속',st:[{s:'229640',n:'LS에코에너지',ch:21}]},cls),L('[특징주] 中 희토류 수출 통제 우려에 LS에코에너지 급등')).length,1);});

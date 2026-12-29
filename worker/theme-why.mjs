@@ -7,9 +7,9 @@ import {recentListings} from './market-briefing.mjs';
 import {featured} from './catalysts.mjs';
 // 국내 뉴스 브리핑(kr-live)과 같은 모델입니다. 70B 모델보다 같은 일에 드는 무료량이 5분의 1쯤이라 장중 내내 새로 쓸 수 있습니다.
 export const WHY_MODEL='@cf/google/gemma-4-26b-a4b-it';
-const KEY=d=>'theme-why:v8:'+d,OLD_KEYS=[d=>'theme-why:v5:'+d,d=>'theme-why:v2:'+d],EVERY=10*60000,REDO=40*60000,TRIES=3,MAX_THEMES=14,MAX_AI=14;
+const KEY=d=>'theme-why:v9:'+d,OLD_KEYS=[d=>'theme-why:v8:'+d,d=>'theme-why:v5:'+d,d=>'theme-why:v2:'+d],EVERY=10*60000,REDO=40*60000,TRIES=3,MAX_THEMES=14,MAX_AI=14;
 const FUND=/^(KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|KOSEF|ARIRANG|PLUS|KIWOOM|1Q|TIME|WON|BNK|KoAct|TRUSTON|UNICORN|FOCUS|마이티|에셋플러스|히어로즈|파워|TREX|VITA|KTOP|SMART|N2|QV|TRUE)\s|ETN|ETF|레버리지|인버스|선물/;
-const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결(?:강도|량|가)|주식선물|괴리율|신용잔고|(?:외국인|외인|기관|개인)\S{0,6}\s?(?:순매수|순매도|매수세|매도세)|거래량 급증|\(\d{6}\)\s?\S*\s?(?:상승세|하락세|급등세|급락세|강세|약세)|\d+거래일 연속 (?:상승|하락)|수급포착|신고가 경신|상한가 진입|인기검색|급등세 기록|이 ?사람\]|인터뷰|투자처|TOP ?PICK|유럽 증시|추가상장|상승폭 확대|봉사|기부|나눔|나눴|후원|성금|사회 ?공헌|장학|김장|연탄/;
+const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결(?:강도|량|가)|주식선물|괴리율|신용잔고|(?:외국인|외인|기관|개인)\S{0,6}\s?(?:순매수|순매도|매수세|매도세)|거래량 급증|\(\d{6}\)\s?\S*\s?(?:상승세|하락세|급등세|급락세|강세|약세)|\d+거래일 연속 (?:상승|하락)|수급포착|신고가 경신|상한가 진입|인기검색|급등세 기록|이 ?사람\]|인터뷰|투자처|TOP ?PICK|유럽 증시|추가상장|상승폭 확대|봉사|기부|나눔|나눴|후원|성금|사회 ?공헌|장학|김장|연탄|\[포토\]|잠실벌|프로야구|농구|배구/;
 export const CJK=/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
 // 주가가 오른 까닭으로 보기 어려운 공시: 담보제공, 계약 해제·해지, 사채 만기 전 취득, 조회공시 등
 const NOT_REASON=/담보 ?제공|계약 ?(?:의 )?(?:해제|해지|취소)|만기 ?전 ?(?:사채 ?)?취득|조회공시|설 부인|불성실공시|횡령|배임|지분 ?[\d.]+%|신규 ?보유|대량 ?보유|소유주식수|(?:자사주|자기주식) 처분|투자주의|투자경고|단기과열|지정 ?예고|기업설명회|주주명부|기준일|의혹|압수수색|기술유출|장내 ?매[도수]|온정|자원봉사/;
@@ -20,13 +20,20 @@ export function offTheme(name,names){const mine=wordsOf(name),own=new Set(mine),
  for(const n of names)for(const k of wordsOf(n))if(!own.has(k))other.add(k);if(!other.size)return ()=>false;
  const re=new RegExp('(?:'+[...other].map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+') ?(?:관련 ?주|테마주|株|부각|주(?![가-힣A-Za-z0-9]))'),keep=[...own];
  return h=>re.test(h)&&!keep.some(k=>h.includes(k));}
+// 한 회사가 여러 사업을 해서 자주 섞이는 소식: 원전 회사의 풍력·태양광 수주와, 내용이 없는 계약 공시 제목
+const MIXED={'원전':/풍력|태양광|(?:바다|해상|㎿|MW).*터빈|단일판매\S?\s?공급계약 ?체결\s*$/};
+/** 종목마다 화면 분류(cls)가 이 테마와 다르면 그 분류의 낱말을 home에 적어 둡니다. 전력기기에 든 LS에코에너지(희토류)의 희토류 기사를 가려내는 데 씁니다. */
+export function withHome(t,cls={},kwMap={}){const mine=wordsOf(t.n);return {...t,st:t.st.map(x=>{const c=cls[x.s],w=c&&c!==t.n?wordsOf(c):[];return !w.length||w.some(k=>mine.includes(k))?x:{...x,home:[...new Set([...w,...(kwMap[c]||[])])]};})};}
 const kstParts=now=>{const f=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));return {date:f.year+'-'+f.month+'-'+f.day,wd:f.weekday,t:+f.hour*60+ +f.minute};};
 export const whyWindow=now=>{const k=kstParts(now);return !['Sat','Sun'].includes(k.wd)&&k.t>=510&&k.t<960;};
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);};
 const read=async(env,id)=>{const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind(id).first();return r?JSON.parse(r.payload):null;};
 const write=(env,id,v)=>env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(v)).run();
 const nums=s=>(String(s).match(/\d+(?:[.,]\d+)?/g)||[]).map(n=>n.replace(/,/g,''));
-const nameIn=(h,n)=>{if(!n||n.length<2)return false;let i=h.indexOf(n);while(i>=0){const a=h[i-1]||' ',c=h[i+n.length]||' ';if(!/[가-힣A-Za-z0-9]/.test(a)&&(!/[가-힣A-Za-z0-9]/.test(c)||/[은는이가의을를도와과에로만]/.test(c)))return true;i=h.indexOf(n,i+1);}return false;};
+// 이름 바로 뒤에는 조사만 올 수 있습니다. '두산로보틱스'의 '로'를 조사로 보아 두산 기사로 세지 않도록 조사 뒤도 봅니다.
+const JOSA=/^(?:(?:에서|에게|으로|까지|부터|보다|처럼|마저|조차|이나|이랑|랑|은|는|이|가|의|을|를|도|와|과|에|로|만){1,2})?(?![가-힣A-Za-z0-9])/;
+export const nameIn=(h,n)=>{if(!n||n.length<2)return false;h=h.replace(/(["”’'])\s?[-–]\s?[A-Za-z가-힣]+$/,'$1');// 끝의 '"…"-SK'는 보고서를 낸 증권사
+ let i=h.indexOf(n);while(i>=0){if(!/[가-힣A-Za-z0-9]/.test(h[i-1]||' ')&&JOSA.test(h.slice(i+n.length)))return true;i=h.indexOf(n,i+1);}return false;};
 const CLASS_KEY='pulse-class:v1',CLASS_EVERY=60*60000;
 /** 마킨뷰 화면이 쓰는 종목 분류(테마맵 기준). 한 시간마다 새로 받고, 못 받으면 지난번 것을 씁니다. 주소가 설정되지 않았으면 서버 분류를 그대로 씁니다. */
 export async function pulseClasses(env,now=new Date(),get=fetch){
@@ -52,8 +59,9 @@ const BAD=/하향|강등|급락|폭락|약세|하락|내림|신저가|적자|손
 /** 테마마다 이유가 될 만한 제목을 고릅니다. 특징주·관련주 기사, 테마 종목의 사건 기사, 테마 낱말(kws)이 들어간 사건 기사, 종목 이름만 나온 기사 순이고 같은 순위면 최신이 먼저입니다. */
 export function themeNews(t,items,names=[],kws=[],max=8){const off=offTheme(t.n,names),up=t.st.filter(x=>x.ch>0),st=up.length?up:t.st,sy=new Set(st.map(x=>x.s)),kw=wordsOf(t.n),all=[...new Set([...kw,...kws])],group=new RegExp('(?:'+all.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+') ?(?:관련 ?주|테마주|株|주(?![가-힣A-Za-z0-9]))'),seen=new Set(),picked=[],out=[];
  const has=(h,strict)=>all.some(k=>strict&&/^[A-Za-z]{2}$/.test(k)?false:/^[\x20-\x7e]+$/.test(k)?new RegExp('(?<![A-Za-z0-9])'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Za-z0-9])').test(h):h.includes(k));
- const sc=x=>{const h=x?.headline;if(!h||PRICE_LIST.test(h)||NOISE.test(h)||NOT_REASON.test(h)||BAD.test(h)&&!GOOD.test(h)||off(h))return 0;
-  const hit=(x.symbols||[]).filter(c=>c!=='000000'),me=hit.some(c=>sy.has(c)),named=st.some(s=>nameIn(h,s.n)),k=has(h),ev=EVENT.test(h),wide=k&&!has(h,1);
+ const sc=x=>{const h=x?.headline;if(!h||PRICE_LIST.test(h)||NOISE.test(h)||NOT_REASON.test(h)||BAD.test(h)&&!GOOD.test(h)||off(h)||MIXED[t.n]?.test(h)&&!has(h))return 0;
+  const hit=(x.symbols||[]).filter(c=>c!=='000000'),me=hit.some(c=>sy.has(c)),k=has(h),who=st.filter(s=>nameIn(h,s.n)),named=who.length>0,ev=EVENT.test(h),wide=k&&!has(h,1);
+  if(named&&!k&&who.every(s=>s.home?.some(v=>h.includes(v))))return 0;// 이름이 나온 종목이 모두 다른 테마 소식으로 실린 기사
   if(featured(h)&&(named||me&&hit.length<=6&&k))return 5;if(named&&ev)return 4;if(wide)return named?1:0;if(k&&ev&&me&&hit.length<=8)return 3;if(k&&ev&&GOOD.test(h)&&(!hit.length||group.test(h)))return 2;return named||me&&k?1:0;};
  for(const [,x] of (items||[]).map(x=>[sc(x),x]).filter(a=>a[0]).sort((a,b)=>b[0]-a[0]||String(b[1].published).localeCompare(String(a[1].published)))){
   const key=x.headline.replace(/\s+/g,'').slice(0,18);if(seen.has(key))continue;const ws=[...new Set(words(plain(x.headline)))];if(picked.some(p=>ws.filter(v=>p.has(v)).length>=Math.min(ws.length,p.size)*.6))continue;// 같은 소식을 되풀이한 제목은 하나만
@@ -105,7 +113,7 @@ export async function collectThemeWhy(env,now=new Date(),{force=false}={}){
  const today=(await read(env,'stock-news:'+day))?.items||[];let prev=null;
  const prevItems=async()=>{if(prev)return prev;prev=[];const d0=Date.parse(day+'T00:00:00Z');for(let o=1,n=0;n<3&&o<8;o++){const d=new Date(d0-o*864e5),w=d.getUTCDay();if(!w||w===6)continue;n++;prev.push(...(((await read(env,'stock-news:'+d.toISOString().slice(0,10)))?.items)||[]));}return prev;};
  const keep=old?.themes||{},next={},ask=[],names=[...new Set([...Object.values(cls),...themes.map(t=>t.n)])];
- for(const t of themes){const kw=kwMap[t.n]||[],news=themeNews(t,today,names,kw);const recent=!news.length;if(news.length<4)news.push(...themeNews(t,await prevItems(),names,kw,6-news.length).map(x=>({...x,old:true})));
+ for(const t0 of themes){const t=withHome(t0,cls,kwMap),kw=kwMap[t.n]||[],news=themeNews(t,today,names,kw);const recent=!news.length;if(news.length<4)news.push(...themeNews(t,await prevItems(),names,kw,6-news.length).map(x=>({...x,old:true})));
   const sig=hash(news.map(x=>x.h).join('|')),o=keep[t.n];
   if(o&&(o.sig===sig?o.why||(o.tries||0)>=TRIES:o.why&&+now-Date.parse(o.at)<REDO)){next[t.n]=o;continue;}
   next[t.n]={why:null,sig,n:news.length,recent:recent&&news.length>0,at:null,news,tries:(o?.sig===sig?o.tries||0:0)+1};if(news.length&&ask.length<MAX_AI)ask.push({...t,news});}
