@@ -42,13 +42,13 @@ export function krCaption(date,d){
   const x=d.indices[m],f=d.flows?.segments?.[m];L.push(`${n} ${num(x.value)} (${pct(x.changePct)})`);
   if(f&&[f.foreign,f.institution,f.individual].every(valid))L.push(`  외국인 ${eok(f.foreign)} · 기관 ${eok(f.institution)} · 개인 ${eok(f.individual)}`);
  }
- return [...L,'',PAGE].join('\n');
+ return L.join('\n');
 }
 export function usCaption(date,c){
  const L=[`📊 미국 증시 마감 브리핑 · 뉴욕 ${day(date)}`,''],by=new Map((c?.rows||[]).map(r=>[r.id,r]));
  for(const [id,n] of [['^GSPC','S&P 500'],['^DJI','다우존스'],['^NDX','나스닥100'],['^SOX','필라델피아 반도체']]){const r=by.get(id);if(r)L.push(`${n} ${num(r.value)} (${pct((r.value/r.prev-1)*100)})`);}
  const t=by.get('^TNX');if(t)L.push(`미 국채 10년 ${num(t.value)}%`);
- return [...L,...(L.length>2?['']:[]),PAGE].join('\n');
+ return L.join('\n').trim();
 }
 async function shoot(env,{kind,date},i){
  const r=await env.BROWSER.quickAction('screenshot',{url:`${PAGE}?brief=${kind}&d=${date}`,selector:`.uctr>.ucc:nth-child(${i})`,viewport:{width:480,height:900,deviceScaleFactor:2},
