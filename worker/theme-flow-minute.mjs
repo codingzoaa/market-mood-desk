@@ -3,10 +3,11 @@
 import { recordThemeFlow } from './theme-flow.mjs';
 import { attachStockSectors, readStockRegistry } from './stock-registry.mjs';
 import { createCoordinatedSession } from './ls-session.mjs';
-import { accessToken, tr, normalizeStock, kst, collectWindow, collectionFetch, LSFailure, FUND_NAME } from './ls.mjs';
+import { accessToken, tr, normalizeStock, kst, verifySession, collectWindow, collectionFetch, LSFailure, FUND_NAME } from './ls.mjs';
+import { marketSession, minutes as minuteOf } from '../shared/market-session.mjs';
 
 export const MINUTE_CRON = '* 0-7 * * MON-FRI';
-const START_BY_MS = 32000, FINISH_BY_MS = 55000, RETRY_MS = 4000, PER_MARKET = 100;
+const START_BY_MS = 32000, FINISH_BY_MS = 55000, RETRY_MS = 4000, PER_MARKET = 100, OPEN_CHECK_MINUTES = 30;
 
 /** 5분 정각은 정기 수집이 같은 자료를 남기므로 쉽니다. 15:20부터는 단일가매매라 쉬고, 종가가 체결된 15:31에 한 번만 받습니다. */
 export const minuteSlot = (now) => {
@@ -44,10 +45,12 @@ async function rankings(request, pause, inTime) {
 
 export async function collectThemeMinute(env, { now = new Date(), clock = () => Date.now(), open = createCoordinatedSession, pause = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   if (!env.LS_APP_KEY || !env.LS_APP_SECRET || !minuteSlot(now)) return 'closed';
-  // 정기 수집이 오늘 장이 열린 것을 확인해 기록을 남긴 뒤에만 움직입니다(휴장일에는 아무 일도 하지 않음).
+  // 오늘 장이 열린 것을 정기 수집이 확인해 남긴 기록이 있으면 바로 받습니다. 정기 수집은 개장 직후 할 일이 많아 첫 기록이 9시 5~15분에야 나오므로,
+  // 개장 뒤 30분 동안은 기록이 없으면 여기서 직접 확인합니다(휴장일에는 그 확인만 하고 아무것도 남기지 않음).
   const date = kst(now).date;
   const verified = await env.DB.prepare('SELECT date FROM snapshots WHERE date=?').bind(date).first();
-  if (verified?.date !== date) return 'unverified';
+  const opened = verified?.date === date, sinceOpen = minuteOf(kst(now).time) - minuteOf(marketSession(date).open);
+  if (!opened && sinceOpen >= OPEN_CHECK_MINUTES) return 'unverified';
   // 크론은 정각보다 조금 늦게 깨어날 수 있어 그 분의 0초를 기준으로 시간을 셉니다.
   const start = Math.floor(now.getTime() / 60000) * 60000, elapsed = () => clock() - start;
   let session;
@@ -59,7 +62,9 @@ export async function collectThemeMinute(env, { now = new Date(), clock = () => 
   try {
     const fetcher = collectionFetch(session.fetch, () => new Date(clock())), asOf = new Date(clock()).toISOString();
     const token = await accessToken(env, fetcher, clock());
-    const stocks = await rankings((code, body, continuation) => tr(token, code, body, continuation, fetcher), pause, () => elapsed() < FINISH_BY_MS);
+    const request = (code, body, continuation) => tr(token, code, body, continuation, fetcher);
+    if (!opened && !verifySession((await request('t8410', { shcode: '005930', gubun: '2', qrycnt: 2, sdate: '', edate: '99999999', cts_date: '', comp_yn: 'N', sujung: 'N' })).data, new Date(clock()))) return 'unverified';
+    const stocks = await rankings(request, pause, () => elapsed() < FINISH_BY_MS);
     if (!stocks) return 'late';
     const registry = await readStockRegistry(env).catch(() => ({ entries: [] }));
     await recordThemeFlow(env, attachStockSectors({ date, asOf, stocks }, registry));
