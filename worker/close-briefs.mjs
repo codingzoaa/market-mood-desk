@@ -7,7 +7,7 @@ import {readUSQuotes} from './us-quotes.mjs';
 // 예전 글 브리핑(telegram-delivery.mjs, TELEGRAM_DELIVERY_PAUSED)과는 별개이며, 끄려면 CLOSE_BRIEFS_PAUSED를 "1"로 둡니다.
 // 무료 한도: 브라우저 하루 10분, 캡처 10초에 1번. 공개 API 한도(1분 120번)도 있어 캡처 사이를 20초 이상 띄웁니다.
 export const PAGE='https://codingzoaa.github.io/pulse/';
-const KINDS={kr:{cards:5,title:'국내 증시 마감 브리핑'},us:{cards:8,title:'미국 증시 마감 브리핑'}};
+const KINDS={kr:{cards:6,title:'국내 증시 마감 브리핑'},us:{cards:8,title:'미국 증시 마감 브리핑'}};
 const GAP=20000,LEASE=14*60000,RETRY=10*60000,MAX_TRIES=3;
 const valid=n=>typeof n==='number'&&Number.isFinite(n);
 const num=(n,d=2)=>n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
