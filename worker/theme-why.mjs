@@ -9,7 +9,8 @@ import {featured} from './catalysts.mjs';
 export const WHY_MODEL='@cf/google/gemma-4-26b-a4b-it';
 const KEY=d=>'theme-why:v10:'+d,OLD_KEYS=[d=>'theme-why:v9:'+d,d=>'theme-why:v8:'+d,d=>'theme-why:v5:'+d,d=>'theme-why:v2:'+d],EVERY=10*60000,REDO=40*60000,TRIES=3,MAX_THEMES=14,MAX_AI=14;
 const FUND=/^(KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|KOSEF|ARIRANG|PLUS|KIWOOM|1Q|TIME|WON|BNK|KoAct|TRUSTON|UNICORN|FOCUS|마이티|에셋플러스|히어로즈|파워|TREX|VITA|KTOP|SMART|N2|QV|TRUE)\s|ETN|ETF|레버리지|인버스|선물/;
-const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/인기 ?검색|코인 ?톱|상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결(?:강도|량|가)|주식선물|괴리율|신용잔고|(?:외국인|외인|기관|개인)\S{0,6}\s?(?:순매수|순매도|매수세|매도세)|거래량 급증|\(\d{6}\)\s?\S*\s?(?:상승세|하락세|급등세|급락세|강세|약세)|\d+거래일 연속 (?:상승|하락)|수급포착|신고가 경신|상한가 진입|인기검색|급등세 기록|이 ?사람\]|인터뷰|투자처|TOP ?PICK|유럽 증시|추가상장|상승폭 확대|봉사|기부|나눔|나눴|후원|성금|사회 ?공헌|장학|김장|연탄|\[포토\]|잠실벌|프로야구|농구|배구/;
+const PRICE_LIST=/[+-]\d+(\.\d+)?%.*[,·]/,NOISE=/다면\s*\??$|(?:매수|투자) ?자금|보유주식 활용|TOP ?Pick|인기 ?검색|코인 ?톱|상위|하위|가격제한폭|순매수,도|순위|특징주 모음|체결(?:강도|량|가)|주식선물|괴리율|신용잔고|(?:외국인|외인|기관|개인)\S{0,6}\s?(?:순매수|순매도|매수세|매도세)|거래량 급증|\(\d{6}\)\s?\S*\s?(?:상승세|하락세|급등세|급락세|강세|약세)|\d+거래일 연속 (?:상승|하락)|수급포착|신고가 경신|상한가 진입|인기검색|급등세 기록|이 ?사람\]|인터뷰|투자처|TOP ?PICK|유럽 증시|추가상장|상승폭 확대|봉사|기부|나눔|나눴|후원|성금|사회 ?공헌|장학|김장|연탄|\[포토\]|잠실벌|프로야구|농구|배구/;
+// NOISE 앞쪽(…다면?, 매수자금, TOP Pick)은 기사처럼 꾸민 대출·추천주 광고 제목입니다.
 export const CJK=/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
 // 주가가 오른 까닭으로 보기 어려운 공시: 담보제공, 계약 해제·해지, 사채 만기 전 취득, 조회공시 등
 const NOT_REASON=/담보 ?제공|계약 ?(?:의 )?(?:해제|해지|취소)|만기 ?전 ?(?:사채 ?)?취득|조회공시|설 부인|불성실공시|횡령|배임|지분 ?[\d.]+%|신규 ?보유|대량 ?보유|소유주식수|(?:자사주|자기주식) 처분|투자주의|투자경고|단기과열|지정 ?예고|기업설명회|주주명부|기준일|의혹|압수수색|기술유출|장내 ?매[도수]|온정|자원봉사/;
@@ -55,7 +56,7 @@ export function pickThemes(flow,fresh=new Set(),cls={}){const f=flow?.frames?.at
  return [...T.values()].map(t=>({n:t.n,amt:t.amt,ch:t.amt?t.w/t.amt:0,st:t.st.sort((a,b)=>b.amt-a.amt).slice(0,6)})).filter(t=>t.ch>0).sort((a,b)=>b.amt-a.amt).slice(0,MAX_THEMES);}
 // 사건이나 까닭이 담긴 제목인지, 내리는 소식인지 봅니다.
 const EVENT=/수주|계약|납품|공급|실적|영업익|영업이익|매출|흑자|수출|임상|허가|승인|FDA|인증|특허|기술이전|국산화|세계 최초|국내 최초|상용화|협약|협력|맞손|파트너|제휴|공동개발|투자|증설|공장|양산|착공|인수|합병|자사주|배당|출시|공개|신제품|정부|정책|제도|규제|통제|법안|예산|수혜|탑재|선정|개발|진출|확대|발사|상장|부각|관세|해킹|기대|우려|효과|호재|훈풍|급등|강세|CES/;
-const BAD=/하향|강등|급락|폭락|약세|하락|내림|신저가|적자|손실|소송|제재|유상증자|리콜|파업|부채|빚투|반납/,GOOD=/급등|강세|상한가|상승|반등|수혜|급반등/;
+const BAD=/결함|리콜|하향|강등|급락|폭락|약세|하락|내림|신저가|적자|손실|소송|제재|유상증자|파업|부채|빚투|반납/,GOOD=/급등|강세|상한가|상승|반등|수혜|급반등/;
 /** 테마마다 이유가 될 만한 제목을 고릅니다. 특징주·관련주 기사, 테마 종목의 사건 기사, 테마 낱말(kws)이 들어간 사건 기사, 종목 이름만 나온 기사 순이고 같은 순위면 최신이 먼저입니다. */
 export function themeNews(t,items,names=[],kws=[],max=8){const off=offTheme(t.n,names),up=t.st.filter(x=>x.ch>0),st=up.length?up:t.st,sy=new Set(st.map(x=>x.s)),kw=wordsOf(t.n),all=[...new Set([...kw,...kws])],group=new RegExp('(?:'+all.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+') ?(?:관련 ?주|테마주|株|주(?![가-힣A-Za-z0-9]))'),seen=new Set(),picked=[],out=[];
  const has=(h,strict)=>all.some(k=>strict&&/^[A-Za-z]{2}$/.test(k)?false:/^[\x20-\x7e]+$/.test(k)?new RegExp('(?<![A-Za-z0-9])'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Za-z0-9])').test(h):h.includes(k));
