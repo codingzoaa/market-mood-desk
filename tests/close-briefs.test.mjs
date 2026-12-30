@@ -28,11 +28,11 @@ test('미국 브리핑은 07시부터 확정된 최근 마감만 보낸다',asyn
  const noHigh={quotes:async()=>({...us,highs:null})};assert.equal(await dueBrief(env,at('07:55'),noHigh),null);assert.ok(await dueBrief(env,at('08:00'),noHigh));
  assert.equal(await dueBrief(env,new Date('2026-12-31T08:00:00+09:00'),opt),null);
 });
-test('카드 5장을 앨범 하나로 한 번만 보낸다',async()=>{
+test('카드 6장을 앨범 하나로 한 번만 보낸다',async()=>{
  const {env,opt,shots,sent}=setup(kr),r=await runCloseBriefs(env,at('17:30'),opt);
- assert.equal(r.status,'sent');assert.equal(shots.length,5);assert.match(shots[4].selector,/nth-child\(5\)/);assert.match(shots[0].url,/brief=kr&d=2026-12-29$/);
+ assert.equal(r.status,'sent');assert.equal(shots.length,6);assert.match(shots[5].selector,/nth-child\(6\)/);assert.match(shots[0].url,/brief=kr&d=2026-12-29$/);
  assert.equal(sent.length,1);assert.equal(sent[0].method,'sendMediaGroup');const m=JSON.parse(sent[0].body.get('media'));
- assert.equal(m.length,5);assert.match(m[0].caption,/코스피 5,238\.44 \(\+1\.93%\)/);assert.equal(m[1].caption,undefined);assert.equal(sent[0].body.get('c5').size,6000);
+ assert.equal(m.length,6);assert.match(m[0].caption,/코스피 5,238\.44 \(\+1\.93%\)/);assert.equal(m[1].caption,undefined);assert.equal(sent[0].body.get('c6').size,6000);
  assert.equal((await runCloseBriefs(env,at('17:35'),opt)).status,'already');assert.equal(sent.length,1);
 });
 test('미국 카드는 8장이다',async()=>{const {env,opt,shots}=setup();assert.equal((await runCloseBriefs(env,at('07:00'),opt)).status,'sent');assert.equal(shots.length,8);});
