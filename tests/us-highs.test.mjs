@@ -10,3 +10,6 @@ test('an unread full history is unknown and is retried',async()=>{const v=await 
 test('collected only after the close and once final',async()=>{assert.equal(await fetchUSHighs(net(),late,{...etf,final:false},null,uni),null);const a=await run('',new Date((end+900)*1000));assert.equal(a.final,false);const b=await run('',late,a);assert.equal(b.final,true);assert.equal(await run('',late,b),null);assert.equal(mergeUSHighs(b,a),b);assert.equal(mergeUSHighs(a,b),b);assert.equal(mergeUSHighs(b,null),b);});
 test('the close must be the session itself',()=>assert.equal(highOf(ts(100),up(100,101),'2026-12-29'),null));
 test('too few answers fail instead of reporting a short list',async()=>{await assert.rejects(fetchUSHighs(async()=>J({}),late,etf,null,uni),/HIGHS_SHORT/);});
+
+test('day change is kept for every answered stock and news-only symbols, which never enter the highs list',async()=>{YEAR.RIVN=up(200,150);const v=await run();delete YEAR.RIVN;assert.equal(v.chg.AAA,1);assert.equal(v.chg['D-A'],20);assert.equal(v.chg.RIVN,50);assert.ok(!v.rows.some(r=>r.symbol==='RIVN'));assert.equal(v.count,12);
+ assert.equal(okUSHighs(v).chg.RIVN,50);assert.equal(okUSHighs({...v,chg:undefined}).chg,undefined);assert.notEqual(await run('',late,{...v,chg:undefined}),null);});

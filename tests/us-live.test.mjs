@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {memD1} from './helpers/d1.mjs';
-import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits,livePrompt,briefBatch,parseBrief,sameStory} from '../worker/us-live.mjs';
+import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits,livePrompt,briefBatch,parseBrief,sameStory,lineBatch,parseLines,companiesIn} from '../worker/us-live.mjs';
 import {reserve,settle,budgetStatus,ALL_CAP,neurons} from '../worker/ai-budget.mjs';
 const now=new Date('2026-12-18T16:00:00Z');
 const rss=items=>`<?xml version="1.0"?><rss version="2.0"><channel>${items.map(([t,l,p,d])=>`<item><title><![CDATA[${t}]]></title><link>${l}</link><guid>${l}</guid><pubDate>${p}</pubDate>${d?`<description>${d}</description>`:''}</item>`).join('')}</channel></rss>`;
@@ -105,3 +105,18 @@ test('briefing is written once per event, similar articles are attached as sourc
  await fetchFeed(env,cnbc,new Date(+now+6e5),async()=>new Response(rss([['Micron stock slides after weak guidance as Wall Street reacts to outlook','https://www.cnbc.com/z','Fri, 18 Dec 2026 16:05:00 GMT'],['Nvidia wins approval to export chips to China','https://www.cnbc.com/y','Fri, 18 Dec 2026 16:06:00 GMT']]),{status:200}));
  env.AI={run:async()=>({response:'nothing useful',usage:{prompt_tokens:1,completion_tokens:1}})};
  assert.equal((await briefBatch(env,new Date(+now+9e5))).status,'shape');assert.equal((await briefBatch(env,new Date(+now+12e5))).status,'wait');assert.equal((await readUsLive(env,new Date(+now+12e5))).briefs.length,1);});
+
+test('company line: only companies named in the article, no stock-move numbers, no numbers missing from the source',()=>{
+ const x=t=>({src:[{title:t,excerpt:null}],cos:companiesIn(t)}),L=[x('Super Micro lawsuit alleges $2.5 billion China smuggling of Nvidia chips'),x('The Fed lists AI risk, and Nvidia Stock Is Down 27%'),x('Anthropic CEO vows stronger security after hack attempt'),x('Tom Lee has a new favorite stock, not Tesla'),x('Kratos wins $40 million drone order')];
+ assert.deepEqual(L.map(l=>l.cos.map(c=>c.id)),[['NVDA','SMCI'],['NVDA'],['ANT'],['TSLA'],['KTOS']]);assert.deepEqual(companiesIn('NVDA price target cut; advisories and a visa rule'),[]);
+ const o=parseLines('1|SMCI|주주들, 25억 달러 중국 밀수 의혹 제소\n2|NVDA|연준 AI 리스크 지목에 주가 27% 하락\n3|ANT=앤트로픽|CEO "해킹 시도 이후 보안 대폭 강화할 것"\n4|SKIP\n5|KTOS|9000만 달러 규모 드론 수주',L);
+ assert.deepEqual(o.get(1),{cos:[{tk:'SMCI',ko:'슈퍼마이크로'}],line:'주주들, 25억 달러 중국 밀수 의혹 제소'});assert.equal(o.get(2).error,true);assert.equal(o.get(3).cos[0].tk,'ANT');assert.equal(o.get(4).skip,true);assert.equal(o.get(5).error,true);
+ assert.equal(parseLines('1|AAPL|애플 이야기를 지어낸 한 줄',L).get(1).error,true);
+ assert.ok(parseLines('1|SMCI|분기 매출 25% 상승 발표',[x('Super Micro revenue rises 25%')]).get(1).line);});
+test('company lines are written once per briefing and reach readers',async()=>{let n=0;
+ const env=mkEnv({run:async(m,inp)=>{n++;return /company news/.test(inp.messages[0].content)?{response:'1|MU|2분기 매출 전망 91억 달러로 하향',usage:{prompt_tokens:500,completion_tokens:30}}:{response:'1|마이크론, 가이던스 하향에 주가 급락|마이크론 주가가 가이던스 하향 이후 하락했습니다.',usage:{prompt_tokens:900,completion_tokens:120}};}});
+ await fetchFeed(env,cnbc,now,async()=>new Response(FEED,{status:200}));await briefBatch(env,now);
+ assert.equal('news' in (await readUsLive(env,now)).briefs[0],false);
+ const r=await lineBatch(env,now);assert.equal(r.status,'ready');assert.equal(r.ok,1);
+ assert.deepEqual((await readUsLive(env,now)).briefs[0].news,{cos:[{tk:'MU',ko:'마이크론'}],line:'2분기 매출 전망 91억 달러로 하향'});
+ const c=n;assert.equal((await lineBatch(env,now)).status,'idle');assert.equal(n,c);});
