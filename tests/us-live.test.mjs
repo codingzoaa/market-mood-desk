@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {memD1} from './helpers/d1.mjs';
-import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits,livePrompt,briefBatch,parseBrief,sameStory,lineBatch,parseLines,companiesIn,OPINION} from '../worker/us-live.mjs';
+import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits,livePrompt,briefBatch,parseBrief,sameStory,lineBatch,parseLines,companiesIn,OPINION,tidyLine} from '../worker/us-live.mjs';
 import {reserve,settle,budgetStatus,ALL_CAP,neurons} from '../worker/ai-budget.mjs';
 const now=new Date('2026-12-18T16:00:00Z');
 const rss=items=>`<?xml version="1.0"?><rss version="2.0"><channel>${items.map(([t,l,p,d])=>`<item><title><![CDATA[${t}]]></title><link>${l}</link><guid>${l}</guid><pubDate>${p}</pubDate>${d?`<description>${d}</description>`:''}</item>`).join('')}</channel></rss>`;
@@ -128,3 +128,7 @@ test('stock recaps and pick columns are left out by their headline; real company
 
 test('a sued company is never shown as the one suing',()=>{const t='Super Micro lawsuit by shareholders alleges $2.5 billion China smuggling scheme',L=[{src:[{title:t,excerpt:null}],cos:companiesIn(t)}],p=l=>parseLines('1|SMCI|'+l,L).get(1);
  assert.equal(p('슈퍼마이크로, 25억 달러 규모 중국 밀수 의혹 제소').error,true);assert.ok(p('25억 달러 규모 중국 밀수 의혹으로 주주들에게 피소').line);assert.ok(p('주주들, 25억 달러 중국 밀수 의혹 제소').line);});
+
+test('the company name printed beside the line is not repeated',()=>{const a=[{tk:'ANT',ko:'앤트로픽'}];
+ assert.equal(tidyLine('앤트로픽 CEO "보안 우선순위 높일 것" (Anthropic)',a),'CEO "보안 우선순위 높일 것"');assert.equal(tidyLine('AMD, 수출 규제로 170억 달러 AI 기회 제동 (AMD)',[{tk:'AMD',ko:'AMD'}]),'수출 규제로 170억 달러 AI 기회 제동');
+ assert.equal(tidyLine('앤트로픽의 보안 계획 발표',a),'앤트로픽의 보안 계획 발표');assert.equal(tidyLine('스페이스X, 앤트로픽과 1205억 달러 거래',[{ko:'스페이스X'},a[0]]),'스페이스X, 앤트로픽과 1205억 달러 거래');});

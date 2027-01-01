@@ -267,6 +267,8 @@ export const linePrompt=L=>'Answer with exactly '+L.length+' lines and nothing e
 // 주가 등락 수치는 기간이 빠지면 옆의 그날 등락률과 어긋나 보이므로 받지 않습니다.
 const VAGUE=/문제 발생|주의보|경고 메시지|적신호|부담 직면|투자자.*(경고|주의)|증발/;
 const PRICEMOVE=/(주가|주식|시총|시가총액)[^,…]*(\d|급등|급락|상승|하락|폭락|폭등)|(?<!(?:매출|이익|수요|가격|판매|점유율|인도량|금리|관세)[^,…]{0,12})\d\s?%\s?(급등|급락|상승|하락|폭락|폭등)/;
+/** 회사명은 옆에 따로 나오므로 한 회사 소식이면 문장 앞의 회사명과 끝의 영문 괄호를 뺍니다. */
+export const tidyLine=(line,cos)=>{let t=line.replace(/\s*\([A-Za-z0-9 .,&]+\)$/,'');const ko=cos.length===1&&cos[0].ko;if(ko&&t.startsWith(ko)){const x=t.slice(ko.length).match(/^(?:,\s*|\s+)(.{8,})$/);if(x)t=x[1];}return t;};
 export function parseLines(raw,L){const out=new Map();if(typeof raw!=='string')throw Error('LIVE_AI_SHAPE');
  for(const l of raw.replace(/<think>[\s\S]*?<\/think>/g,'').split('\n')){const m=l.match(/^\s*(?:ITEM\s*)?(\d{1,2})\s*\|\s*([^|]+?)\s*(?:\|\s*([^|]+?)\s*)?$/),i=m?+m[1]:0,x=L[i-1];if(!x||out.has(i))continue;
   if(/^SKIP\b/i.test(m[2])||/^SKIP\b/i.test(m[3]||'')){out.set(i,{skip:true});continue;}
@@ -298,7 +300,7 @@ async function readBriefs(env,now){
  const B=(await env.DB.prepare("SELECT id,published,title,body,lead,src FROM us_live_brief WHERE status='done' AND published>? ORDER BY published DESC LIMIT 80").bind(new Date(+now-48*36e5).toISOString()).all()).results||[];if(!B.length)return [];
  const ko=new Map(((await env.DB.prepare('SELECT link,title_ko FROM us_live_news WHERE title_ko IS NOT NULL AND published>?').bind(new Date(+now-72*36e5).toISOString()).all()).results||[]).map(r=>[r.link,r.title_ko]));
  await ensureLineTable(env);const ln=new Map(((await env.DB.prepare("SELECT id,status,cos,line FROM us_live_line WHERE status<>'retry' AND at>?").bind(new Date(+now-96*36e5).toISOString()).all()).results||[]).map(r=>[r.id,r]));
- return B.map(b=>{const c=cardOf(b.lead),l=ln.get(LINE_V+b.id)||(OPINION.test(b.lead)?{status:'skip'}:null);return {id:hash(b.id),published:b.published,title:b.title,body:b.body,co:c.co,tk:c.tk,...(l?{news:l.status==='done'?{cos:JSON.parse(l.cos),line:l.line}:false}:{}),sources:JSON.parse(b.src).map(x=>({headline:x.t,headlineKo:ko.get(x.l)||null,source:x.s,link:x.l,published:x.p}))};});}
+ return B.map(b=>{const c=cardOf(b.lead),l=ln.get(LINE_V+b.id)||(OPINION.test(b.lead)?{status:'skip'}:null);return {id:hash(b.id),published:b.published,title:b.title,body:b.body,co:c.co,tk:c.tk,...(l?{news:l.status==='done'?{cos:JSON.parse(l.cos),line:tidyLine(l.line,JSON.parse(l.cos))}:false}:{}),sources:JSON.parse(b.src).map(x=>({headline:x.t,headlineKo:ko.get(x.l)||null,source:x.s,link:x.l,published:x.p}))};});}
 /** 크론 한 번: 기한이 된 피드 최대 2개 + 번역 1묶음 + 브리핑 1묶음. */
 export async function runUsLive(env,now=new Date(),fetch=globalThis.fetch){
  if(!env.DB)return null;await ensureLiveTables(env);const st=await Promise.all(LIVE_FEEDS.map(f=>readJ(env,ST+f.id)));
