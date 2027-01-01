@@ -58,6 +58,8 @@ import {handlePersonalNotes,runPersonalNotes,pnotesWindow,sendPnoteDigest} from 
 import {handleNamuh,syncFills,fillSyncSlot} from './namuh.mjs';
 import {NamuhNotice,noticeWindow} from './namuh-notice.mjs';
 export {NamuhNotice};
+import {NamuhRelay,handleRelay} from './namuh-relay.mjs';
+export {NamuhRelay};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const READY=env=>!!(env.LS_APP_KEY&&env.LS_APP_SECRET);
 async function state(env,id,value){await env.DB.prepare('INSERT INTO state(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(id,JSON.stringify(value)).run();}
@@ -146,6 +148,7 @@ export function closingPoints(rows,now=new Date()){
 export async function overLimit(request,env){if(!env.API_LIMIT)return false;const ip=request.headers.get('cf-connecting-ip');if(!ip)return false;try{return !(await env.API_LIMIT.limit({key:'ip:'+ip})).success;}catch{return false;}}
 export default {
  async fetch(request,env,ctx){
+  if(new URL(request.url).pathname.startsWith('/internal/namuh-relay/')){try{return await handleRelay(request,env);}catch{return Response.json({error:'RELAY_UNAVAILABLE'},{status:503});}}
   if(env.MARKET_COLLECTION_PAUSED==='1'&&new URL(request.url).pathname.startsWith('/internal/'))return Response.json({error:'MARKET_COLLECTION_PAUSED'},{status:503});
   if(new URL(request.url).pathname==='/internal/auto-classification')return handleAutoClassification(request,env);
   if(new URL(request.url).pathname==='/internal/investor-daily')return handleCollectDailyInvestor(request,env);

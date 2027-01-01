@@ -1,6 +1,7 @@
 import {HTTPReader} from './tls.mjs';
 import {keyHash} from './personal-notes.mjs';
 import {krxDayStatus} from '../shared/krx-calendar.mjs';
+import {relayOn,relayIo,relayStatus} from './namuh-relay.mjs';
 
 // 나무증권(NH투자증권) PLUG Open API — 본인 매매일지 전용.
 // - 앱키·시크릿은 Worker Secret(NHPLUG_APP_KEY·NHPLUG_APP_SECRET)에만 있고 브라우저로 나가지 않습니다.
@@ -8,7 +9,7 @@ import {krxDayStatus} from '../shared/krx-calendar.mjs';
 // - 주문 API는 쓰지 않습니다. 조회(일별주문체결·기간별시세·계좌목록)만 합니다.
 // - 토큰 재발급은 계좌주에게 보안 알림이 가므로 24시간 토큰을 암호화해 D1에 보관하고, 만료·401일 때만 다시 받습니다.
 const HOST='api.nhplug.com',PORT=8443,ORIGIN=`https://${HOST}:${PORT}`;
-const PATHS=new Set(['/oauth2/token','/n2/acctinfo','/krstock/inquiry/v1/dailyOrderExecution','/krstock/quote/v1/period','/common/inquiry/v1/periodPnlDetail']);
+export const PATHS=new Set(['/oauth2/token','/n2/acctinfo','/krstock/inquiry/v1/dailyOrderExecution','/krstock/quote/v1/period','/common/inquiry/v1/periodPnlDetail']);
 const TOKEN_ID='namuh:token',ACCT_ID='namuh:accounts',FILLS='namuh:fills3:',MAX_DAYS=31,GAP_MS=260;
 const enc=new TextEncoder(),dec=new TextDecoder();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -52,11 +53,13 @@ async function issueToken(env,io){
  const t=r.json?.access_token;if(r.status!==200||typeof t!=='string'||!t)throw new NamuhError('NAMUH_TOKEN_FAILED',502,safeMsg(r.json));
  const tok={token:t,exp:Date.now()+Math.max(600,Number(r.json.expires_in)||86400)*1000-300000};await putSecret(env,TOKEN_ID,tok);return tok.token;
 }
-export async function token(env,io=nhRequest,force=false){if(!force){const c=await getSecret(env,TOKEN_ID);if(c?.token&&c.exp>Date.now())return c.token;}return issueToken(env,io);}
+/** 나무로 보내는 전송: PC 중계가 켜져 있으면(NAMUH_VIA=relay) PC를 거치고, 아니면 Worker가 직접 접속합니다. */
+export const nhVia=env=>relayOn(env)?relayIo(env):nhRequest;
+export async function token(env,io,force=false){io??=nhVia(env);if(!force){const c=await getSecret(env,TOKEN_ID);if(c?.token&&c.exp>Date.now())return c.token;}return issueToken(env,io);}
 const safeMsg=j=>j&&typeof j==='object'?String(j.rsp_msg||j.error_description||j.error||'').replace(/[^\p{L}\p{N} .,:()_-]/gu,'').slice(0,120):'';
 
 /** 한 요청 안에서 쓰는 호출기: 토큰·401 재발급 1회·초당 4회 이하. */
-export function createClient(env,{io=nhRequest,now=()=>Date.now(),wait=sleep}={}){
+export function createClient(env,{io=nhVia(env),now=()=>Date.now(),wait=sleep}={}){
  let last=0,tok=null;
  /* 나무 호출 한도(실측 초당 5회 안팎, 429 IGW42902)는 계정 단위라 화면·차트·서버 저장이 함께 씁니다.
     한도에 걸리면 조금씩 더 기다렸다가 세 번까지 다시 부릅니다(응답의 retry_after가 있으면 그만큼). */
@@ -281,7 +284,7 @@ export async function handleNamuh(request,env,reply,deps={}){
  if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
  const auth=await ownerOk(request,env);if(auth!==true)return reply({error:auth},auth==='NOTE_KEY_REQUIRED'?401:403);
  const url=new URL(request.url),q=url.searchParams;
- if(url.pathname==='/api/namuh/status'){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:notice-status').first(),y=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:fills-sync').first(),g=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:fills-diag').first();return reply({configured:namuhConfigured(env),notice:r?JSON.parse(r.payload):null,fillSync:y?JSON.parse(y.payload):null,fillsDiag:g?JSON.parse(g.payload):null});}
+ if(url.pathname==='/api/namuh/status'){const r=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:notice-status').first(),y=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:fills-sync').first(),g=await env.DB.prepare('SELECT payload FROM state WHERE id=?').bind('namuh:fills-diag').first();return reply({configured:namuhConfigured(env),notice:r?JSON.parse(r.payload):null,fillSync:y?JSON.parse(y.payload):null,fillsDiag:g?JSON.parse(g.payload):null,...(relayOn(env)?{relay:await relayStatus(env)}:{})});}
  if(!namuhConfigured(env))return reply({error:'NAMUH_NOT_CONFIGURED'},503);
  try{
   if(url.pathname==='/api/namuh/fills')return reply(await readFills(env,q.get('from')||'',q.get('to')||'',deps));
