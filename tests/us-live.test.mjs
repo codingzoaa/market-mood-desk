@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {memD1} from './helpers/d1.mjs';
-import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits,livePrompt,briefBatch,parseBrief,sameStory,lineBatch,parseLines,companiesIn,OPINION,tidyLine} from '../worker/us-live.mjs';
+import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits,livePrompt,briefBatch,parseBrief,sameStory,lineBatch,parseLines,companiesIn,OPINION,tidyLine,claimsOk} from '../worker/us-live.mjs';
 import {reserve,settle,budgetStatus,ALL_CAP,neurons} from '../worker/ai-budget.mjs';
 const now=new Date('2026-12-18T16:00:00Z');
 const rss=items=>`<?xml version="1.0"?><rss version="2.0"><channel>${items.map(([t,l,p,d])=>`<item><title><![CDATA[${t}]]></title><link>${l}</link><guid>${l}</guid><pubDate>${p}</pubDate>${d?`<description>${d}</description>`:''}</item>`).join('')}</channel></rss>`;
@@ -132,3 +132,6 @@ test('a sued company is never shown as the one suing',()=>{const t='Super Micro 
 test('the company name printed beside the line is not repeated',()=>{const a=[{tk:'ANT',ko:'앤트로픽'}];
  assert.equal(tidyLine('앤트로픽 CEO "보안 우선순위 높일 것" (Anthropic)',a),'CEO "보안 우선순위 높일 것"');assert.equal(tidyLine('AMD, 수출 규제로 170억 달러 AI 기회 제동 (AMD)',[{tk:'AMD',ko:'AMD'}]),'수출 규제로 170억 달러 AI 기회 제동');
  assert.equal(tidyLine('앤트로픽의 보안 계획 발표',a),'앤트로픽의 보안 계획 발표');assert.equal(tidyLine('스페이스X, 앤트로픽과 1205억 달러 거래',[{ko:'스페이스X'},a[0]]),'스페이스X, 앤트로픽과 1205억 달러 거래');});
+
+test('probe, lawsuit and deal words need the same claim in the source',()=>{const t='SpaceX Faces Questions Over $120.5 Billion Anthropic Deal';
+ assert.ok(!claimsOk('앤트로픽과 1205억 달러 규모 계약 관련 스페이스X 조사',t));assert.ok(claimsOk('1205억 달러 거래에 의문 제기',t));assert.ok(claimsOk('도어 핸들 조사 대상 370만 대로 확대','Its Door Handle Probe Now Covers 3.7 Million'));assert.ok(!claimsOk('25억 달러 소송 제기','Company issued guidance'));assert.ok(claimsOk('주주들, 밀수 의혹 소송 제기','Super Micro Lawsuit Lifts Lid'));});
