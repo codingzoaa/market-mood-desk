@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {memD1} from './helpers/d1.mjs';
-import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits,livePrompt,briefBatch,parseBrief,sameStory,lineBatch,parseLines,companiesIn} from '../worker/us-live.mjs';
+import {parseLive,text,eventKey,sectorOf,checkKo,parseLiveAI,runUsLive,readUsLive,translateBatch,fetchFeed,LIVE_FEEDS,LIVE_MODEL,legacyItems,koUnits,livePrompt,briefBatch,parseBrief,sameStory,lineBatch,parseLines,companiesIn,OPINION} from '../worker/us-live.mjs';
 import {reserve,settle,budgetStatus,ALL_CAP,neurons} from '../worker/ai-budget.mjs';
 const now=new Date('2026-12-18T16:00:00Z');
 const rss=items=>`<?xml version="1.0"?><rss version="2.0"><channel>${items.map(([t,l,p,d])=>`<item><title><![CDATA[${t}]]></title><link>${l}</link><guid>${l}</guid><pubDate>${p}</pubDate>${d?`<description>${d}</description>`:''}</item>`).join('')}</channel></rss>`;
@@ -120,3 +120,8 @@ test('company lines are written once per briefing and reach readers',async()=>{l
  const r=await lineBatch(env,now);assert.equal(r.status,'ready');assert.equal(r.ok,1);
  assert.deepEqual((await readUsLive(env,now)).briefs[0].news,{cos:[{tk:'MU',ko:'마이크론'}],line:'2분기 매출 전망 91억 달러로 하향'});
  const c=n;assert.equal((await lineBatch(env,now)).status,'idle');assert.equal(n,c);});
+
+test('stock recaps and pick columns are left out by their headline; real company events are kept',()=>{
+ for(const t of ['Anthropic Stock Loses $144 Billion Amid Claude Privacy Scandal','Wall Street veteran warns Anthropic stock investors about Nvidia','Tom Lee Has a New Favorite Magnificent 7 Stock for 2027','Tesla Stock Has Fallen 16% From Its High','Dan Ives Sees Microsoft Stock Reaching $700 as AI Demand Grows','Inflation-Protected Treasuries Now Yield More Than IBM and Qualcomm'])assert.ok(OPINION.test(t),t);
+ for(const t of ['China just handed Tesla a battery problem','Anthropic stock sinks as CEO prioritizes security and Musk releases Grok 5 beta','SpaceX Faces Questions Over $120.5 Billion Anthropic Deal','Super Micro Lawsuit Lifts Lid On Alleged $2.5 Billion China Smuggling Scheme','Bad Timing for Tesla: Its Door Handle Probe Now Covers 3.7 Million Vehicles','Broadcom, not Nvidia, is financing Oracle\'s $15.7 billion AI chip deal: Report','Jensen Huang makes a $126 million move with his Nvidia stock'])assert.ok(!OPINION.test(t),t);
+ const x={src:[{title:'China just handed Tesla a battery problem',excerpt:null}],cos:companiesIn('Tesla')};assert.equal(parseLines('1|TSLA|중국 세금 변경에 따른 배터리 문제 발생',[x]).get(1).error,true);});
