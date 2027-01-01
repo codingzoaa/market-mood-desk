@@ -54,7 +54,7 @@ import {pensionDailyFeed} from './pension-signal.mjs';
 import {recoverPensionAfterClose,composeRecoveredPension} from './pension-evening-recovery.mjs';
 import {createCoordinatedSession as createSession} from './ls-session.mjs';
 import {accessToken,tr,normalizeStock,signed,number,kst,collectWindow,assertCollectionWindow,collectionFetch,verifySession,LSFailure,FUND_NAME} from './ls.mjs';
-import {handlePersonalNotes,runPersonalNotes,pnotesWindow,sendPnoteDigest} from './personal-notes.mjs';
+import {handlePersonalNotes,purgeOldNotes} from './personal-notes.mjs';
 import {handleNamuh,syncFills,fillSyncSlot} from './namuh.mjs';
 import {NamuhNotice,noticeWindow} from './namuh-notice.mjs';
 export {NamuhNotice};
@@ -302,7 +302,8 @@ export default {
   if(env.CLOSE_BRIEFS_PAUSED==='0'&&event.cron==='*/5 * * * *')ctx.waitUntil(runCloseBriefs(env,new Date(event.scheduledTime||Date.now())).catch(()=>console.warn('CLOSE_BRIEFS_UNAVAILABLE')));
   if(env.MARKET_COLLECTION_PAUSED==='1')return;
   ctx.waitUntil(autoClassifyPending(env));
-  if(event.cron!=='*/5 * * * *'&&pnotesWindow(new Date(event.scheduledTime||Date.now())))ctx.waitUntil(runPersonalNotes(env).catch(()=>null).then(()=>sendPnoteDigest(env)).catch(()=>null));
+  // 예전 개인노트 본문 정리(한 번 지워지면 그 뒤로는 할 일이 없습니다).
+  if(event.cron==='*/5 * * * *')ctx.waitUntil(purgeOldNotes(env).catch(()=>console.warn('OLD_NOTES_PURGE_FAILED')));
   if(event.cron==='*/5 * * * *'){ctx.waitUntil(recoverGlobalFeed(env,new Date(event.scheduledTime||Date.now())));ctx.waitUntil(collectUSQuotes(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(runUsLive(env,new Date(event.scheduledTime||Date.now())).catch(()=>null).then(()=>collectKrNews(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>runKrLive(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>collectNewsInsight(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null).then(()=>collectThemeWhy(env,new Date(event.scheduledTime||Date.now()))).catch(()=>null));ctx.waitUntil(collectFinnhub(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));ctx.waitUntil(collectMacroKR(env,new Date(event.scheduledTime||Date.now())).catch(()=>null));}
   ctx.waitUntil(collectDailyInvestor(env));
   if(event.cron==='*/5 * * * *'&&env.COLLECTOR)ctx.waitUntil(priceAdjustPending(env).then(due=>due?env.COLLECTOR.get(env.COLLECTOR.idFromName('price-adjust-v1')).fetch('https://collector.internal/price-adjust',{method:'POST'}):null).catch(()=>null));
