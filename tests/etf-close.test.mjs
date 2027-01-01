@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {fetchEtfClose,okEtfClose,mergeEtfClose,okEtfAll,parseEtfList,fetchEtfAll,etfCloseSources,closeSession,closeRow,isLeveraged,fetchEtfValues} from '../worker/etf-close.mjs';
+import {overlapDups,overlapGroups} from '../worker/etf-overlap.mjs';
 const T=s=>Date.parse(s)/1000;
 // 12/23 정규장(09:30~16:00) 전체와 12/24 조기 폐장(13:00) 5분봉
 const span=(a,b)=>{const o=[];for(let t=T(a);t<T(b);t+=300)o.push(t);return o;};
@@ -11,7 +12,7 @@ test('조기 폐장일은 그날 종료 시각 기준 마지막 30분으로 계�
  assert.equal(v.date,'2026-12-24');assert.equal(v.final,true);assert.equal(v.end,'2026-12-24T18:00:00.000Z');assert.equal(v.rows[0].id,'SMH');assert.equal(v.rows[0].late,2);assert.equal(v.rows[0].day,3.02);assert.equal(v.rows.at(-1).id,'TLT');assert.ok(okEtfClose(JSON.parse(JSON.stringify(v))));});
 test('개장 직후에는 직전 거래일, 장중에는 최근 30분, 막판에는 잠정 값',()=>{const s=t=>closeSession(q('SPY',T(t),price(0)),{start:T('2026-12-24T14:30:00Z'),end:END24},new Date(t));
  assert.deepEqual(s('2026-12-24T15:04:00Z'),{date:'2026-12-23',end:T('2026-12-23T21:00:00Z'),final:true});assert.deepEqual(s('2026-12-24T17:36:00Z'),{date:'2026-12-24',end:END24,final:false});assert.deepEqual(s('2026-12-24T16:00:30Z'),{date:'2026-12-24',end:T('2026-12-24T16:00:00Z'),final:false,live:true});});
-test('확정 값이 있으면 다시 받지 않고, 요청 제한은 오류로 알린다',async()=>{const now=new Date('2026-12-24T18:30:00Z'),f=fake(now);assert.equal(await fetchEtfClose(f,now,{etfClose:{date:'2026-12-24',final:true,all:{final:true}}}),null);assert.equal(f.calls.length,2);await assert.rejects(fetchEtfClose(fake(now,{limit:true}),now),/RATE_LIMIT/);});
+test('확정 값이 있으면 다시 받지 않고, 요청 제한은 오류로 알린다',async()=>{const now=new Date('2026-12-24T18:30:00Z'),f=fake(now);assert.equal(await fetchEtfClose(f,now,{etfClose:{date:'2026-12-24',final:true,all:{final:true,minKrw:5e9}}}),null);assert.equal(f.calls.length,2);await assert.rejects(fetchEtfClose(fake(now,{limit:true}),now),/RATE_LIMIT/);});
 test('막판에 체결이 없는 ETF는 뺀다',()=>{const x=q('SMH',T('2026-12-24T17:20:00Z'),price(0));assert.equal(closeRow(x,'SMH',{date:'2026-12-24',end:END24,final:true}),null);});
 test('잠정·이전 값이 확정 값을 덮지 않고, 잘못된 값은 버린다',()=>{const a={date:'2026-12-24',final:true},b={date:'2026-12-24',final:false};assert.equal(mergeEtfClose(a,b),a);assert.equal(mergeEtfClose(b,a),a);assert.equal(mergeEtfClose(a,{date:'2026-12-23',final:true}),a);assert.equal(mergeEtfClose(a,null),a);assert.equal(okEtfClose({date:'2026-12-24',rows:[]}),null);});
 test('종목 목록에 중복이 없다',()=>assert.equal(new Set(etfCloseSources.map(s=>s.id)).size,etfCloseSources.length));
@@ -42,3 +43,11 @@ test('거래대금 순위는 그날 거래량으로 매기고 레버리지는 �
  const get=async u=>({ok:true,status:200,json:async()=>({finance:{result:[{quotes:u.endsWith('start=0')?Q:[]}]}})}),vol=await fetchEtfValues(get,'2026-12-24');assert.equal(vol.get('SPY'),7e9);assert.ok(!vol.has(code(30)));
  await assert.rejects(fetchEtfValues(async()=>({ok:true,json:async()=>({})}),'2026-12-24'),/ETF_VALUE/);
  const a=okEtfAll(JSON.parse(JSON.stringify(await fetchEtfAll(fakeAll(now),ses,now,{vol}))));assert.deepEqual(a.value.slice(0,2).map(r=>[r.id,r.value]),[[code(19),2e8],[code(18),19e7]]);assert.equal(a.value.length,10);assert.ok(!a.value.some(r=>r.id===code(3)));});
+
+test('겹치는 묶음은 그날 거래대금이 가장 큰 대표만 남기고, 모를 때는 정해 둔 순서를 따른다',()=>{const V={VOO:9,SPY:5},d=overlapDups(['SPY','VOO','IVV','SMH','BHYP','HYPG'],id=>V[id]);assert.deepEqual([...d].sort(),['HYPG','IVV','SPY']);assert.ok(!overlapDups(['IVV'],()=>0).size);
+ const all=overlapGroups.flat();assert.equal(new Set(all).size,all.length);assert.ok(overlapGroups.every(g=>g.length>1));});
+test('전체 순위는 거래대금 50억 원을 넘는 대표 ETF만 싣는다',async()=>{const now=new Date('2026-12-24T18:12:00Z'),ids=['BHYP','HYPG'],base=fakeAll(now),f=async u=>{const r=await base(u);if(u.includes('nasdaqtrader'))return {...r,text:async()=>listText().replace('\nY|AAPL',ids.map(x=>`\nY|${x}|${x} ETF|P| |Y|100|N||||N`).join('')+'\nY|AAPL')};if(!u.includes('/spark'))return r;const b=await r.json();for(const id of ids)if(b[id])b[id].close=b[id].timestamp.map(price(id==='HYPG'?.9:.8));return {...r,json:async()=>b};};
+ const run=vol=>fetchEtfAll(f,ses,now,{vol:new Map(vol),krw:1250});let a=await run([['BHYP',5e6],['HYPG',4.5e6],[code(7),4e6],[code(9),4000001]]);assert.deepEqual(a.late.slice(0,2).map(r=>r.id),['BHYP',code(9)]);assert.ok(!a.late.some(r=>['HYPG',code(7)].includes(r.id)));assert.equal(a.minKrw,5e9);assert.equal(okEtfAll(a).minKrw,5e9);
+ a=await run([['BHYP',3e6],['HYPG',2e6]]);assert.ok(!a.late.some(r=>ids.includes(r.id)));});
+test('옛 기준으로 확정된 순위는 새 기준으로 한 번 다시 받고, 대표 ETF 목록의 겹침을 표시한다',async()=>{const now=new Date('2026-12-24T18:30:00Z'),v=await fetchEtfClose(fakeAll(now),now,{etfClose:{date:'2026-12-24',final:true,all:{final:true}}});assert.equal(v.all.minKrw,5e9);
+ const k=okEtfClose(JSON.parse(JSON.stringify(v))),dup=new Set(k.rows.filter(r=>r.dup).map(r=>r.id));assert.ok(['VOO','IVV','IAU','FBTC'].every(x=>dup.has(x)));assert.ok(['SPY','GLD','IBIT','SMH'].every(x=>!dup.has(x)));assert.equal(['SPXL','UPRO'].filter(x=>dup.has(x)).length,1);});
