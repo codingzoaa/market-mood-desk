@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": "2027-01-02T08:22:33.431Z",
+  "observedAt": "2027-01-02T10:52:30.036Z",
   "repository": "codingzoaa/market-mood-desk",
   "runs": [
     {
@@ -539,40 +539,6 @@
     },
     {
       "publicationStatus": null,
-      "id": 53160739410,
-      "name": "Verify missing stock classifications",
-      "event": "schedule",
-      "branch": "main",
-      "sha": "b7481fabc44bc2cb31ca73fb8f924db9021f9ec0",
-      "status": "completed",
-      "conclusion": "success",
-      "createdAt": "2027-01-01T15:44:42Z",
-      "startedAt": "2027-01-01T15:44:42Z",
-      "completedAt": "2027-01-01T15:46:02Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/53160739410",
-      "jobs": [
-        {
-          "name": "verify",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2027-01-01T15:44:44Z",
-          "completedAt": "2027-01-01T15:45:32Z",
-          "stages": [],
-          "steps": []
-        },
-        {
-          "name": "deploy",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2027-01-01T15:45:35Z",
-          "completedAt": "2027-01-01T15:46:01Z",
-          "stages": [],
-          "steps": []
-        }
-      ]
-    },
-    {
-      "publicationStatus": null,
       "id": 53195865886,
       "name": "Relay Naver sector news to Cloudflare",
       "event": "workflow_run",
@@ -623,6 +589,56 @@
     },
     {
       "publicationStatus": null,
+      "id": 53271713924,
+      "name": "Build and deploy dashboard",
+      "event": "workflow_dispatch",
+      "branch": "main",
+      "sha": "8fd348ecb1389afccc7710b3a7f778bf983c95d9",
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2027-01-02T08:22:41Z",
+      "startedAt": "2027-01-02T08:22:41Z",
+      "completedAt": "2027-01-02T08:24:54Z",
+      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/53271713924",
+      "jobs": [
+        {
+          "name": "build",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2027-01-02T08:23:03Z",
+          "completedAt": "2027-01-02T08:24:40Z",
+          "stages": [
+            {
+              "name": "Check TypeScript",
+              "status": "completed",
+              "conclusion": "success",
+              "startedAt": "2027-01-02T08:23:35Z",
+              "completedAt": "2027-01-02T08:23:39Z"
+            }
+          ],
+          "steps": []
+        },
+        {
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2027-01-02T08:24:43Z",
+          "completedAt": "2027-01-02T08:24:54Z",
+          "stages": [
+            {
+              "name": "Deploy dashboard",
+              "status": "completed",
+              "conclusion": "success",
+              "startedAt": "2027-01-02T08:24:46Z",
+              "completedAt": "2027-01-02T08:24:52Z"
+            }
+          ],
+          "steps": []
+        }
+      ]
+    },
+    {
+      "publicationStatus": null,
       "id": 53243684436,
       "name": "Build and deploy dashboard",
       "event": "workflow_dispatch",
@@ -665,56 +681,6 @@
               "conclusion": "success",
               "startedAt": "2027-01-02T03:45:35Z",
               "completedAt": "2027-01-02T03:45:41Z"
-            }
-          ],
-          "steps": []
-        }
-      ]
-    },
-    {
-      "publicationStatus": null,
-      "id": 53229599437,
-      "name": "Build and deploy dashboard",
-      "event": "workflow_dispatch",
-      "branch": "main",
-      "sha": "a05399b186ff409c192a122bb538a92549f87a94",
-      "status": "completed",
-      "conclusion": "success",
-      "createdAt": "2027-01-02T01:28:51Z",
-      "startedAt": "2027-01-02T01:28:51Z",
-      "completedAt": "2027-01-02T01:31:15Z",
-      "url": "https://github.com/codingzoaa/market-mood-desk/actions/runs/53229599437",
-      "jobs": [
-        {
-          "name": "build",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2027-01-02T01:28:54Z",
-          "completedAt": "2027-01-02T01:31:00Z",
-          "stages": [
-            {
-              "name": "Check TypeScript",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2027-01-02T01:29:33Z",
-              "completedAt": "2027-01-02T01:29:38Z"
-            }
-          ],
-          "steps": []
-        },
-        {
-          "name": "deploy",
-          "status": "completed",
-          "conclusion": "success",
-          "startedAt": "2027-01-02T01:31:04Z",
-          "completedAt": "2027-01-02T01:31:14Z",
-          "stages": [
-            {
-              "name": "Deploy dashboard",
-              "status": "completed",
-              "conclusion": "success",
-              "startedAt": "2027-01-02T01:31:07Z",
-              "completedAt": "2027-01-02T01:31:13Z"
             }
           ],
           "steps": []
